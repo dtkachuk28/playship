@@ -438,11 +438,11 @@ Source: [public report](https://github.com/Triple-T/gradle-play-publisher/issues
 The current user has insufficient permissions to perform the requested operation.
 ```
 
-**Cause.** The account can see the app but lacks the permission for this change. Releasing to production, releasing to testing tracks, store presence and reviews each have a permission of their own; in one report even a draft on the production track needed "Release to production".
+**Cause.** The account can see the app but lacks the permission for this action. Releasing to production, releasing to testing tracks, store presence, reviews and financial data each have a permission of their own. Orders and purchases need "View financial data", and refunds "Manage orders and subscriptions"; in one report even a draft on the production track needed "Release to production".
 
-**Fix.** In Play Console open Users and permissions, find the service account's email, and grant the permission this change needs.
+**Fix.** In Play Console open Users and permissions, find the service account's email, and grant the permission this action needs.
 
-Source: [public report](https://github.com/fastlane/fastlane/issues/19310).
+Source: seen live.
 
 ## Package not found
 

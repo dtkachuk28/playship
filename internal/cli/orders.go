@@ -1,0 +1,465 @@
+package cli
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"github.com/dtkachuk28/playship/internal/output"
+	"github.com/dtkachuk28/playship/internal/play"
+)
+
+const financialHelp = `
+The account needs "View financial data" in Play Console to read orders and
+purchases, and "Manage orders and subscriptions" to refund, cancel or
+revoke.`
+
+func newOrdersCmd(a *app) *cobra.Command {
+	cmd := group("orders", "Look up and refund orders",
+		`Look up orders by their ID (the GPA.1234-5678-9012-34567 number on a
+customer's receipt) and refund them.
+`+financialHelp)
+
+	var ids []string
+	get := &cobra.Command{
+		Use:   "get",
+		Short: "Show one or more orders",
+		Long: `Show orders: what was bought, the amounts, the state and the history of
+each. With several --order-id flags all of them are read in one request,
+which fails as a whole if any ID is unknown or belongs to another app.`,
+		Example: `  playship orders get --order-id GPA.1234-5678-9012-34567
+  playship orders get --order-id GPA.1111-1111-1111-11111 --order-id GPA.2222-2222-2222-22222`,
+		Args: noArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			ids = cleanList(ids)
+			if len(ids) == 0 {
+				return usagef("--order-id is required")
+			}
+			pkg, err := a.packageName()
+			if err != nil {
+				return err
+			}
+			c, err := a.api(cmd.Context())
+			if err != nil {
+				return err
+			}
+			if len(ids) == 1 {
+				raw, err := c.Do(cmd.Context(), http.MethodGet, play.AppPath(pkg, "orders", ids[0]), nil, nil)
+				if err != nil {
+					return err
+				}
+				return a.print(raw, func(obj play.Object) *output.TableData {
+					return ordersTable(play.Object{"orders": []any{obj}})
+				})
+			}
+			raw, err := c.Do(cmd.Context(), http.MethodGet, play.AppPath(pkg, "orders")+":batchGet", url.Values{"orderIds": ids}, nil)
+			if err != nil {
+				return err
+			}
+			return a.print(raw, ordersTable)
+		},
+	}
+	get.Flags().StringSliceVar(&ids, "order-id", nil, "order ID (repeatable)")
+
+	var refundID string
+	var revoke, confirm bool
+	refund := &cobra.Command{
+		Use:   "refund",
+		Short: "Refund an order",
+		Long: `Refund a customer's order in full. The money goes back to the customer and
+this cannot be undone. Orders older than three years cannot be refunded.
+
+By default the customer keeps what they bought. With --revoke, access to
+the item or subscription ends at once, and a subscription's future
+payments stop. Requires --confirm.`,
+		Example: `  playship orders refund --order-id GPA.1234-5678-9012-34567 --confirm
+  playship orders refund --order-id GPA.1234-5678-9012-34567 --revoke --confirm`,
+		Args: noArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if refundID == "" {
+				return usagef("--order-id is required")
+			}
+			if !confirm {
+				return usagef("this refunds order %s to the customer at once and cannot be undone; pass --confirm to do it", refundID)
+			}
+			pkg, err := a.packageName()
+			if err != nil {
+				return err
+			}
+			c, err := a.api(cmd.Context())
+			if err != nil {
+				return err
+			}
+			query := url.Values{}
+			if revoke {
+				query.Set("revoke", "true")
+			}
+			if _, err := c.Do(cmd.Context(), http.MethodPost, play.AppPath(pkg, "orders", refundID)+":refund", query, nil); err != nil {
+				return err
+			}
+			a.notef("Refunded order %s.", refundID)
+			return a.print(json.RawMessage(`{}`), nil)
+		},
+	}
+	refund.Flags().StringVar(&refundID, "order-id", "", "order ID")
+	refund.Flags().BoolVar(&revoke, "revoke", false, "also end the customer's access to what they bought")
+	refund.Flags().BoolVar(&confirm, "confirm", false, "send the refund")
+
+	cmd.AddCommand(get, refund)
+	return cmd
+}
+
+// cleanList drops empty entries.
+func cleanList(values []string) []string {
+	var out []string
+	for _, v := range values {
+		if v = strings.TrimSpace(v); v != "" {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+func ordersTable(obj play.Object) *output.TableData {
+	t := &output.TableData{Headers: []string{"ORDER ID", "STATE", "TOTAL", "CREATED", "LAST EVENT"}}
+	for _, o := range play.Objects(obj, "orders") {
+		t.Rows = append(t.Rows, []string{
+			play.String(o, "orderId"), play.String(o, "state"), moneyCell(o["total"]),
+			play.String(o, "createTime"), play.String(o, "lastEventTime"),
+		})
+	}
+	return t
+}
+
+func newPurchasesCmd(a *app) *cobra.Command {
+	cmd := group("purchases", "Look up purchases, cancel or revoke subscriptions, list voided purchases",
+		`Look up a purchase by its purchase token, the long string the Play Billing
+Library gives your app (and that `+"`playship orders get`"+` shows as
+purchaseToken), cancel or revoke a customer's subscription, and list the
+purchases that were refunded, cancelled or charged back.
+
+Acknowledging and consuming purchases belong to your app's backend and are
+not commands here; `+"`playship api`"+` can call them.
+`+financialHelp)
+	cmd.AddCommand(newPurchasesProductCmd(a), newPurchasesSubscriptionCmd(a), newPurchasesVoidedCmd(a))
+	return cmd
+}
+
+func newPurchasesProductCmd(a *app) *cobra.Command {
+	cmd := group("products", "Look up one-time product purchases", `Look up purchases of one-time products.`)
+	var token string
+	get := &cobra.Command{
+		Use:     "get",
+		Short:   "Show a one-time product purchase",
+		Example: `  playship purchases products get --token <purchase token>`,
+		Args:    noArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if token == "" {
+				return usagef("--token is required")
+			}
+			pkg, err := a.packageName()
+			if err != nil {
+				return err
+			}
+			c, err := a.api(cmd.Context())
+			if err != nil {
+				return err
+			}
+			raw, err := c.Do(cmd.Context(), http.MethodGet, play.AppPath(pkg, "purchases", "productsv2", "tokens", token), nil, nil)
+			if err != nil {
+				return err
+			}
+			return a.print(raw, nil)
+		},
+	}
+	get.Flags().StringVar(&token, "token", "", "purchase token")
+	cmd.AddCommand(get)
+	return cmd
+}
+
+// Cancellation types, in Google's spelling, with what each does.
+var cancellationTypes = map[string]string{
+	"USER_REQUESTED_STOP_RENEWALS":      "the customer asked: only the next renewal stops, and the subscription can be restored",
+	"DEVELOPER_REQUESTED_STOP_PAYMENTS": "you decided: the next payment stops, and the subscription cannot be restored",
+}
+
+func newPurchasesSubscriptionCmd(a *app) *cobra.Command {
+	cmd := group("subscriptions", "Look up, cancel or revoke a customer's subscription",
+		`Look up a customer's subscription purchase, cancel it, or revoke it.
+
+  cancel   stops future payments; the customer keeps access until the
+           period they paid for ends
+  revoke   ends access at once and refunds the customer`)
+	subscriptionPath := func(pkg, token string) string {
+		return play.AppPath(pkg, "purchases", "subscriptionsv2", "tokens", token)
+	}
+
+	var getToken string
+	get := &cobra.Command{
+		Use:     "get",
+		Short:   "Show a subscription purchase",
+		Example: `  playship purchases subscriptions get --token <purchase token>`,
+		Args:    noArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if getToken == "" {
+				return usagef("--token is required")
+			}
+			pkg, err := a.packageName()
+			if err != nil {
+				return err
+			}
+			c, err := a.api(cmd.Context())
+			if err != nil {
+				return err
+			}
+			raw, err := c.Do(cmd.Context(), http.MethodGet, subscriptionPath(pkg, getToken), nil, nil)
+			if err != nil {
+				return err
+			}
+			return a.print(raw, nil)
+		},
+	}
+	get.Flags().StringVar(&getToken, "token", "", "purchase token")
+
+	var cancelToken, cancelType string
+	var cancelConfirm bool
+	cancel := &cobra.Command{
+		Use:   "cancel",
+		Short: "Stop a subscription's future payments",
+		Long: `Cancel a customer's subscription. They keep access until the period they
+paid for ends. --type says who asked, in Google's terms:
+
+  USER_REQUESTED_STOP_RENEWALS       ` + cancellationTypes["USER_REQUESTED_STOP_RENEWALS"] + `
+  DEVELOPER_REQUESTED_STOP_PAYMENTS  ` + cancellationTypes["DEVELOPER_REQUESTED_STOP_PAYMENTS"] + `
+
+Requires --confirm.`,
+		Example: `  playship purchases subscriptions cancel --token <purchase token> --type USER_REQUESTED_STOP_RENEWALS --confirm`,
+		Args:    noArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if cancelToken == "" {
+				return usagef("--token is required")
+			}
+			kind := strings.ToUpper(strings.TrimSpace(cancelType))
+			if _, ok := cancellationTypes[kind]; !ok {
+				return usagef("--type must be USER_REQUESTED_STOP_RENEWALS or DEVELOPER_REQUESTED_STOP_PAYMENTS")
+			}
+			if !cancelConfirm {
+				return usagef("this cancels the customer's subscription at once; pass --confirm to do it")
+			}
+			pkg, err := a.packageName()
+			if err != nil {
+				return err
+			}
+			c, err := a.api(cmd.Context())
+			if err != nil {
+				return err
+			}
+			raw, err := c.Do(cmd.Context(), http.MethodPost, subscriptionPath(pkg, cancelToken)+":cancel", nil,
+				play.Object{"cancellationContext": play.Object{"cancellationType": kind}})
+			if err != nil {
+				return err
+			}
+			return a.print(nonEmpty(raw), nil)
+		},
+	}
+	cancel.Flags().StringVar(&cancelToken, "token", "", "purchase token")
+	cancel.Flags().StringVar(&cancelType, "type", "", "USER_REQUESTED_STOP_RENEWALS or DEVELOPER_REQUESTED_STOP_PAYMENTS")
+	cancel.Flags().BoolVar(&cancelConfirm, "confirm", false, "cancel the subscription")
+
+	var revokeToken, refundKind, itemProduct string
+	var revokeConfirm bool
+	revoke := &cobra.Command{
+		Use:   "revoke",
+		Short: "End a subscription at once and refund the customer",
+		Long: `Revoke a customer's subscription: access ends at once and the customer is
+refunded. This cannot be undone. --refund chooses how much:
+
+  full       the whole of the latest charge
+  prorated   the part of the latest charge for the time that was left
+
+For a subscription with add-ons, --item-product-id revokes one item
+instead. Requires --confirm.`,
+		Example: `  playship purchases subscriptions revoke --token <purchase token> --refund prorated --confirm`,
+		Args:    noArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if revokeToken == "" {
+				return usagef("--token is required")
+			}
+			var context play.Object
+			switch {
+			case itemProduct != "" && refundKind != "":
+				return usagef("pass either --refund or --item-product-id, not both")
+			case itemProduct != "":
+				context = play.Object{"itemBasedRefund": play.Object{"productId": itemProduct}}
+			case refundKind == "full":
+				context = play.Object{"fullRefund": play.Object{}}
+			case refundKind == "prorated":
+				context = play.Object{"proratedRefund": play.Object{}}
+			default:
+				return usagef("--refund must be full or prorated (or pass --item-product-id for one item of a subscription with add-ons)")
+			}
+			if !revokeConfirm {
+				return usagef("this ends the customer's subscription and refunds them at once, and cannot be undone; pass --confirm to do it")
+			}
+			pkg, err := a.packageName()
+			if err != nil {
+				return err
+			}
+			c, err := a.api(cmd.Context())
+			if err != nil {
+				return err
+			}
+			raw, err := c.Do(cmd.Context(), http.MethodPost, subscriptionPath(pkg, revokeToken)+":revoke", nil,
+				play.Object{"revocationContext": context})
+			if err != nil {
+				return err
+			}
+			return a.print(nonEmpty(raw), nil)
+		},
+	}
+	revoke.Flags().StringVar(&revokeToken, "token", "", "purchase token")
+	revoke.Flags().StringVar(&refundKind, "refund", "", "how much to refund: full or prorated")
+	revoke.Flags().StringVar(&itemProduct, "item-product-id", "", "revoke only this item of a subscription with add-ons")
+	revoke.Flags().BoolVar(&revokeConfirm, "confirm", false, "revoke the subscription")
+
+	cmd.AddCommand(get, cancel, revoke)
+	return cmd
+}
+
+func newPurchasesVoidedCmd(a *app) *cobra.Command {
+	var since, until, token string
+	var subscriptions, partial, paginate bool
+	var maxResults int
+	cmd := &cobra.Command{
+		Use:   "voided",
+		Short: "List purchases that were refunded, cancelled or charged back",
+		Long: `List voided purchases: those that were cancelled, refunded or charged back,
+by the customer, by you or by Google. Use it to take away what was bought.
+
+Google keeps 30 days of them, and that is the default window. Without
+--subscriptions only one-time product purchases are listed.`,
+		Example: `  playship purchases voided --subscriptions --paginate
+  playship purchases voided --since 2026-11-20T00:00:00Z`,
+		Args: noArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			query := url.Values{}
+			for flag, value := range map[string]string{"since": since, "until": until} {
+				if value == "" {
+					continue
+				}
+				t, err := time.Parse(time.RFC3339, value)
+				if err != nil {
+					return usagef("--%s %q is not a time; want RFC 3339, e.g. 2026-11-20T00:00:00Z", flag, value)
+				}
+				query.Set(map[string]string{"since": "startTime", "until": "endTime"}[flag], strconv.FormatInt(t.UnixMilli(), 10))
+			}
+			if cmd.Flags().Changed("max-results") {
+				if maxResults < 1 {
+					return usagef("--max-results must be at least 1")
+				}
+				query.Set("maxResults", strconv.Itoa(maxResults))
+			}
+			if paginate && token != "" {
+				return usagef("--paginate starts from the first page, so it cannot be combined with --token")
+			}
+			if subscriptions {
+				query.Set("type", "1")
+			}
+			if partial {
+				query.Set("includeQuantityBasedPartialRefund", "true")
+			}
+			if token != "" {
+				query.Set("token", token)
+			}
+			pkg, err := a.packageName()
+			if err != nil {
+				return err
+			}
+			c, err := a.api(cmd.Context())
+			if err != nil {
+				return err
+			}
+			path := play.AppPath(pkg, "purchases", "voidedpurchases")
+			raw, err := c.Do(cmd.Context(), http.MethodGet, path, query, nil)
+			if err != nil {
+				return err
+			}
+			if paginate {
+				all := []json.RawMessage{}
+				for {
+					var page struct {
+						VoidedPurchases []json.RawMessage `json:"voidedPurchases"`
+						TokenPagination struct {
+							NextPageToken string `json:"nextPageToken"`
+						} `json:"tokenPagination"`
+					}
+					if err := json.Unmarshal(nonEmpty(raw), &page); err != nil {
+						return fmt.Errorf("decode API response: %w", err)
+					}
+					all = append(all, page.VoidedPurchases...)
+					if page.TokenPagination.NextPageToken == "" {
+						break
+					}
+					query.Set("token", page.TokenPagination.NextPageToken)
+					if raw, err = c.Do(cmd.Context(), http.MethodGet, path, query, nil); err != nil {
+						return err
+					}
+				}
+				if raw, err = json.Marshal(map[string]any{"voidedPurchases": all}); err != nil {
+					return err
+				}
+			}
+			return a.print(raw, voidedTable)
+		},
+	}
+	fl := cmd.Flags()
+	fl.StringVar(&since, "since", "", "oldest voided purchase to list, RFC 3339 (default and limit: 30 days ago)")
+	fl.StringVar(&until, "until", "", "newest voided purchase to list, RFC 3339 (default: now)")
+	fl.BoolVar(&subscriptions, "subscriptions", false, "include subscription purchases as well as one-time products")
+	fl.BoolVar(&partial, "include-partial-refunds", false, "include partial refunds of purchases of several items")
+	fl.IntVar(&maxResults, "max-results", 0, "purchases per page")
+	fl.StringVar(&token, "token", "", "page token from a previous response's tokenPagination.nextPageToken")
+	fl.BoolVar(&paginate, "paginate", false, "fetch all pages and merge them")
+	return cmd
+}
+
+// Google sends who voided a purchase, and why, as numbers.
+var (
+	voidedSources = []string{"user", "developer", "Google"}
+	voidedReasons = []string{"other", "remorse", "not received", "defective", "accidental purchase", "fraud", "friendly fraud", "chargeback", "unacknowledged purchase"}
+)
+
+func voidedTable(obj play.Object) *output.TableData {
+	t := &output.TableData{Headers: []string{"ORDER ID", "VOIDED", "BY", "REASON", "PURCHASED"}}
+	name := func(names []string, v any) string {
+		n, ok := v.(json.Number)
+		if !ok {
+			return output.Cell(v)
+		}
+		if i, err := n.Int64(); err == nil && i >= 0 && int(i) < len(names) {
+			return names[i]
+		}
+		return n.String()
+	}
+	millis := func(v string) string {
+		ms, err := strconv.ParseInt(v, 10, 64)
+		if err != nil {
+			return v
+		}
+		return time.UnixMilli(ms).UTC().Format("2006-01-02 15:04")
+	}
+	for _, p := range play.Objects(obj, "voidedPurchases") {
+		t.Rows = append(t.Rows, []string{
+			play.String(p, "orderId"), millis(play.String(p, "voidedTimeMillis")),
+			name(voidedSources, p["voidedSource"]), name(voidedReasons, p["voidedReason"]),
+			millis(play.String(p, "purchaseTimeMillis")),
+		})
+	}
+	return t
+}

@@ -74,6 +74,9 @@ func writeAttempts(t *testing.T) map[string][]string {
 		"grants create":                       {"grants", "create", "--developer", "123", "--email", "dev@example.com", "--permission", "CAN_REPLY_TO_REVIEWS", "--confirm"},
 		"grants update":                       {"grants", "update", "--developer", "123", "--email", "dev@example.com", "--permission", "CAN_REPLY_TO_REVIEWS", "--confirm"},
 		"grants delete":                       {"grants", "delete", "--developer", "123", "--email", "dev@example.com", "--confirm"},
+		"orders refund":                       {"orders", "refund", "--order-id", "GPA.1", "--confirm"},
+		"purchases subscriptions cancel":      {"purchases", "subscriptions", "cancel", "--token", "tok", "--type", "USER_REQUESTED_STOP_RENEWALS", "--confirm"},
+		"purchases subscriptions revoke":      {"purchases", "subscriptions", "revoke", "--token", "tok", "--refund", "full", "--confirm"},
 		"api POST":                            {"api", "POST", "applications/{package}/subscriptions", "--body", "{}", "--confirm"},
 		"api DELETE":                          {"api", "DELETE", "applications/{package}/oneTimeProducts/coins", "--confirm"},
 	}
