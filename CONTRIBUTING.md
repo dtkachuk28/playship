@@ -23,6 +23,7 @@ internal/cli/           one file per command group; flags, validation, output
 internal/play/          API client: requests, uploads, edits, release rules
 internal/auth/          credential resolution
 internal/config/        profiles on disk
+internal/keychain/      system keychain storage (macOS)
 internal/metadata/      listing and release-notes files
 internal/output/        JSON and table rendering
 internal/tools/gendocs/ generates docs/COMMANDS.md
@@ -41,7 +42,7 @@ These keep the tool predictable. Please follow them in new code.
 5. **Never prompt.** The tool must work unattended. Every input is a flag or an environment variable.
 6. **stdout is for results, stderr for everything else.** Use `a.print` for results and `a.notef` for status lines.
 7. **Flags, not positional arguments,** with the same names everywhere: `--track`, `--language`, `--version-code`, `--file`.
-8. **Never log or store secrets.** Profiles hold paths to key files, not keys.
+8. **Never log or store secrets.** Profiles record where a key is (a path, the keychain, a command), not the key. Never put a secret in a command-line argument or an error message.
 
 ## Adding a command
 

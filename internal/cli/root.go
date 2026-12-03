@@ -19,6 +19,7 @@ import (
 
 	"github.com/dtkachuk28/playship/internal/auth"
 	"github.com/dtkachuk28/playship/internal/config"
+	"github.com/dtkachuk28/playship/internal/keychain"
 	"github.com/dtkachuk28/playship/internal/output"
 	"github.com/dtkachuk28/playship/internal/play"
 )
@@ -49,6 +50,9 @@ type Streams struct {
 	Err io.Writer
 	// IsTerminal reports whether Out is an interactive terminal.
 	IsTerminal bool
+	// Keychain is the credential store for --keychain profiles. Nil means
+	// the system keychain; tests supply an in-memory one.
+	Keychain keychain.Store
 }
 
 // app carries global flags and lazily built dependencies.
@@ -280,23 +284,48 @@ func (a *app) api(ctx context.Context) (*play.Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	ts, src, err := auth.Resolve(ctx, auth.Options{
-		FlagPath:    a.serviceAccount,
-		ProfilePath: profile.ServiceAccount,
-		ProfileName: name,
-	})
+	return a.connect(ctx, a.authOptions(name, profile))
+}
+
+// keychain returns the credential store for --keychain profiles.
+func (a *app) keychain() keychain.Store {
+	if a.Keychain != nil {
+		return a.Keychain
+	}
+	return keychain.System()
+}
+
+func (a *app) authOptions(name string, profile config.Profile) auth.Options {
+	return auth.Options{
+		FlagPath:        a.serviceAccount,
+		ProfilePath:     profile.ServiceAccount,
+		ProfileKeychain: profile.Keychain,
+		ProfileCommand:  profile.KeyCommand,
+		ProfileName:     name,
+		Keychain:        a.keychain(),
+	}
+}
+
+// connect resolves credentials and builds the API client from them.
+func (a *app) connect(ctx context.Context, opts auth.Options) (*play.Client, error) {
+	ts, src, err := auth.Resolve(ctx, opts)
 	if errors.Is(err, auth.ErrNoCredentials) {
 		return nil, &authError{err: errors.New("no credentials found; run `playship auth login --service-account <key.json>` or set " + auth.EnvServiceAccountPath)}
 	}
 	if err != nil {
 		return nil, &authError{err: err}
 	}
+	a.client, a.tokens, a.source = a.newClient(ctx, ts), ts, src
+	return a.client, nil
+}
+
+// newClient builds an API client that authenticates with ts.
+func (a *app) newClient(ctx context.Context, ts oauth2.TokenSource) *play.Client {
 	client := play.New(oauth2.NewClient(ctx, ts), os.Getenv(EnvBaseURL), "playship/"+a.version)
 	if a.debug || envBool(EnvDebug) {
 		client.Debug = a.Err
 	}
-	a.client, a.tokens, a.source = client, ts, src
-	return client, nil
+	return client
 }
 
 func envBool(name string) bool {

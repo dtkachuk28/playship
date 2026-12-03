@@ -1,7 +1,8 @@
 // Package config stores playship's named profiles on disk.
 //
-// The config file never contains key material: a profile only records the
-// path to a service account key file and an optional default package name.
+// The config file never contains key material: a profile only records where
+// the key can be found (a file path, the system keychain, or a command that
+// prints it) and an optional default package name.
 package config
 
 import (
@@ -25,6 +26,11 @@ const DefaultProfileName = "default"
 type Profile struct {
 	// ServiceAccount is the absolute path to a service account key file.
 	ServiceAccount string `json:"service_account,omitempty"`
+	// Keychain means the key is stored in the system keychain under this
+	// profile's name.
+	Keychain bool `json:"keychain,omitempty"`
+	// KeyCommand is a shell command that prints the key file's content.
+	KeyCommand string `json:"key_command,omitempty"`
 	// Package is the default application package name.
 	Package string `json:"package,omitempty"`
 }

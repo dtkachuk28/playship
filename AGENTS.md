@@ -26,6 +26,7 @@ make build    # ./bin/playship
 | `internal/play/upload.go` | Simple and resumable uploads |
 | `internal/play/release.go` | Release validation and staged-rollout transitions |
 | `internal/auth`, `internal/config` | Credential resolution, profiles |
+| `internal/keychain` | System keychain storage; tests use `keychain.NewMemory()` |
 | `internal/metadata` | Listing and release-notes file layout |
 
 ## Rules
@@ -35,7 +36,7 @@ make build    # ./bin/playship
 3. Commands that change Google Play must be gated: use `editFlags.register(cmd, true)` with `withEdit`, or an explicit `--confirm` for calls outside an edit. Add the command to `TestMutationsNeedConfirmation`.
 4. Validate flags before any network call and return `usagef(...)` so the exit code is 2.
 5. Never prompt for input. Never print or persist credentials.
-6. Tests must not reach the network. Use `newFakePlay` and assert exact requests.
+6. Tests must not reach the network or the real keychain. Use `newFakePlay` and assert exact requests; `run` and `newSession` inject an in-memory keychain.
 7. Handle tracks and releases as generic JSON objects (`play.Object`) when reading and writing them back, so unknown fields survive.
 8. After changing commands or help text, run `make docs` and include `docs/COMMANDS.md` in the change.
 9. Do not add dependencies without a clear need. The direct dependencies are cobra (with its flag library pflag), `golang.org/x/oauth2` and `golang.org/x/term`.

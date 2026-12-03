@@ -11,8 +11,11 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/dtkachuk28/playship/internal/keychain"
 )
 
 // testKey returns a syntactically valid service account key file. The key
@@ -51,7 +54,7 @@ func writeKey(t *testing.T, email string) string {
 
 func clearEnv(t *testing.T) {
 	t.Helper()
-	for _, name := range []string{EnvAccessToken, EnvServiceAccountJSON, EnvServiceAccountPath} {
+	for _, name := range []string{EnvAccessToken, EnvServiceAccountJSON, EnvServiceAccountPath, EnvKeyCommand} {
 		t.Setenv(name, "")
 	}
 }
@@ -187,5 +190,100 @@ func TestResolveReportsBrokenApplicationDefaultCredentials(t *testing.T) {
 	_, _, err := Resolve(context.Background(), Options{})
 	if err == nil || errors.Is(err, ErrNoCredentials) || !strings.Contains(err.Error(), "GOOGLE_APPLICATION_CREDENTIALS") {
 		t.Errorf("err = %v, want an error naming GOOGLE_APPLICATION_CREDENTIALS", err)
+	}
+}
+
+func TestResolveKeychainProfile(t *testing.T) {
+	clearEnv(t)
+	store := keychain.NewMemory()
+	if err := store.Set("work", testKey(t, "kc@example.iam.gserviceaccount.com")); err != nil {
+		t.Fatal(err)
+	}
+
+	_, src, err := Resolve(context.Background(), Options{ProfileKeychain: true, ProfileName: "work", Keychain: store})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if src.Kind != "profile" || src.Storage != "keychain" || src.Profile != "work" || src.ClientEmail != "kc@example.iam.gserviceaccount.com" {
+		t.Errorf("source = %+v", src)
+	}
+
+	_, _, err = Resolve(context.Background(), Options{ProfileKeychain: true, ProfileName: "gone", Keychain: store})
+	if err == nil || !strings.Contains(err.Error(), "item is missing") {
+		t.Errorf("missing item: err = %v", err)
+	}
+	_, _, err = Resolve(context.Background(), Options{ProfileKeychain: true, ProfileName: "work"})
+	if !errors.Is(err, keychain.ErrUnsupported) {
+		t.Errorf("no store: err = %v, want ErrUnsupported", err)
+	}
+}
+
+func TestResolveKeyCommand(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the test commands are written for a POSIX shell")
+	}
+	envKey := writeKey(t, "env-command@example.iam.gserviceaccount.com")
+	profileKey := writeKey(t, "profile-command@example.iam.gserviceaccount.com")
+	pathKey := writeKey(t, "path@example.iam.gserviceaccount.com")
+
+	t.Run("profile command", func(t *testing.T) {
+		clearEnv(t)
+		_, src, err := Resolve(context.Background(), Options{ProfileCommand: "cat '" + profileKey + "'", ProfileName: "p"})
+		if err != nil || src.Storage != "command" || src.ClientEmail != "profile-command@example.iam.gserviceaccount.com" {
+			t.Errorf("source = %+v, err %v", src, err)
+		}
+	})
+	t.Run("output may be base64", func(t *testing.T) {
+		clearEnv(t)
+		_, src, err := Resolve(context.Background(), Options{ProfileCommand: "base64 < '" + profileKey + "' | tr -d '\\n'", ProfileName: "p"})
+		if err != nil || src.ClientEmail != "profile-command@example.iam.gserviceaccount.com" {
+			t.Errorf("source = %+v, err %v", src, err)
+		}
+	})
+	t.Run("environment command beats the profile, a key path beats both", func(t *testing.T) {
+		clearEnv(t)
+		t.Setenv(EnvKeyCommand, "cat '"+envKey+"'")
+		opts := Options{ProfileCommand: "cat '" + profileKey + "'", ProfileName: "p"}
+		_, src, err := Resolve(context.Background(), opts)
+		if err != nil || src.Kind != "key-command-env" || src.ClientEmail != "env-command@example.iam.gserviceaccount.com" {
+			t.Errorf("source = %+v, err %v", src, err)
+		}
+		t.Setenv(EnvServiceAccountPath, pathKey)
+		_, src, err = Resolve(context.Background(), opts)
+		if err != nil || src.Kind != "service-account-env" {
+			t.Errorf("source = %+v, err %v", src, err)
+		}
+	})
+	t.Run("a failing command reports its stderr and never its stdout", func(t *testing.T) {
+		clearEnv(t)
+		_, _, err := Resolve(context.Background(), Options{ProfileCommand: "echo SECRET-ON-STDOUT; echo vault is locked >&2; exit 3", ProfileName: "p"})
+		if err == nil || !strings.Contains(err.Error(), "vault is locked") || strings.Contains(err.Error(), "SECRET-ON-STDOUT") {
+			t.Errorf("err = %v", err)
+		}
+	})
+	t.Run("output that is not a key", func(t *testing.T) {
+		clearEnv(t)
+		for _, command := range []string{"true", "echo hello"} {
+			_, _, err := Resolve(context.Background(), Options{ProfileCommand: command, ProfileName: "p"})
+			if err == nil || strings.Contains(err.Error(), "hello") {
+				t.Errorf("%q: err = %v", command, err)
+			}
+		}
+	})
+}
+
+// `auth login` must validate the key being saved, not whatever else is set
+// in the environment.
+func TestResolveExplicitIgnoresTheEnvironment(t *testing.T) {
+	clearEnv(t)
+	t.Setenv(EnvAccessToken, "token-from-environment")
+	key := writeKey(t, "explicit@example.iam.gserviceaccount.com")
+
+	_, src, err := ResolveExplicit(context.Background(), Options{FlagPath: key})
+	if err != nil || src.Kind != "flag" || src.ClientEmail != "explicit@example.iam.gserviceaccount.com" {
+		t.Errorf("source = %+v, err %v", src, err)
+	}
+	if _, _, err := ResolveExplicit(context.Background(), Options{}); !errors.Is(err, ErrNoCredentials) {
+		t.Errorf("nothing named: err = %v, want ErrNoCredentials", err)
 	}
 }

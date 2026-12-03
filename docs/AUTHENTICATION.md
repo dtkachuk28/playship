@@ -23,13 +23,33 @@ Grant only what you use. A CI job that uploads to internal testing does not need
 
 ## 3. Tell playship about the key
 
-Save it as a profile:
+Save it as a profile. There are three ways to keep the key; pick one.
+
+**In the macOS Keychain (recommended on a Mac).** The key is copied into your login keychain, and the profile only records that it is there:
+
+```bash
+playship auth login --service-account ~/Downloads/key.json --keychain --package com.example.app
+```
+
+After this `playship` no longer needs the file, so you can delete it and the key is not left in plain text on disk. `playship auth logout` removes the keychain item again. The item is encrypted at rest and locked with your keychain; note that other programs running as your user can read it through macOS's `security` tool without a prompt, the same as most command-line tools' keychain items.
+
+**As a file.** The profile records the file's path, and the file stays where it is:
 
 ```bash
 playship auth login --service-account ~/keys/play.json --package com.example.app
 ```
 
-This records the *path* to the key file and your default package in `~/.config/playship/config.json`. The key itself is not copied. `login` requests an access token to confirm the key works and, when `--package` is given, confirms the account can read that app.
+Keep the file outside any repository and readable only by you (`chmod 600`).
+
+**Through a password manager.** The profile records a command, which `playship` runs each time and reads the key from its output (raw JSON or base64):
+
+```bash
+playship auth login --key-command "op read op://Private/play-key/key.json" --package com.example.app
+```
+
+This works with any tool that can print a secret: 1Password's `op`, `pass`, `secret-tool` on Linux, a Vault client. The command runs through your shell, so treat it like any other command in your configuration. It is the way to avoid a key file on Windows and Linux, where `--keychain` is not available yet.
+
+In every case the profile is saved in `~/.config/playship/config.json` and never contains the key. `login` requests an access token to confirm the key works and, when `--package` is given, confirms the account can read that app.
 
 Check what is in use at any time:
 
@@ -56,7 +76,8 @@ Credentials are resolved in this order; the first one found wins.
 | `PLAYSHIP_ACCESS_TOKEN` | A short-lived OAuth access token you obtained elsewhere |
 | `PLAYSHIP_SERVICE_ACCOUNT_JSON` | CI secrets: the key file's content, as raw JSON or base64 |
 | `PLAYSHIP_SERVICE_ACCOUNT` | A key file path set by the environment |
-| Active profile | Day-to-day local use |
+| `PLAYSHIP_SERVICE_ACCOUNT_COMMAND` | A command that prints the key, for example a password manager CLI |
+| Active profile | Day-to-day local use: a key file, the Keychain, or a key command |
 | Application Default Credentials | `GOOGLE_APPLICATION_CREDENTIALS`, `gcloud`, and keyless workload identity federation |
 
 ## Troubleshooting

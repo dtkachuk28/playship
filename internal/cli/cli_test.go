@@ -3,19 +3,26 @@ package cli
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
 	"encoding/json"
+	"encoding/pem"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
 
 	"github.com/dtkachuk28/playship/internal/auth"
 	"github.com/dtkachuk28/playship/internal/config"
+	"github.com/dtkachuk28/playship/internal/keychain"
 )
 
 const (
@@ -46,6 +53,7 @@ func newFakePlay(t *testing.T) (*fakePlay, *httptest.Server) {
 		"POST " + editPath + ":commit":   {200, `{"id":"e1"}`},
 		"POST " + editPath + ":validate": {200, `{"id":"e1"}`},
 		"DELETE " + editPath:             {204, ``},
+		"POST /token":                    {200, `{"access_token":"test-token","token_type":"Bearer","expires_in":3600}`},
 	}}
 	srv := httptest.NewServer(f)
 	t.Cleanup(srv.Close)
@@ -59,7 +67,9 @@ func (f *fakePlay) on(route string, status int, body string) {
 func (f *fakePlay) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if got := r.Header.Get("Authorization"); got != "Bearer test-token" {
+	// "/token" stands in for Google's OAuth endpoint; everything else is
+	// the API and must carry the token it issued.
+	if got := r.Header.Get("Authorization"); r.URL.Path != "/token" && got != "Bearer test-token" {
 		f.t.Errorf("Authorization = %q", got)
 	}
 	key := r.Method + " " + r.URL.Path
@@ -131,6 +141,7 @@ func runPkg(t *testing.T, srv *httptest.Server, pkg string, args ...string) resu
 	t.Setenv(auth.EnvAccessToken, "test-token")
 	t.Setenv(auth.EnvServiceAccountJSON, "")
 	t.Setenv(auth.EnvServiceAccountPath, "")
+	t.Setenv(auth.EnvKeyCommand, "")
 	t.Setenv(EnvPackage, pkg)
 	t.Setenv(EnvOutput, "")
 	t.Setenv(EnvProfile, "")
@@ -142,7 +153,8 @@ func runPkg(t *testing.T, srv *httptest.Server, pkg string, args ...string) resu
 		t.Setenv(EnvBaseURL, "http://127.0.0.1:1")
 	}
 	var out, errOut bytes.Buffer
-	code := Run(context.Background(), "test", Streams{In: strings.NewReader(""), Out: &out, Err: &errOut}, args)
+	// An in-memory keychain: no test may touch the real one.
+	code := Run(context.Background(), "test", Streams{In: strings.NewReader(""), Out: &out, Err: &errOut, Keychain: keychain.NewMemory()}, args)
 	return result{code, out.String(), errOut.String()}
 }
 
@@ -566,7 +578,7 @@ func TestMissingPackageIsAUsageError(t *testing.T) {
 	t.Setenv(auth.EnvAccessToken, "test-token")
 	t.Setenv(EnvBaseURL, srv.URL)
 	var out, errOut bytes.Buffer
-	code := Run(context.Background(), "test", Streams{Out: &out, Err: &errOut}, []string{"tracks", "list"})
+	code := Run(context.Background(), "test", Streams{Out: &out, Err: &errOut, Keychain: keychain.NewMemory()}, []string{"tracks", "list"})
 	if code != ExitUsage || !strings.Contains(errOut.String(), "no package name") {
 		t.Errorf("exit %d, stderr %q", code, errOut.String())
 	}
@@ -580,6 +592,7 @@ func TestAuthLoginSavesProfileWithoutKeyMaterial(t *testing.T) {
 		t.Setenv(auth.EnvAccessToken, "")
 		t.Setenv(auth.EnvServiceAccountJSON, "")
 		t.Setenv(auth.EnvServiceAccountPath, "")
+		t.Setenv(auth.EnvKeyCommand, "")
 		t.Setenv(EnvPackage, "")
 		t.Setenv(EnvProfile, "")
 		t.Setenv(EnvOutput, "")
@@ -588,7 +601,7 @@ func TestAuthLoginSavesProfileWithoutKeyMaterial(t *testing.T) {
 	exec := func(args ...string) result {
 		env()
 		var out, errOut bytes.Buffer
-		code := Run(context.Background(), "test", Streams{Out: &out, Err: &errOut}, args)
+		code := Run(context.Background(), "test", Streams{Out: &out, Err: &errOut, Keychain: keychain.NewMemory()}, args)
 		return result{code, out.String(), errOut.String()}
 	}
 
@@ -733,4 +746,233 @@ func TestRejectedUploadIsNotReportedAsAPermissionProblem(t *testing.T) {
 		t.Errorf("stderr blames permissions: %q", res.stderr)
 	}
 	f.assertCalls("POST "+appPrefix+"/edits", "POST /upload"+editPath+"/bundles?uploadType=media", "DELETE "+editPath)
+}
+
+// session runs several commands against one config file and one keychain,
+// authenticating as a service account whose token endpoint is the fake
+// server, so the whole credential path is exercised without Google.
+type session struct {
+	t   *testing.T
+	srv *httptest.Server
+	cfg string
+	kc  keychain.Store
+}
+
+func newSession(t *testing.T, srv *httptest.Server) *session {
+	t.Helper()
+	return &session{t: t, srv: srv, cfg: filepath.Join(t.TempDir(), "config.json"), kc: keychain.NewMemory()}
+}
+
+func (s *session) run(args ...string) result {
+	s.t.Helper()
+	for _, name := range []string{auth.EnvAccessToken, auth.EnvServiceAccountJSON, auth.EnvServiceAccountPath, auth.EnvKeyCommand,
+		EnvPackage, EnvOutput, EnvProfile, EnvDebug, "GOOGLE_APPLICATION_CREDENTIALS"} {
+		s.t.Setenv(name, "")
+	}
+	s.t.Setenv(config.EnvPath, s.cfg)
+	s.t.Setenv(EnvBaseURL, s.srv.URL)
+	var out, errOut bytes.Buffer
+	code := Run(context.Background(), "test", Streams{In: strings.NewReader(""), Out: &out, Err: &errOut, Keychain: s.kc}, args)
+	return result{code, out.String(), errOut.String()}
+}
+
+// writeServiceAccountKey writes a working key file whose tokens come from
+// the fake server. The key is generated for the test.
+func writeServiceAccountKey(t *testing.T, srv *httptest.Server) string {
+	t.Helper()
+	priv, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	der, err := x509.MarshalPKCS8PrivateKey(priv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := json.MarshalIndent(map[string]string{
+		"type":         "service_account",
+		"project_id":   "test-project",
+		"client_email": "ci@test-project.iam.gserviceaccount.com",
+		"private_key":  string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})),
+		"token_uri":    srv.URL + "/token",
+	}, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return writeFile(t, "key.json", string(data))
+}
+
+func TestKeychainProfile(t *testing.T) {
+	f, srv := newFakePlay(t)
+	f.on("GET "+appPrefix+"/tracks/production/releases", 200, `{"releases":[]}`)
+	f.on("GET "+editPath+"/tracks", 200, `{"tracks":[]}`)
+	s := newSession(t, srv)
+	kc := s.kc.(*keychain.Memory)
+	key := writeServiceAccountKey(t, srv)
+
+	res := s.run("auth", "login", "--service-account", key, "--keychain", "--package", testPkg)
+	if res.code != ExitOK {
+		t.Fatalf("login exit %d: %s", res.code, res.stderr)
+	}
+	for _, want := range []string{`"storage":"keychain"`, `"validated":true`, `"client_email":"ci@test-project.iam.gserviceaccount.com"`} {
+		if !strings.Contains(res.stdout, want) {
+			t.Errorf("login output missing %s: %s", want, res.stdout)
+		}
+	}
+	if strings.Contains(res.stdout, "service_account") {
+		t.Errorf("a keychain profile must not record a file path: %s", res.stdout)
+	}
+
+	// The config points at the keychain and holds no path and no key.
+	saved, err := os.ReadFile(s.cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stored config.Config
+	if err := json.Unmarshal(saved, &stored); err != nil {
+		t.Fatal(err)
+	}
+	if p := stored.Profiles["default"]; !p.Keychain || p.ServiceAccount != "" || p.Package != testPkg {
+		t.Errorf("config = %s", saved)
+	}
+	if strings.Contains(string(saved), "PRIVATE KEY") {
+		t.Errorf("config contains key material: %s", saved)
+	}
+	item, err := kc.Get("default")
+	if err != nil || !json.Valid(item) || !strings.Contains(string(item), "PRIVATE KEY") {
+		t.Fatalf("keychain item: %d bytes, err %v", len(item), err)
+	}
+
+	// The key file is no longer needed.
+	if err := os.Remove(key); err != nil {
+		t.Fatal(err)
+	}
+	f.calls = nil
+	res = s.run("tracks", "list")
+	if res.code != ExitOK {
+		t.Fatalf("tracks list exit %d: %s", res.code, res.stderr)
+	}
+	f.assertCalls("POST /token", "POST "+appPrefix+"/edits", "GET "+editPath+"/tracks", "DELETE "+editPath)
+
+	res = s.run("auth", "status")
+	if res.code != ExitOK || !strings.Contains(res.stdout, `"storage":"keychain"`) || strings.Contains(res.stdout, "PRIVATE KEY") {
+		t.Errorf("status exit %d: %s", res.code, res.stdout)
+	}
+	res = s.run("auth", "list", "--output", "table")
+	if !strings.Contains(res.stdout, "keychain") {
+		t.Errorf("list output: %s", res.stdout)
+	}
+
+	// Logging out removes the key from the keychain.
+	if res = s.run("auth", "logout"); res.code != ExitOK {
+		t.Fatalf("logout exit %d: %s", res.code, res.stderr)
+	}
+	if kc.Accounts() != 0 {
+		t.Error("logout left the key in the keychain")
+	}
+}
+
+func TestKeychainLoginStoresNothingWhenTheKeyDoesNotWork(t *testing.T) {
+	f, srv := newFakePlay(t)
+	f.on("POST /token", 401, `{"error":"invalid_grant","error_description":"Invalid JWT Signature."}`)
+	s := newSession(t, srv)
+	key := writeServiceAccountKey(t, srv)
+
+	res := s.run("auth", "login", "--service-account", key, "--keychain")
+	if res.code != ExitAuth {
+		t.Errorf("exit = %d, want %d (%s)", res.code, ExitAuth, res.stderr)
+	}
+	if s.kc.(*keychain.Memory).Accounts() != 0 {
+		t.Error("a key that failed validation was stored in the keychain")
+	}
+	if _, err := os.Stat(s.cfg); err == nil {
+		t.Error("a profile was saved for a key that failed validation")
+	}
+}
+
+func TestSwitchingAProfileAwayFromTheKeychainRemovesTheItem(t *testing.T) {
+	_, srv := newFakePlay(t)
+	s := newSession(t, srv)
+	key := writeServiceAccountKey(t, srv)
+	if res := s.run("auth", "login", "--service-account", key, "--keychain", "--skip-validation"); res.code != ExitOK {
+		t.Fatalf("exit %d: %s", res.code, res.stderr)
+	}
+	if res := s.run("auth", "login", "--service-account", key, "--skip-validation"); res.code != ExitOK {
+		t.Fatalf("exit %d: %s", res.code, res.stderr)
+	}
+	if s.kc.(*keychain.Memory).Accounts() != 0 {
+		t.Error("the old keychain item was left behind")
+	}
+}
+
+type unsupportedKeychain struct{}
+
+func (unsupportedKeychain) Set(string, []byte) error   { return keychain.ErrUnsupported }
+func (unsupportedKeychain) Get(string) ([]byte, error) { return nil, keychain.ErrUnsupported }
+func (unsupportedKeychain) Delete(string) error        { return keychain.ErrUnsupported }
+
+func TestKeychainLoginUsageErrors(t *testing.T) {
+	_, srv := newFakePlay(t)
+	key := writeServiceAccountKey(t, srv)
+	tests := []struct {
+		name string
+		kc   keychain.Store
+		args []string
+		want string
+	}{
+		{"unsafe profile name", keychain.NewMemory(), []string{"auth", "login", "--service-account", key, "--keychain", "--name", "my profile", "--skip-validation"}, "cannot be used with the keychain"},
+		{"platform without a keychain", unsupportedKeychain{}, []string{"auth", "login", "--service-account", key, "--keychain", "--skip-validation"}, "only available on macOS"},
+		{"key command with a file", keychain.NewMemory(), []string{"auth", "login", "--service-account", key, "--key-command", "cat x"}, "cannot be combined"},
+		{"key command with keychain", keychain.NewMemory(), []string{"auth", "login", "--keychain", "--key-command", "cat x"}, "cannot be combined"},
+		{"nothing given", keychain.NewMemory(), []string{"auth", "login"}, "--service-account is required"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := newSession(t, srv)
+			s.kc = tt.kc
+			res := s.run(tt.args...)
+			if res.code != ExitUsage || !strings.Contains(res.stderr, tt.want) {
+				t.Errorf("exit %d, stderr %q; want exit %d containing %q", res.code, res.stderr, ExitUsage, tt.want)
+			}
+			if _, err := os.Stat(s.cfg); !errors.Is(err, os.ErrNotExist) {
+				t.Error("a profile was saved despite the error")
+			}
+		})
+	}
+}
+
+func TestKeyCommandProfile(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the test command is written for a POSIX shell")
+	}
+	f, srv := newFakePlay(t)
+	f.on("GET "+appPrefix+"/tracks/production/releases", 200, `{"releases":[]}`)
+	f.on("GET "+editPath+"/tracks", 200, `{"tracks":[]}`)
+	s := newSession(t, srv)
+	key := writeServiceAccountKey(t, srv)
+	command := "cat '" + key + "'"
+
+	res := s.run("auth", "login", "--key-command", command, "--package", testPkg)
+	if res.code != ExitOK {
+		t.Fatalf("login exit %d: %s", res.code, res.stderr)
+	}
+	if !strings.Contains(res.stdout, `"storage":"command"`) || !strings.Contains(res.stdout, "ci@test-project.iam.gserviceaccount.com") {
+		t.Errorf("login output: %s", res.stdout)
+	}
+	if res = s.run("tracks", "list"); res.code != ExitOK {
+		t.Fatalf("tracks list exit %d: %s", res.code, res.stderr)
+	}
+	res = s.run("auth", "status")
+	if !strings.Contains(res.stdout, `"storage":"command"`) {
+		t.Errorf("status output: %s", res.stdout)
+	}
+
+	// A command that stops working is an auth error that names the profile
+	// and shows the command's own message.
+	if err := os.Remove(key); err != nil {
+		t.Fatal(err)
+	}
+	res = s.run("tracks", "list")
+	if res.code != ExitAuth || !strings.Contains(res.stderr, `profile "default"`) || !strings.Contains(res.stderr, "No such file") {
+		t.Errorf("exit %d, stderr %q", res.code, res.stderr)
+	}
 }

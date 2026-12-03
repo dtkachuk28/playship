@@ -23,7 +23,7 @@ Every command also documents itself: `playship <command> --help`.
   - [`playship apks upload`](#playship-apks-upload): Upload an APK without releasing it
 - [`playship auth`](#playship-auth): Manage credentials and profiles
   - [`playship auth list`](#playship-auth-list): List saved profiles
-  - [`playship auth login`](#playship-auth-login): Save a service account key file as a profile
+  - [`playship auth login`](#playship-auth-login): Save a service account key as a profile
   - [`playship auth logout`](#playship-auth-logout): Remove a saved profile
   - [`playship auth status`](#playship-auth-status): Show which credentials are in use
   - [`playship auth use`](#playship-auth-use): Set the default profile
@@ -145,14 +145,17 @@ Manage the credentials playship uses to call the Google Play Developer API.
 
 Credentials are resolved in this order:
   1. --service-account flag
-  2. PLAYSHIP_ACCESS_TOKEN          an OAuth access token
-  3. PLAYSHIP_SERVICE_ACCOUNT_JSON  key file content (raw JSON or base64)
-  4. PLAYSHIP_SERVICE_ACCOUNT       key file path
-  5. the active profile (saved with "playship auth login")
-  6. Application Default Credentials (GOOGLE_APPLICATION_CREDENTIALS,
+  2. PLAYSHIP_ACCESS_TOKEN             an OAuth access token
+  3. PLAYSHIP_SERVICE_ACCOUNT_JSON     key file content (raw JSON or base64)
+  4. PLAYSHIP_SERVICE_ACCOUNT          key file path
+  5. PLAYSHIP_SERVICE_ACCOUNT_COMMAND  a command that prints the key
+  6. the active profile (saved with "playship auth login")
+  7. Application Default Credentials (GOOGLE_APPLICATION_CREDENTIALS,
      gcloud, workload identity federation)
 
-Profiles store the path to a key file, never the key itself.
+A profile records where the key is, never the key itself: a file path, an
+item in the system keychain (--keychain), or a command that prints the key
+(--key-command).
 
 ### playship auth list
 
@@ -164,13 +167,22 @@ playship auth list
 
 ### playship auth login
 
-Save the path of a service account key file as a named profile.
+Save a named profile that tells playship where a service account key is.
+The saved profile becomes the default.
 
-The key file stays where it is; only its path is recorded. The saved
-profile becomes the default. Unless
---skip-validation is passed, playship requests an access token to confirm
-the key works, and when --package is given it also confirms the account can
-read that app.
+There are three ways to keep the key:
+
+  --service-account FILE              record the file's path; the file stays
+                                      where it is
+  --service-account FILE --keychain   copy the key into the system keychain
+                                      (macOS); the file is then no longer
+                                      needed and you can delete it
+  --key-command COMMAND               run COMMAND each time and read the key
+                                      from its output, for password managers
+
+Unless --skip-validation is passed, playship requests an access token to
+confirm the key works, and when --package is given it also confirms the
+account can read that app.
 
 ```
 playship auth login [flags]
@@ -180,17 +192,22 @@ Examples:
 
 ```bash
 playship auth login --service-account ~/keys/play.json --package com.example.app
+playship auth login --service-account ~/Downloads/key.json --keychain --package com.example.app
+playship auth login --key-command "op read op://Private/play-key/key.json" --package com.example.app
 playship auth login --name client-a --service-account ./client-a.json
 ```
 
 | Flag | Description |
 | --- | --- |
+| `--key-command string` | shell command that prints the key file's content, raw or base64 |
+| `--keychain` | store the key in the system keychain instead of recording the file path (macOS) |
 | `--name string` | profile name |
 | `--skip-validation` | save the profile without contacting Google |
 
 ### playship auth logout
 
-Remove a saved profile. The key file itself is not deleted.
+Remove a saved profile. A key stored in the keychain is deleted with it.
+Key files are never deleted.
 
 ```
 playship auth logout [flags]
