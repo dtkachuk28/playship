@@ -28,13 +28,21 @@ Once one account with the Admin permission is set up, the same steps can be done
 
 Save it as a profile. There are three ways to keep the key; pick one.
 
-**In the macOS Keychain (recommended on a Mac).** The key is copied into your login keychain, and the profile only records that it is there:
+**In the system keychain (recommended on your own machine).** The key is copied into the operating system's credential store, and the profile only records that it is there:
 
 ```bash
 playship auth login --service-account ~/Downloads/key.json --keychain --package com.example.app
 ```
 
-After this `playship` no longer needs the file, so you can delete it and the key is not left in plain text on disk. `playship auth logout` removes the keychain item again. The item is encrypted at rest and locked with your keychain; note that other programs running as your user can read it through macOS's `security` tool without a prompt, the same as most command-line tools' keychain items.
+After this `playship` no longer needs the file, so you can delete it and the key is not left in plain text on disk. `playship auth logout` removes the keychain item again.
+
+| System | Where the key goes | What it needs |
+| --- | --- | --- |
+| macOS | The login Keychain | Nothing |
+| Windows | Credential Manager, as generic credentials named `playship:<profile>` | Nothing |
+| Linux | The Secret Service: GNOME Keyring, KWallet and others | `secret-tool` (package `libsecret-tools` on Debian and Ubuntu, `libsecret` on Fedora and Arch) and a running keyring, which a desktop session has and a server or container usually does not |
+
+The item is encrypted at rest and locked with your sign-in or keyring. Note that other programs running as your user can read it without a prompt, the same as most command-line tools' keychain items. A key too large for one item (Windows and macOS both limit their size) is split over several; `playship` puts it back together.
 
 **As a file.** The profile records the file's path, and the file stays where it is:
 

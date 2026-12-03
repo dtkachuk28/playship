@@ -162,7 +162,7 @@ a CI job. The stricter of the two applies, and no flag can loosen either.`,
 				}
 				err := a.keychain().Set(name, compact.Bytes())
 				if errors.Is(err, keychain.ErrUnsupported) {
-					return usagef("--keychain is only available on macOS so far; use --key-command with your password manager, or a key file")
+					return usagef("--keychain cannot be used here: %v. Use --key-command with your password manager, or a key file", err)
 				}
 				if err != nil {
 					return err
@@ -189,7 +189,7 @@ a CI job. The stricter of the two applies, and no flag can loosen either.`,
 		},
 	}
 	cmd.Flags().StringVar(&name, "name", config.DefaultProfileName, "profile name")
-	cmd.Flags().BoolVar(&useKeychain, "keychain", false, "store the key in the system keychain instead of recording the file path (macOS)")
+	cmd.Flags().BoolVar(&useKeychain, "keychain", false, "store the key in the system keychain instead of recording the file path (macOS Keychain, Windows Credential Manager, or the Linux Secret Service)")
 	cmd.Flags().StringVar(&keyCommand, "key-command", "", "shell command that prints the key file's content, raw or base64")
 	cmd.Flags().BoolVar(&skipValidation, "skip-validation", false, "save the profile without contacting Google")
 	cmd.Flags().StringVar(&policyName, "policy", "", "limit what this profile may do: full (default), dry-run or read-only")

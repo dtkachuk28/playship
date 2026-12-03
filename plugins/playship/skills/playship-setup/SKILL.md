@@ -1,6 +1,6 @@
 ---
 name: playship-setup
-description: Set up playship for a Google Play app - install the CLI, create and invite a service account, save credentials in the macOS Keychain or behind a password manager, pick the default package, connect the MCP server, and wire it into CI. Use when playship is not installed, reports no credentials, the playship tools are missing, or the user is setting up Google Play publishing for the first time.
+description: Set up playship for a Google Play app - install the CLI, create and invite a service account, save credentials in the system keychain or behind a password manager, pick the default package, connect the MCP server, and wire it into CI. Use when playship is not installed, reports no credentials, the playship tools are missing, or the user is setting up Google Play publishing for the first time.
 ---
 
 # Setting up playship
@@ -45,7 +45,8 @@ The full walkthrough is in the repository's `docs/AUTHENTICATION.md`.
 Never read, print or copy the key file's contents. Only pass its path to `playship`.
 
 ```bash
-# macOS: copy the key into the Keychain; the file is then no longer needed
+# Own machine: copy the key into the system keychain (macOS Keychain, Windows Credential Manager,
+# Linux Secret Service); the file is then no longer needed
 playship auth login --service-account ~/Downloads/key.json --keychain --package com.example.app
 
 # Any system: remember the file's path (keep it outside the repository, chmod 600)
