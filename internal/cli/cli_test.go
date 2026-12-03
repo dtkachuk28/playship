@@ -5,7 +5,9 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/rsa"
+	"crypto/sha256"
 	"crypto/x509"
+	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
 	"errors"
@@ -79,9 +81,16 @@ func (f *fakePlay) then(route string, status int, body string) {
 func (f *fakePlay) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	// "/token" stands in for Google's OAuth endpoint; everything else is
-	// the API and must carry the token it issued.
-	if got := r.Header.Get("Authorization"); r.URL.Path != "/token" && got != "Bearer test-token" {
+	// "/token" stands in for Google's OAuth endpoint and "/img/" for the
+	// image host, which must never be sent the API credentials; everything
+	// else is the API and must carry the token.
+	got := r.Header.Get("Authorization")
+	switch {
+	case strings.HasPrefix(r.URL.Path, "/img/"):
+		if got != "" {
+			f.t.Errorf("image host was sent credentials: %q", got)
+		}
+	case r.URL.Path != "/token" && got != "Bearer test-token":
 		f.t.Errorf("Authorization = %q", got)
 	}
 	key := r.Method + " " + r.URL.Path
@@ -1171,4 +1180,222 @@ func TestReleasesWaitUsageErrors(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Byte strings recognised as images, and their hashes.
+var (
+	shotA = "\x89PNG\r\n\x1a\nscreenshot-a"
+	shotB = "\x89PNG\r\n\x1a\nscreenshot-b"
+	iconC = "\xff\xd8\xfficon-c"
+)
+
+func sha(s string) string {
+	h := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(h[:])
+}
+
+// imageList builds an images.list response whose URLs point at the fake
+// server's image host.
+func imageList(srv *httptest.Server, images ...[2]string) string {
+	items := make([]string, len(images))
+	for i, img := range images {
+		items[i] = fmt.Sprintf(`{"id":"%d","url":"%s/img/%s","sha256":"%s"}`, i+1, srv.URL, img[0], sha(img[1]))
+	}
+	return `{"images":[` + strings.Join(items, ",") + `]}`
+}
+
+// serveListing registers one en-US listing whose image types are all empty
+// unless set afterwards.
+func serveListing(f *fakePlay) {
+	f.on("GET "+editPath+"/listings", 200, `{"listings":[{"language":"en-US","title":"My App"}]}`)
+	for _, imageType := range imageTypes {
+		f.on("GET "+editPath+"/listings/en-US/"+imageType, 200, `{}`)
+	}
+}
+
+func listDir(t *testing.T, dir string) []string {
+	t.Helper()
+	var out []string
+	err := filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if !d.IsDir() {
+			rel, _ := filepath.Rel(dir, path)
+			out = append(out, filepath.ToSlash(rel))
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func TestMetadataPullImages(t *testing.T) {
+	f, srv := newFakePlay(t)
+	serveListing(f)
+	f.on("GET "+editPath+"/listings/en-US/phoneScreenshots", 200, imageList(srv, [2]string{"a", shotA}, [2]string{"b", shotB}))
+	f.on("GET "+editPath+"/listings/en-US/icon", 200, imageList(srv, [2]string{"c", iconC}))
+	// The bare URL is a preview; only "=s0" serves the original.
+	for name, data := range map[string]string{"a": shotA, "b": shotB, "c": iconC} {
+		f.on("GET /img/"+name, 200, "preview")
+		f.on("GET /img/"+name+"=s0", 200, data)
+	}
+	dir := t.TempDir()
+	// Left over from an earlier pull, and a file that is not an image.
+	for _, name := range []string{"en-US/images/phoneScreenshots/03.png", "en-US/images/phoneScreenshots/notes.txt", "en-US/images/tvBanner.png"} {
+		path := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(shotB), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	res := run(t, srv, "metadata", "pull", "--dir", dir, "--images")
+	if res.code != ExitOK {
+		t.Fatalf("exit %d: %s", res.code, res.stderr)
+	}
+	if !strings.Contains(res.stdout, `"images":3`) {
+		t.Errorf("stdout = %s", res.stdout)
+	}
+	want := []string{
+		"en-US/full_description.txt", "en-US/images/icon.jpg",
+		"en-US/images/phoneScreenshots/01.png", "en-US/images/phoneScreenshots/02.png", "en-US/images/phoneScreenshots/notes.txt",
+		"en-US/short_description.txt", "en-US/title.txt", "en-US/video.txt",
+	}
+	if got := listDir(t, dir); strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("files:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	if got, _ := os.ReadFile(filepath.Join(dir, "en-US", "images", "phoneScreenshots", "02.png")); string(got) != shotB {
+		t.Errorf("02.png is not the original image")
+	}
+	// Text only by default: no image calls at all.
+	f.calls = nil
+	if res := run(t, srv, "metadata", "pull", "--dir", t.TempDir()); res.code != ExitOK || len(f.calls) != 3 {
+		t.Errorf("pull without --images: exit %d, calls %v", res.code, f.calls)
+	}
+}
+
+func TestMetadataPullImagesLeavesTheDirectoryAloneOnAFailedDownload(t *testing.T) {
+	f, srv := newFakePlay(t)
+	serveListing(f)
+	f.on("GET "+editPath+"/listings/en-US/phoneScreenshots", 200, imageList(srv, [2]string{"a", shotA}, [2]string{"b", shotB}))
+	f.on("GET /img/a=s0", 200, shotA)
+	f.on("GET /img/b=s0", 200, "something else entirely")
+	dir := t.TempDir()
+	existing := filepath.Join(dir, "en-US", "images", "phoneScreenshots", "01.png")
+	if err := os.MkdirAll(filepath.Dir(existing), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(existing, []byte("my current screenshot"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	res := run(t, srv, "metadata", "pull", "--dir", dir, "--images")
+	if res.code == ExitOK || !strings.Contains(res.stderr, "does not match the original") {
+		t.Errorf("exit %d, stderr %q", res.code, res.stderr)
+	}
+	if got, _ := os.ReadFile(existing); string(got) != "my current screenshot" {
+		t.Errorf("an existing image was changed after a failed download: %q", got)
+	}
+}
+
+func writeImages(t *testing.T, dir string, files map[string]string) {
+	t.Helper()
+	for name, data := range files {
+		path := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestMetadataPushImages(t *testing.T) {
+	shots := editPath + "/listings/en-US/phoneScreenshots"
+	icon := editPath + "/listings/en-US/icon"
+
+	t.Run("images that already match are not uploaded", func(t *testing.T) {
+		f, srv := newFakePlay(t)
+		f.on("GET "+shots, 200, imageList(srv, [2]string{"a", shotA}, [2]string{"b", shotB}))
+		dir := t.TempDir()
+		writeImages(t, dir, map[string]string{"en-US/images/phoneScreenshots/1.png": shotA, "en-US/images/phoneScreenshots/2.png": shotB})
+
+		res := run(t, srv, "metadata", "push", "--dir", dir, "--images", "--confirm")
+		if res.code != ExitOK {
+			t.Fatalf("exit %d: %s", res.code, res.stderr)
+		}
+		// Only phoneScreenshots has files, so only it is looked at.
+		f.assertCalls("POST "+appPrefix+"/edits", "GET "+shots, "POST "+editPath+":commit")
+		if !strings.Contains(res.stdout, `"action":"unchanged"`) {
+			t.Errorf("stdout = %s", res.stdout)
+		}
+	})
+
+	t.Run("a different order or image replaces the whole type, in file order", func(t *testing.T) {
+		f, srv := newFakePlay(t)
+		f.on("GET "+shots, 200, imageList(srv, [2]string{"a", shotA}, [2]string{"b", shotB}))
+		f.on("DELETE "+shots, 200, `{"deleted":[]}`)
+		f.on("POST /upload"+shots, 200, `{"image":{"id":"new"}}`)
+		f.on("GET "+icon, 200, `{}`)
+		f.on("DELETE "+icon, 200, `{}`)
+		f.on("POST /upload"+icon, 200, `{"image":{"id":"icon"}}`)
+		dir := t.TempDir()
+		// 2 sorts before 10, so B is uploaded first: the reverse of Google Play.
+		writeImages(t, dir, map[string]string{
+			"en-US/images/phoneScreenshots/10.png": shotA,
+			"en-US/images/phoneScreenshots/2.png":  shotB,
+			"en-US/images/icon.jpg":                iconC,
+		})
+
+		res := run(t, srv, "metadata", "push", "--dir", dir, "--images", "--dry-run")
+		if res.code != ExitOK {
+			t.Fatalf("exit %d: %s", res.code, res.stderr)
+		}
+		f.assertCalls(
+			"POST "+appPrefix+"/edits",
+			"GET "+shots, "DELETE "+shots, "POST /upload"+shots+"?uploadType=media", "POST /upload"+shots+"?uploadType=media",
+			"GET "+icon, "DELETE "+icon, "POST /upload"+icon+"?uploadType=media",
+			"POST "+editPath+":validate", "DELETE "+editPath,
+		)
+		if got := f.bodies["POST /upload"+shots]; got != shotA {
+			t.Errorf("the last screenshot uploaded should be 10.png")
+		}
+		if !strings.Contains(res.stdout, `"action":"replaced"`) {
+			t.Errorf("stdout = %s", res.stdout)
+		}
+	})
+
+	t.Run("without --images the image files are ignored", func(t *testing.T) {
+		f, srv := newFakePlay(t)
+		f.on("GET "+editPath+"/listings", 200, `{"listings":[{"language":"en-US"}]}`)
+		f.on("PATCH "+editPath+"/listings/en-US", 200, `{"language":"en-US","title":"T"}`)
+		dir := t.TempDir()
+		writeImages(t, dir, map[string]string{"en-US/title.txt": "T", "en-US/images/icon.png": shotA})
+		res := run(t, srv, "metadata", "push", "--dir", dir, "--confirm")
+		if res.code != ExitOK {
+			t.Fatalf("exit %d: %s", res.code, res.stderr)
+		}
+		f.assertCalls("POST "+appPrefix+"/edits", "GET "+editPath+"/listings", "PATCH "+editPath+"/listings/en-US", "POST "+editPath+":commit")
+	})
+
+	t.Run("problems on disk are caught before any request", func(t *testing.T) {
+		f, srv := newFakePlay(t)
+		dir := t.TempDir()
+		writeImages(t, dir, map[string]string{"en-US/images/icon.png": shotA, "en-US/images/icon.jpg": iconC})
+		res := run(t, srv, "metadata", "push", "--dir", dir, "--images", "--confirm")
+		if res.code != ExitUsage || !strings.Contains(res.stderr, "takes one image") || len(f.calls) != 0 {
+			t.Errorf("exit %d, calls %v, stderr %q", res.code, f.calls, res.stderr)
+		}
+		empty := t.TempDir()
+		res = run(t, srv, "metadata", "push", "--dir", empty, "--images", "--confirm")
+		if res.code != ExitUsage || !strings.Contains(res.stderr, "no listing files or images") {
+			t.Errorf("exit %d, stderr %q", res.code, res.stderr)
+		}
+	})
 }

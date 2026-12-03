@@ -9,7 +9,6 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/dtkachuk28/playship/internal/metadata"
 	"github.com/dtkachuk28/playship/internal/output"
 	"github.com/dtkachuk28/playship/internal/play"
 )
@@ -159,129 +158,6 @@ To manage every language as files in your repository, see
 	delFlags.register(del, true)
 
 	cmd.AddCommand(list, get, update, del)
-	return cmd
-}
-
-func newMetadataCmd(a *app) *cobra.Command {
-	cmd := group("metadata", "Sync store listings with files in your repository",
-		`Keep store listing text in version control as plain text files, one
-directory per language:
-
-  <dir>/en-US/title.txt
-  <dir>/en-US/short_description.txt
-  <dir>/en-US/full_description.txt
-  <dir>/en-US/video.txt
-
-This is the per-language layout fastlane supply uses, so an existing
-fastlane/metadata/android directory works as --dir.`)
-
-	var pullDir string
-	pullFlags := &editFlags{}
-	pull := &cobra.Command{
-		Use:     "pull",
-		Short:   "Download all store listings into a directory",
-		Example: "  playship metadata pull --dir metadata",
-		Args:    noArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			raw, err := a.withEdit(cmd.Context(), pullFlags, func(ctx context.Context, c *play.Client, pkg, editID string) (json.RawMessage, error) {
-				return c.Do(ctx, http.MethodGet, play.EditPath(pkg, editID, "listings"), nil, nil)
-			})
-			if err != nil {
-				return err
-			}
-			obj, err := play.DecodeObject(nonEmpty(raw))
-			if err != nil {
-				return err
-			}
-			langs := []string{}
-			for _, l := range play.Objects(obj, "listings") {
-				listing := metadata.Listing{Language: play.String(l, "language"), Fields: map[string]string{}}
-				for _, field := range metadata.ListingFiles {
-					listing.Fields[field] = play.String(l, field)
-				}
-				if err := metadata.WriteListing(pullDir, listing); err != nil {
-					return err
-				}
-				langs = append(langs, listing.Language)
-			}
-			return a.printValue(map[string]any{"dir": pullDir, "languages": langs}, nil)
-		},
-	}
-	pull.Flags().StringVar(&pullDir, "dir", "metadata", "directory to write")
-	pullFlags.register(pull, false)
-
-	var pushDir string
-	var onlyLangs []string
-	pushFlags := &editFlags{}
-	push := &cobra.Command{
-		Use:   "push",
-		Short: "Upload store listings from a directory",
-		Long: `Upload the listing text found in a directory. Only fields that have a file
-are changed; languages on Google Play with no directory are left alone.`,
-		Example: `  playship metadata push --dir metadata --dry-run
-  playship metadata push --dir metadata --language en-US --confirm`,
-		Args: noArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			listings, err := metadata.ReadListings(pushDir)
-			if err != nil {
-				return &usageError{msg: err.Error()}
-			}
-			if len(onlyLangs) > 0 {
-				var filtered []metadata.Listing
-				for _, l := range listings {
-					if contains(onlyLangs, l.Language) {
-						filtered = append(filtered, l)
-					}
-				}
-				listings = filtered
-			}
-			if len(listings) == 0 {
-				return usagef("no listing files found in %s", pushDir)
-			}
-			raw, err := a.withEdit(cmd.Context(), pushFlags, func(ctx context.Context, c *play.Client, pkg, editID string) (json.RawMessage, error) {
-				// PATCH needs an existing listing; a new language is created with PUT.
-				current, err := c.Do(ctx, http.MethodGet, play.EditPath(pkg, editID, "listings"), nil, nil)
-				if err != nil {
-					return nil, err
-				}
-				obj, err := play.DecodeObject(nonEmpty(current))
-				if err != nil {
-					return nil, err
-				}
-				existing := map[string]bool{}
-				for _, l := range play.Objects(obj, "listings") {
-					existing[play.String(l, "language")] = true
-				}
-				results := make([]json.RawMessage, 0, len(listings))
-				for _, l := range listings {
-					body := play.Object{}
-					for field, text := range l.Fields {
-						body[field] = text
-					}
-					method := http.MethodPatch
-					if !existing[l.Language] {
-						method = http.MethodPut
-						body["language"] = l.Language
-					}
-					res, err := c.Do(ctx, method, play.EditPath(pkg, editID, "listings", l.Language), nil, body)
-					if err != nil {
-						return nil, err
-					}
-					results = append(results, res)
-				}
-				return json.Marshal(map[string]any{"listings": results})
-			})
-			if err != nil {
-				return err
-			}
-			return a.print(raw, listingsTable)
-		},
-	}
-	push.Flags().StringVar(&pushDir, "dir", "metadata", "directory to read")
-	push.Flags().StringSliceVar(&onlyLangs, "language", nil, "only push these languages (repeatable or comma-separated)")
-	pushFlags.register(push, true)
-
-	cmd.AddCommand(pull, push)
 	return cmd
 }
 

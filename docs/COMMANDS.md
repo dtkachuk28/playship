@@ -599,20 +599,35 @@ playship listings update --language de-DE --full-description-file de.txt --confi
 
 ### playship metadata
 
-Keep store listing text in version control as plain text files, one
-directory per language:
+Keep the store listing in version control as plain files, one directory
+per language:
 
   <dir>/en-US/title.txt
   <dir>/en-US/short_description.txt
   <dir>/en-US/full_description.txt
   <dir>/en-US/video.txt
 
-This is the per-language layout fastlane supply uses, so an existing
-fastlane/metadata/android directory works as --dir.
+With --images, screenshots and graphics are synced too:
+
+  <dir>/en-US/images/icon.png
+  <dir>/en-US/images/featureGraphic.png
+  <dir>/en-US/images/tvBanner.png
+  <dir>/en-US/images/phoneScreenshots/01.png
+  <dir>/en-US/images/phoneScreenshots/02.png
+  <dir>/en-US/images/tenInchScreenshots/...
+
+Screenshots are uploaded in file name order, with numbers sorted
+numerically. This is the per-language layout fastlane supply uses, so an
+existing fastlane/metadata/android directory works as --dir.
 
 ### playship metadata pull
 
-Download all store listings into a directory
+Download the listing text for every language into a directory.
+
+With --images, also download every screenshot and graphic at its original
+size. Each download is checked against the hash Google Play reports, and
+the image files on disk for each language and type are replaced so that
+they match Google Play exactly.
 
 ```
 playship metadata pull [flags]
@@ -622,17 +637,25 @@ Examples:
 
 ```bash
 playship metadata pull --dir metadata
+playship metadata pull --dir metadata --images
 ```
 
 | Flag | Description |
 | --- | --- |
 | `--dir string` | directory to write |
 | `--edit string` | read from this open edit instead of the live app state |
+| `--images` | also download screenshots and graphics |
 
 ### playship metadata push
 
 Upload the listing text found in a directory. Only fields that have a file
 are changed; languages on Google Play with no directory are left alone.
+
+With --images, also upload screenshots and graphics. For each language and
+image type that has files on disk, the files are compared with what is on
+Google Play by hash: if they are the same images in the same order nothing
+is uploaded, otherwise the images of that type are replaced with the files
+on disk. Image types with no files on disk are left alone.
 
 ```
 playship metadata push [flags]
@@ -642,6 +665,7 @@ Examples:
 
 ```bash
 playship metadata push --dir metadata --dry-run
+playship metadata push --dir metadata --images --confirm
 playship metadata push --dir metadata --language en-US --confirm
 ```
 
@@ -653,6 +677,7 @@ playship metadata push --dir metadata --language en-US --confirm
 | `--dry-run` | validate the change with Google Play, then discard it |
 | `--edit string` | stage the change in this open edit instead of committing it |
 | `--error-if-in-review` | fail instead of cancelling changes that are already in review |
+| `--images` | also upload screenshots and graphics |
 | `--language stringSlice` | only push these languages (repeatable or comma-separated) |
 
 ### playship publish

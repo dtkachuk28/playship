@@ -44,7 +44,7 @@ type Listing struct {
 // ReadListings loads every language directory below dir, sorted by language.
 // Languages with no listing files are skipped.
 func ReadListings(dir string) ([]Listing, error) {
-	langs, err := languages(dir)
+	langs, err := Languages(dir)
 	if err != nil {
 		return nil, err
 	}
@@ -142,7 +142,8 @@ func ReadReleaseNotes(dir string, versionCodes []string) ([]Note, error) {
 	return notes, nil
 }
 
-func languages(dir string) ([]string, error) {
+// Languages returns the language directories below dir, sorted.
+func Languages(dir string) ([]string, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return nil, fmt.Errorf("read metadata directory: %w", err)
