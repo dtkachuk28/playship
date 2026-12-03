@@ -109,6 +109,8 @@ Track names come from your app, so run `playship tracks list` to see them. The e
 | See subscriptions, base plans, offers and one-time products | `playship subscriptions list`, `playship subscriptions offers`, `playship products list` |
 | Create or change a subscription, offer or product from a JSON file | `playship subscriptions get --product-id premium > premium.json`, edit, then `playship subscriptions update --file premium.json --confirm` |
 | Turn a base plan or offer on or off | `playship subscriptions base-plans activate --product-id premium --base-plan-id monthly --confirm` |
+| Look up an order or a customer's subscription, refund or cancel it | `playship orders get --order-id GPA.1234-5678-9012-34567`, `playship orders refund --order-id <id> --confirm`, `playship purchases subscriptions cancel --token <token> --type USER_REQUESTED_STOP_RENEWALS --confirm` |
+| See what was refunded or charged back | `playship purchases voided --subscriptions --paginate` |
 | Work out a price for every region | `playship pricing convert --price 4.99 --currency USD` |
 | Call any other API method | `playship api GET applications/{package}/subscriptions` |
 
@@ -260,7 +262,7 @@ Coming from fastlane supply or the `r0adkll/upload-google-play` action? [docs/MI
 Not built yet, and good places to contribute:
 
 - Purchase options and offers of one-time products as commands of their own, and price migrations
-- Orders, purchases and voided purchases
+- Reports from Cloud Storage (installs, ratings, earnings)
 - Generated APK downloads, device tier configs, app recovery, data safety forms
 - A Homebrew formula
 

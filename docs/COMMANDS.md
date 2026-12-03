@@ -58,6 +58,9 @@ Every command also documents itself: `playship <command> --help`.
 - [`playship metadata`](#playship-metadata): Sync store listings with files in your repository
   - [`playship metadata pull`](#playship-metadata-pull): Download all store listings into a directory
   - [`playship metadata push`](#playship-metadata-push): Upload store listings from a directory
+- [`playship orders`](#playship-orders): Look up and refund orders
+  - [`playship orders get`](#playship-orders-get): Show one or more orders
+  - [`playship orders refund`](#playship-orders-refund): Refund an order
 - [`playship pricing`](#playship-pricing): Work out regional prices
   - [`playship pricing convert`](#playship-pricing-convert): Convert a price into a price for every region
 - [`playship products`](#playship-products): Manage one-time products
@@ -67,6 +70,14 @@ Every command also documents itself: `playship <command> --help`.
   - [`playship products list`](#playship-products-list): List one-time products
   - [`playship products update`](#playship-products-update): Update a one-time product from a JSON file
 - [`playship publish`](#playship-publish): Upload a build and release it on a track in one step
+- [`playship purchases`](#playship-purchases): Look up purchases, cancel or revoke subscriptions, list voided purchases
+  - [`playship purchases products`](#playship-purchases-products): Look up one-time product purchases
+    - [`playship purchases products get`](#playship-purchases-products-get): Show a one-time product purchase
+  - [`playship purchases subscriptions`](#playship-purchases-subscriptions): Look up, cancel or revoke a customer's subscription
+    - [`playship purchases subscriptions cancel`](#playship-purchases-subscriptions-cancel): Stop a subscription's future payments
+    - [`playship purchases subscriptions get`](#playship-purchases-subscriptions-get): Show a subscription purchase
+    - [`playship purchases subscriptions revoke`](#playship-purchases-subscriptions-revoke): End a subscription at once and refund the customer
+  - [`playship purchases voided`](#playship-purchases-voided): List purchases that were refunded, cancelled or charged back
 - [`playship releases`](#playship-releases): Create releases and manage staged rollouts
   - [`playship releases complete`](#playship-releases-complete): Roll a release out to all users
   - [`playship releases create`](#playship-releases-create): Create a release from builds that are already uploaded
@@ -893,6 +904,62 @@ playship metadata push --dir metadata --language en-US --confirm
 | `--images` | also upload screenshots and graphics |
 | `--language stringSlice` | only push these languages (repeatable or comma-separated) |
 
+### playship orders
+
+Look up orders by their ID (the GPA.1234-5678-9012-34567 number on a
+customer's receipt) and refund them.
+
+The account needs "View financial data" in Play Console to read orders and
+purchases, and "Manage orders and subscriptions" to refund, cancel or
+revoke.
+
+### playship orders get
+
+Show orders: what was bought, the amounts, the state and the history of
+each. With several --order-id flags all of them are read in one request,
+which fails as a whole if any ID is unknown or belongs to another app.
+
+```
+playship orders get [flags]
+```
+
+Examples:
+
+```bash
+playship orders get --order-id GPA.1234-5678-9012-34567
+playship orders get --order-id GPA.1111-1111-1111-11111 --order-id GPA.2222-2222-2222-22222
+```
+
+| Flag | Description |
+| --- | --- |
+| `--order-id stringSlice` | order ID (repeatable) |
+
+### playship orders refund
+
+Refund a customer's order in full. The money goes back to the customer and
+this cannot be undone. Orders older than three years cannot be refunded.
+
+By default the customer keeps what they bought. With --revoke, access to
+the item or subscription ends at once, and a subscription's future
+payments stop. Requires --confirm.
+
+```
+playship orders refund [flags]
+```
+
+Examples:
+
+```bash
+playship orders refund --order-id GPA.1234-5678-9012-34567 --confirm
+playship orders refund --order-id GPA.1234-5678-9012-34567 --revoke --confirm
+```
+
+| Flag | Description |
+| --- | --- |
+| `--confirm` | send the refund |
+| `--order-id string` | order ID |
+| `--revoke` | also end the customer's access to what they bought |
+
 ### playship pricing
 
 Helpers for pricing products.
@@ -1099,6 +1166,151 @@ playship publish --aab app-release.aab --track production --dry-run
 | `--rollout float64` | staged rollout fraction, greater than 0 and less than 1 (e.g. 0.1 for 10%) |
 | `--status string` | release status: draft, inProgress, halted or completed (default: completed, or inProgress with --rollout) |
 | `--track string` | track to release on |
+
+### playship purchases
+
+Look up a purchase by its purchase token, the long string the Play Billing
+Library gives your app (and that `playship orders get` shows as
+purchaseToken), cancel or revoke a customer's subscription, and list the
+purchases that were refunded, cancelled or charged back.
+
+Acknowledging and consuming purchases belong to your app's backend and are
+not commands here; `playship api` can call them.
+
+The account needs "View financial data" in Play Console to read orders and
+purchases, and "Manage orders and subscriptions" to refund, cancel or
+revoke.
+
+### playship purchases products
+
+Look up purchases of one-time products.
+
+### playship purchases products get
+
+Show a one-time product purchase
+
+```
+playship purchases products get [flags]
+```
+
+Examples:
+
+```bash
+playship purchases products get --token <purchase token>
+```
+
+| Flag | Description |
+| --- | --- |
+| `--token string` | purchase token |
+
+### playship purchases subscriptions
+
+Look up a customer's subscription purchase, cancel it, or revoke it.
+
+  cancel   stops future payments; the customer keeps access until the
+           period they paid for ends
+  revoke   ends access at once and refunds the customer
+
+### playship purchases subscriptions cancel
+
+Cancel a customer's subscription. They keep access until the period they
+paid for ends. --type says who asked, in Google's terms:
+
+  USER_REQUESTED_STOP_RENEWALS       the customer asked: only the next renewal stops, and the subscription can be restored
+  DEVELOPER_REQUESTED_STOP_PAYMENTS  you decided: the next payment stops, and the subscription cannot be restored
+
+Requires --confirm.
+
+```
+playship purchases subscriptions cancel [flags]
+```
+
+Examples:
+
+```bash
+playship purchases subscriptions cancel --token <purchase token> --type USER_REQUESTED_STOP_RENEWALS --confirm
+```
+
+| Flag | Description |
+| --- | --- |
+| `--confirm` | cancel the subscription |
+| `--token string` | purchase token |
+| `--type string` | USER_REQUESTED_STOP_RENEWALS or DEVELOPER_REQUESTED_STOP_PAYMENTS |
+
+### playship purchases subscriptions get
+
+Show a subscription purchase
+
+```
+playship purchases subscriptions get [flags]
+```
+
+Examples:
+
+```bash
+playship purchases subscriptions get --token <purchase token>
+```
+
+| Flag | Description |
+| --- | --- |
+| `--token string` | purchase token |
+
+### playship purchases subscriptions revoke
+
+Revoke a customer's subscription: access ends at once and the customer is
+refunded. This cannot be undone. --refund chooses how much:
+
+  full       the whole of the latest charge
+  prorated   the part of the latest charge for the time that was left
+
+For a subscription with add-ons, --item-product-id revokes one item
+instead. Requires --confirm.
+
+```
+playship purchases subscriptions revoke [flags]
+```
+
+Examples:
+
+```bash
+playship purchases subscriptions revoke --token <purchase token> --refund prorated --confirm
+```
+
+| Flag | Description |
+| --- | --- |
+| `--confirm` | revoke the subscription |
+| `--item-product-id string` | revoke only this item of a subscription with add-ons |
+| `--refund string` | how much to refund: full or prorated |
+| `--token string` | purchase token |
+
+### playship purchases voided
+
+List voided purchases: those that were cancelled, refunded or charged back,
+by the customer, by you or by Google. Use it to take away what was bought.
+
+Google keeps 30 days of them, and that is the default window. Without
+--subscriptions only one-time product purchases are listed.
+
+```
+playship purchases voided [flags]
+```
+
+Examples:
+
+```bash
+playship purchases voided --subscriptions --paginate
+playship purchases voided --since 2026-11-20T00:00:00Z
+```
+
+| Flag | Description |
+| --- | --- |
+| `--include-partial-refunds` | include partial refunds of purchases of several items |
+| `--max-results int` | purchases per page |
+| `--paginate` | fetch all pages and merge them |
+| `--since string` | oldest voided purchase to list, RFC 3339 (default and limit: 30 days ago) |
+| `--subscriptions` | include subscription purchases as well as one-time products |
+| `--token string` | page token from a previous response's tokenPagination.nextPageToken |
+| `--until string` | newest voided purchase to list, RFC 3339 (default: now) |
 
 ### playship releases
 

@@ -228,6 +228,8 @@ Get started:
 		newSubscriptionsCmd(a),
 		newProductsCmd(a),
 		newPricingCmd(a),
+		newOrdersCmd(a),
+		newPurchasesCmd(a),
 		newVitalsCmd(a),
 		newUsersCmd(a),
 		newGrantsCmd(a),
