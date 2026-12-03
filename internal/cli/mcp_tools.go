@@ -113,6 +113,9 @@ var mcpTools = []toolSpec{
 		Desc: "List the app's one-time products (in-app purchases that are not subscriptions) with their purchase options.", Params: []toolParam{paramPaginate}},
 	{Name: "products_get", Title: "Show one one-time product", Mode: toolRead, Command: []string{"products", "get"},
 		Desc: "Show one one-time product in full.", Params: []toolParam{req(str("product_id", "product-id", "One-time product ID."))}},
+	{Name: "users_list", Title: "List Play Console users", Mode: toolRead, Command: []string{"users", "list"},
+		Desc:   "List who has access to the Play Console developer account, with each user's account-wide permissions and per-app grants. Needs the Admin permission. Changing users is not offered as a tool.",
+		Params: []toolParam{req(str("developer", "developer", "Developer account ID: the number after developers/ in the Play Console address."))}},
 
 	// Reads Google Play, writes local files.
 	{Name: "metadata_pull", Title: "Download the store listing to files", Mode: toolLocal, Command: []string{"metadata", "pull"},

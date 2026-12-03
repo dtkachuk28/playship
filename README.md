@@ -88,6 +88,7 @@ Track names come from your app, so run `playship tracks list` to see them. The e
 | Keep the store listing in git, text and screenshots | `playship metadata pull --dir metadata --images`, then `playship metadata push --dir metadata --images --confirm` |
 | Replace screenshots | `playship images upload --language en-US --type phoneScreenshots --file 1.png --file 2.png --replace --confirm` |
 | Reply to a review | `playship reviews reply --review-id <id> --text "Thanks!" --confirm` |
+| See who has access, invite a user, give them one app | `playship users list`, `playship users create --email dev@example.com --confirm`, `playship grants create --email dev@example.com --permission CAN_MANAGE_TRACK_APKS --confirm` |
 | See subscriptions, base plans, offers and one-time products | `playship subscriptions list`, `playship subscriptions offers`, `playship products list` |
 | Call any other API method | `playship api GET applications/{package}/subscriptions` |
 
@@ -216,7 +217,6 @@ Not built yet, and good places to contribute:
 
 - Creating and changing subscriptions, base plans, offers and one-time products (reading them is supported)
 - Orders, purchases and voided purchases
-- Play Console users and permission grants
 - Android vitals through the Play Developer Reporting API
 - Generated APK downloads, device tier configs, app recovery, data safety forms
 - A Homebrew formula and an install script

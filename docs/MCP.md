@@ -15,6 +15,7 @@ The server starts in its safest useful mode. You choose how much to allow when y
 Two more things hold in every mode:
 
 - **A dry run is a real check.** The change is made in a temporary edit, validated by Google Play, and the edit is deleted. Nothing reaches users.
+- **Changing users and permissions is never offered.** Who has access to the developer account can be listed, but inviting, changing and removing users are left to the command line.
 - **Replying to reviews has no dry run**, because a reply is public at once. That tool is only offered with `--allow-apply`, and each call needs `confirm: true`.
 
 **A policy caps the server.** If `PLAYSHIP_POLICY` or the profile is `dry-run` or `read-only`, the server cannot be started with `--allow-apply`, a `read-only` policy offers only the reading tools, and every tool call is checked against the policy again when it runs. Setting a policy on the profile an assistant uses also covers an assistant that runs `playship` through a shell and not through these tools. See [Limit what a profile can do](AUTHENTICATION.md#limit-what-a-profile-can-do).
@@ -60,7 +61,7 @@ Every tool takes an optional `package`. Results are the Play Developer API's JSO
 
 | Area | Tools |
 | --- | --- |
-| Account | `auth_status` |
+| Account | `auth_status`, `users_list` |
 | Releases, read | `tracks_list`, `releases_status`, `bundles_list` |
 | Releases, change | `publish`, `releases_create`, `releases_promote`, `releases_rollout`, `releases_halt`, `releases_resume`, `releases_complete` |
 | Store listing, read | `listings_list`, `listings_get`, `details_get`, `images_list` |

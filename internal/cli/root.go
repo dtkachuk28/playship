@@ -62,6 +62,8 @@ type Streams struct {
 	// Sleep pauses between polls. Nil means a real, cancellable sleep;
 	// tests supply one that returns at once.
 	Sleep func(context.Context, time.Duration) error
+	// Now returns the current time. Nil means the real clock.
+	Now func() time.Time
 }
 
 // app carries global flags and lazily built dependencies.
@@ -215,6 +217,8 @@ Get started:
 		newReviewsCmd(a),
 		newSubscriptionsCmd(a),
 		newProductsCmd(a),
+		newUsersCmd(a),
+		newGrantsCmd(a),
 		newAPICmd(a),
 		newMCPCmd(a),
 		newVersionCmd(a),

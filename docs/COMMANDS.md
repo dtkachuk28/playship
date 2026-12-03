@@ -39,6 +39,10 @@ Every command also documents itself: `playship <command> --help`.
   - [`playship edits delete`](#playship-edits-delete): Abandon an edit and discard its changes
   - [`playship edits get`](#playship-edits-get): Show an edit and when it expires
   - [`playship edits validate`](#playship-edits-validate): Check that an edit can be committed
+- [`playship grants`](#playship-grants): Manage a user's access to one app
+  - [`playship grants create`](#playship-grants-create): Give a user access to the app
+  - [`playship grants delete`](#playship-grants-delete): Take away a user's access to the app
+  - [`playship grants update`](#playship-grants-update): Change a user's permissions for the app
 - [`playship images`](#playship-images): Manage screenshots and store graphics
   - [`playship images delete`](#playship-images-delete): Delete one image, or all images of a type
   - [`playship images list`](#playship-images-list): List images of one type for a language
@@ -82,6 +86,12 @@ Every command also documents itself: `playship <command> --help`.
   - [`playship tracks create`](#playship-tracks-create): Create a closed testing track
   - [`playship tracks get`](#playship-tracks-get): Show one track and its releases
   - [`playship tracks list`](#playship-tracks-list): List all tracks and their releases
+- [`playship users`](#playship-users): Manage who has access to the Play Console developer account
+  - [`playship users create`](#playship-users-create): Invite a user to the developer account
+  - [`playship users delete`](#playship-users-delete): Remove a user from the developer account
+  - [`playship users get`](#playship-users-get): Show one user, with their per-app grants
+  - [`playship users list`](#playship-users-list): List the users of the developer account
+  - [`playship users update`](#playship-users-update): Change a user's account-wide permissions or expiry
 - [`playship version`](#playship-version): Print version information
 
 ### playship api
@@ -428,6 +438,108 @@ playship edits validate [flags]
 | Flag | Description |
 | --- | --- |
 | `--edit string` | edit ID |
+
+### playship grants
+
+Give a user of the developer account access to one app, change it, or
+take it away. The app is the selected package (--package). The user must
+already be in the account; invite them with `playship users create`.
+To see a user's grants, run `playship users get`.
+
+The developer account is identified by its numeric ID, the number after
+"developers/" in any Play Console address:
+https://play.google.com/console/u/0/developers/<ID>/app-list. Pass it with
+--developer or set PLAYSHIP_DEVELOPER.
+
+The calling account needs the Admin permission in Play Console to see or
+change users. These commands take effect at once and have no dry run, so
+each change needs --confirm. Granting the Admin permission, which includes
+every other permission, also needs --allow-admin.
+
+App permissions:
+  CAN_VIEW_NON_FINANCIAL_DATA          View app information (read-only)
+  CAN_VIEW_FINANCIAL_DATA              View financial data
+  CAN_VIEW_APP_QUALITY                 View app quality data such as vitals and crashes
+  CAN_MANAGE_TRACK_APKS                Release to testing tracks
+  CAN_MANAGE_TRACK_USERS               Manage testing tracks and edit tester lists
+  CAN_MANAGE_PUBLIC_APKS               Release to production, exclude devices, and use app signing by Google Play
+  CAN_MANAGE_PUBLIC_LISTING            Manage store presence
+  CAN_MANAGE_APP_CONTENT               Manage policy related pages
+  CAN_MANAGE_ORDERS                    Manage orders and subscriptions
+  CAN_REPLY_TO_REVIEWS                 Reply to reviews
+  CAN_MANAGE_DEEPLINKS                 Manage the deep links setup of the app
+  CAN_MANAGE_DRAFT_APPS                Edit and delete draft apps
+  CAN_MANAGE_PERMISSIONS               Admin (all permissions)
+
+### playship grants create
+
+Give a user access to the selected app, with the permissions named. Use
+this for a user who has no grant for the app yet; to change an existing
+grant use `playship grants update`. Requires --confirm.
+
+```
+playship grants create [flags]
+```
+
+Examples:
+
+```bash
+playship grants create --email ci@project.iam.gserviceaccount.com --permission CAN_MANAGE_TRACK_APKS --confirm
+playship grants create --email writer@example.com --permission CAN_MANAGE_PUBLIC_LISTING,CAN_REPLY_TO_REVIEWS --confirm
+```
+
+| Flag | Description |
+| --- | --- |
+| `--allow-admin` | allow granting the Admin permission, which includes every other permission |
+| `--confirm` | grant the access |
+| `--developer string` | developer account ID, the number in the Play Console address (env PLAYSHIP_DEVELOPER) |
+| `--email string` | the user's email address |
+| `--permission stringSlice` | app permission to grant (repeatable; see `playship grants --help`) |
+
+### playship grants delete
+
+Remove a user's grant for the selected app. Their account-wide permissions,
+if any, still apply to it. Requires --confirm.
+
+```
+playship grants delete [flags]
+```
+
+Examples:
+
+```bash
+playship grants delete --email writer@example.com --confirm
+```
+
+| Flag | Description |
+| --- | --- |
+| `--confirm` | remove the grant |
+| `--developer string` | developer account ID, the number in the Play Console address (env PLAYSHIP_DEVELOPER) |
+| `--email string` | the user's email address |
+
+### playship grants update
+
+Replace a user's permissions for the selected app with the ones named.
+Permissions that are not named are removed, so run `playship users get`
+first to see what the user has. Requires --confirm.
+
+```
+playship grants update [flags]
+```
+
+Examples:
+
+```bash
+playship grants update --email writer@example.com --permission CAN_MANAGE_PUBLIC_LISTING --confirm
+```
+
+| Flag | Description |
+| --- | --- |
+| `--allow-admin` | allow granting the Admin permission, which includes every other permission |
+| `--confirm` | apply the change |
+| `--developer string` | developer account ID, the number in the Play Console address (env PLAYSHIP_DEVELOPER) |
+| `--email string` | the user's email address |
+| `--permission stringSlice` | the user's permissions for the app after the change (repeatable; replaces the current list) |
 
 ### playship images
 
@@ -1315,6 +1427,163 @@ playship tracks list [flags]
 | Flag | Description |
 | --- | --- |
 | `--edit string` | read from this open edit instead of the live app state |
+
+### playship users
+
+List the users of a Play Console developer account, invite and remove
+them, and change the permissions they have across the whole account. For
+access to a single app, see `playship grants`.
+
+The developer account is identified by its numeric ID, the number after
+"developers/" in any Play Console address:
+https://play.google.com/console/u/0/developers/<ID>/app-list. Pass it with
+--developer or set PLAYSHIP_DEVELOPER.
+
+The calling account needs the Admin permission in Play Console to see or
+change users. These commands take effect at once and have no dry run, so
+each change needs --confirm. Granting the Admin permission, which includes
+every other permission, also needs --allow-admin.
+
+Account-wide permissions:
+  CAN_VIEW_NON_FINANCIAL_DATA_GLOBAL   View app information and download bulk reports (read-only)
+  CAN_VIEW_FINANCIAL_DATA_GLOBAL       View financial data, orders, and cancellation survey responses
+  CAN_VIEW_APP_QUALITY_GLOBAL          View app quality information for all apps
+  CAN_MANAGE_TRACK_APKS_GLOBAL         Release to testing tracks
+  CAN_MANAGE_TRACK_USERS_GLOBAL        Manage testing tracks and edit tester lists
+  CAN_MANAGE_PUBLIC_APKS_GLOBAL        Release to production, exclude devices, and use app signing by Google Play
+  CAN_MANAGE_PUBLIC_LISTING_GLOBAL     Manage store presence
+  CAN_MANAGE_APP_CONTENT_GLOBAL        Manage policy related pages on all apps
+  CAN_MANAGE_ORDERS_GLOBAL             Manage orders and subscriptions
+  CAN_REPLY_TO_REVIEWS_GLOBAL          Reply to reviews
+  CAN_MANAGE_DEEPLINKS_GLOBAL          Manage the deep links setup for all apps
+  CAN_MANAGE_DRAFT_APPS_GLOBAL         Create, edit, and delete draft apps
+  CAN_CREATE_MANAGED_PLAY_APPS_GLOBAL  Create and publish private apps to your organization
+  CAN_EDIT_GAMES_GLOBAL                Edit Play Games Services projects
+  CAN_PUBLISH_GAMES_GLOBAL             Publish Play Games Services projects
+  CAN_VIEW_CONNECTED_APPS_GLOBAL       View connected apps
+  CAN_EDIT_CONNECTED_APPS_GLOBAL       Edit connected apps
+  CAN_MANAGE_PERMISSIONS_GLOBAL        Admin (all permissions)
+
+### playship users create
+
+Invite a user to the developer account, with account-wide permissions,
+none, or an expiry. Google sends the invitation by email. To give access
+to single apps only, invite with no --permission and then use
+`playship grants create`. Requires --confirm.
+
+```
+playship users create [flags]
+```
+
+Examples:
+
+```bash
+playship users create --email dev@example.com --confirm
+playship users create --email qa@example.com --permission CAN_MANAGE_TRACK_APKS_GLOBAL --expires 2027-01-31T00:00:00Z --confirm
+```
+
+| Flag | Description |
+| --- | --- |
+| `--allow-admin` | allow granting the Admin permission, which includes every other permission |
+| `--confirm` | send the invitation |
+| `--developer string` | developer account ID, the number in the Play Console address (env PLAYSHIP_DEVELOPER) |
+| `--email string` | email address of the person or service account to invite |
+| `--expires string` | when the access ends, RFC 3339, e.g. 2027-01-31T00:00:00Z |
+| `--permission stringSlice` | account-wide permission to grant (repeatable; see `playship users --help`) |
+
+### playship users delete
+
+Remove all of a user's access to the developer account: account-wide
+permissions and every per-app grant. Requires --confirm.
+
+```
+playship users delete [flags]
+```
+
+Examples:
+
+```bash
+playship users delete --email former@example.com --confirm
+```
+
+| Flag | Description |
+| --- | --- |
+| `--confirm` | remove the user |
+| `--developer string` | developer account ID, the number in the Play Console address (env PLAYSHIP_DEVELOPER) |
+| `--email string` | the user's email address |
+
+### playship users get
+
+Show one user of the developer account. The API has no method for a single
+user, so this lists all users and prints the one asked for, exactly as
+Google returned it.
+
+```
+playship users get [flags]
+```
+
+Examples:
+
+```bash
+playship users get --email dev@example.com
+```
+
+| Flag | Description |
+| --- | --- |
+| `--developer string` | developer account ID, the number in the Play Console address (env PLAYSHIP_DEVELOPER) |
+| `--email string` | the user's email address |
+
+### playship users list
+
+List every user with access to the developer account, with the state of
+their invitation, their account-wide permissions and their per-app grants.
+
+A user marked partial has access this account cannot see or manage, for
+example the account owner.
+
+```
+playship users list [flags]
+```
+
+Examples:
+
+```bash
+playship users list --developer 1234567890123456789
+```
+
+| Flag | Description |
+| --- | --- |
+| `--developer string` | developer account ID, the number in the Play Console address (env PLAYSHIP_DEVELOPER) |
+
+### playship users update
+
+Change a user's account-wide permissions, their expiry, or both. Only what
+is passed changes.
+
+--permission replaces the whole list: permissions that are not named are
+removed. Run `playship users get` first to see what the user has, and pass
+--permission "" to remove every account-wide permission. Requires
+--confirm.
+
+```
+playship users update [flags]
+```
+
+Examples:
+
+```bash
+playship users update --email qa@example.com --permission CAN_MANAGE_TRACK_APKS_GLOBAL,CAN_REPLY_TO_REVIEWS_GLOBAL --confirm
+playship users update --email qa@example.com --expires 2027-06-30T00:00:00Z --confirm
+```
+
+| Flag | Description |
+| --- | --- |
+| `--allow-admin` | allow granting the Admin permission, which includes every other permission |
+| `--confirm` | apply the change |
+| `--developer string` | developer account ID, the number in the Play Console address (env PLAYSHIP_DEVELOPER) |
+| `--email string` | the user's email address |
+| `--expires string` | when the access ends, RFC 3339, e.g. 2027-01-31T00:00:00Z |
+| `--permission stringSlice` | the user's account-wide permissions after the change (repeatable; replaces the current list) |
 
 ### playship version
 

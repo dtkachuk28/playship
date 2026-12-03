@@ -285,6 +285,10 @@ func TestMutationsNeedConfirmation(t *testing.T) {
 		{"images", "delete", "--language", "en-US", "--type", "icon", "--all"},
 		{"edits", "commit", "--edit", "e1"},
 		{"reviews", "reply", "--review-id", "r1", "--text", "Thanks"},
+		{"users", "create", "--developer", "123", "--email", "dev@example.com"},
+		{"users", "delete", "--developer", "123", "--email", "dev@example.com"},
+		{"grants", "create", "--developer", "123", "--email", "dev@example.com", "--permission", "CAN_REPLY_TO_REVIEWS"},
+		{"grants", "delete", "--developer", "123", "--email", "dev@example.com"},
 		{"api", "POST", "applications/{package}/edits"},
 	}
 	for _, args := range tests {
