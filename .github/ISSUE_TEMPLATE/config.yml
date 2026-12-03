@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/dtkachuk28/Google-Play-Console-CLI/security/advisories/new
+    about: Please report security problems privately, not in a public issue.
+  - name: Google Play Developer API reference
+    url: https://developers.google.com/android-publisher/api-ref/rest
+    about: Questions about what the API itself supports are answered here.

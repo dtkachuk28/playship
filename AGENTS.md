@@ -1,0 +1,46 @@
+# Notes for coding agents
+
+This file orients AI coding agents working in this repository. Humans should start with [CONTRIBUTING.md](CONTRIBUTING.md), which this file summarises and does not replace.
+
+## What this is
+
+`playship` is a Go CLI for the Google Play Developer API (androidpublisher v3). Module path: `github.com/dtkachuk28/Google-Play-Console-CLI`. Entry point: `cmd/playship`.
+
+## Commands to run
+
+```bash
+make check    # gofmt check, go vet, tests with -race, docs up to date. Run before finishing.
+make test     # tests only
+make docs     # regenerate docs/COMMANDS.md after changing any command, flag or help text
+make build    # ./bin/playship
+```
+
+## Where things live
+
+| Path | Contents |
+| --- | --- |
+| `internal/cli/root.go` | Global flags, exit codes, `withEdit`, `editFlags`, output helpers |
+| `internal/cli/*.go` | One file per command group |
+| `internal/cli/cli_test.go` | End-to-end command tests against `fakePlay` |
+| `internal/play/client.go` | HTTP, retries, `APIError` and its hints |
+| `internal/play/upload.go` | Simple and resumable uploads |
+| `internal/play/release.go` | Release validation and staged-rollout transitions |
+| `internal/auth`, `internal/config` | Credential resolution, profiles |
+| `internal/metadata` | Listing and release-notes file layout |
+
+## Rules
+
+1. Check the API before writing code. Paths, query parameters, enums and field names come from the discovery document at `https://androidpublisher.googleapis.com/$discovery/rest?version=v3`. Do not write them from memory.
+2. JSON output is the API response, unmodified.
+3. Commands that change Google Play must be gated: use `editFlags.register(cmd, true)` with `withEdit`, or an explicit `--confirm` for calls outside an edit. Add the command to `TestMutationsNeedConfirmation`.
+4. Validate flags before any network call and return `usagef(...)` so the exit code is 2.
+5. Never prompt for input. Never print or persist credentials.
+6. Tests must not reach the network. Use `newFakePlay` and assert exact requests.
+7. Handle tracks and releases as generic JSON objects (`play.Object`) when reading and writing them back, so unknown fields survive.
+8. After changing commands or help text, run `make docs` and include `docs/COMMANDS.md` in the change.
+9. Do not add dependencies without a clear need. The direct dependencies are cobra (with its flag library pflag), `golang.org/x/oauth2` and `golang.org/x/term`.
+
+## Never do
+
+- Run commands with `--confirm` against a real Play Console account unless the user explicitly asks for that exact action.
+- Commit service account keys, tokens, or real package names from a user's account.

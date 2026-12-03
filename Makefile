@@ -1,0 +1,51 @@
+VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+LDFLAGS := -s -w -X main.version=$(VERSION)
+
+.PHONY: build install test lint fmt fmt-check vet docs docs-check check clean help
+
+## build: compile ./bin/playship
+build:
+	go build -trimpath -ldflags "$(LDFLAGS)" -o bin/playship ./cmd/playship
+
+## install: install playship into GOBIN
+install:
+	go install -trimpath -ldflags "$(LDFLAGS)" ./cmd/playship
+
+## test: run all tests with the race detector
+test:
+	go test -race -count=1 ./...
+
+## vet: run go vet
+vet:
+	go vet ./...
+
+## lint: run golangci-lint if installed, otherwise go vet
+lint:
+	@if command -v golangci-lint >/dev/null 2>&1; then golangci-lint run; else echo "golangci-lint not installed; running go vet"; go vet ./...; fi
+
+## fmt: format all Go files
+fmt:
+	gofmt -w .
+
+## fmt-check: fail if any Go file is not formatted
+fmt-check:
+	@unformatted="$$(gofmt -l .)"; if [ -n "$$unformatted" ]; then echo "Run 'make fmt' on:"; echo "$$unformatted"; exit 1; fi
+
+## docs: regenerate docs/COMMANDS.md from the built-in help
+docs:
+	go run ./internal/tools/gendocs docs/COMMANDS.md
+
+## docs-check: fail if docs/COMMANDS.md is out of date
+docs-check: docs
+	@git diff --exit-code -- docs/COMMANDS.md || (echo "docs/COMMANDS.md is out of date; run 'make docs' and commit the result"; exit 1)
+
+## check: everything CI runs
+check: fmt-check vet test docs-check
+
+## clean: remove build output
+clean:
+	rm -rf bin dist
+
+## help: list targets
+help:
+	@grep -E '^## ' Makefile | sed 's/^## //'

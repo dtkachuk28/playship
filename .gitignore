@@ -1,0 +1,23 @@
+# Build output
+/bin/
+/dist/
+
+# Test and coverage output
+*.test
+*.out
+coverage.*
+
+# Credentials: never commit service account keys
+*service-account*.json
+*-key.json
+play-key.json
+.env
+.env.*
+
+# Local playship config
+.playship/
+
+# Editors and OS
+.idea/
+.vscode/
+.DS_Store

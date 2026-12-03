@@ -1,0 +1,29 @@
+name: Feature request
+description: Suggest a new command or an improvement
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: The task or workflow, rather than the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed command or behaviour
+      description: For example, `playship subscriptions list`. Example invocations help.
+  - type: input
+    id: api
+    attributes:
+      label: API method
+      description: The Play Developer API method this maps to, if you know it. https://developers.google.com/android-publisher/api-ref/rest
+  - type: dropdown
+    id: contribute
+    attributes:
+      label: Would you like to work on this?
+      options:
+        - "Yes"
+        - "Maybe, with some guidance"
+        - "No"

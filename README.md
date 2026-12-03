@@ -1,2 +1,172 @@
-# GPC-CLI
-Google Play Console CLI
+# playship
+
+A command-line tool for publishing and managing Android apps on Google Play.
+
+`playship` wraps the [Google Play Developer API](https://developers.google.com/android-publisher) so you can ship from a terminal, a CI job, or a coding agent instead of clicking through Play Console:
+
+```bash
+playship publish --aab app-release.aab --track production --rollout 0.1 \
+    --notes "en-US=Bug fixes and performance improvements" --confirm
+```
+
+- **One static binary.** No Ruby, JVM or Node runtime to install.
+- **Safe by default.** Anything that changes what is live needs `--confirm`. `--dry-run` asks Google Play to validate the change and then discards it.
+- **Scriptable.** JSON on stdout when piped, a table in a terminal, status messages on stderr, and meaningful exit codes.
+- **Faithful to the API.** JSON output is Google's response, unmodified, so the [API reference](https://developers.google.com/android-publisher/api-ref/rest) documents it.
+
+> **Status: early.** The command set below is implemented and covered by tests against a fake API server. It has not yet had wide use against real Play Console accounts, so try `--dry-run` first and please [report](https://github.com/dtkachuk28/Google-Play-Console-CLI/issues) anything that behaves differently from Play Console.
+
+## Install
+
+Releases with prebuilt binaries are not published yet. For now, install with Go 1.26 or newer:
+
+```bash
+go install github.com/dtkachuk28/Google-Play-Console-CLI/cmd/playship@latest
+```
+
+Or build from source:
+
+```bash
+git clone https://github.com/dtkachuk28/Google-Play-Console-CLI.git
+cd Google-Play-Console-CLI
+make build        # writes ./bin/playship
+```
+
+## Quick start
+
+1. Create a service account and invite it to your Play Console account. [docs/AUTHENTICATION.md](docs/AUTHENTICATION.md) walks through it.
+
+2. Save the key and your app's package name as a profile:
+
+   ```bash
+   playship auth login --service-account ~/keys/play.json --package com.example.app
+   ```
+
+3. Look around. These commands only read:
+
+   ```bash
+   playship tracks list
+   playship releases status --track production
+   playship listings list
+   ```
+
+4. Check that a release would be accepted, then ship it:
+
+   ```bash
+   playship publish --aab app-release.aab --track internal --dry-run
+   playship publish --aab app-release.aab --track internal --confirm
+   ```
+
+Track names come from your app, so run `playship tracks list` to see them. The examples here use `internal` for the internal testing track; Google's [track guide](https://developers.google.com/android-publisher/tracks) lists it as `qa`. Use whichever name `tracks list` shows.
+
+## What you can do
+
+| Task | Command |
+| --- | --- |
+| Upload a build and release it | `playship publish --aab app.aab --track production --rollout 0.1 --confirm` |
+| Upload as a draft to finish in Play Console | `playship publish --aab app.aab --track production --status draft --confirm` |
+| Promote a tested build | `playship releases promote --from internal --to production --rollout 0.05 --confirm` |
+| Widen a staged rollout | `playship releases rollout --track production --fraction 0.5 --confirm` |
+| Halt, resume or finish a rollout | `playship releases halt` / `resume` / `complete --track production --confirm` |
+| See whether a release is in review | `playship releases status --track production` |
+| Share a build with testers via a link | `playship internal-sharing upload --aab app.aab` |
+| Keep listing text in git | `playship metadata pull --dir metadata`, then `playship metadata push --dir metadata --confirm` |
+| Replace screenshots | `playship images upload --language en-US --type phoneScreenshots --file 1.png --file 2.png --replace --confirm` |
+| Reply to a review | `playship reviews reply --review-id <id> --text "Thanks!" --confirm` |
+| Call any other API method | `playship api GET applications/{package}/subscriptions` |
+
+The full reference is in [docs/COMMANDS.md](docs/COMMANDS.md), generated from the built-in help. `playship <command> --help` is always current.
+
+## How changes are applied
+
+Google Play applies changes through *edits*: you open an edit, stage changes in it, and commit. Nothing is live until the commit, and a commit applies everything or nothing.
+
+`playship` manages this for you:
+
+| You pass | What happens |
+| --- | --- |
+| `--confirm` | Opens an edit, makes the change, commits it. |
+| `--dry-run` | Opens an edit, makes the change, asks Google Play to validate it, then discards the edit. |
+| `--edit <id>` | Stages the change in an edit you opened; nothing is committed. |
+| none of these | The command refuses to run and makes no API calls. |
+
+To make several changes go live together, open an edit yourself:
+
+```bash
+EDIT=$(playship edits create | jq -r .id)
+playship bundles upload --aab app.aab --edit "$EDIT"
+playship listings update --language en-US --title "New title" --edit "$EDIT"
+playship edits validate --edit "$EDIT"
+playship edits commit --edit "$EDIT" --confirm
+```
+
+Two rules from Google are worth knowing:
+
+- An account can have one open edit per app. Opening another one, which any `playship` command without `--edit` does (reads included), invalidates the first. `playship releases status` is the exception: it reads live state without an edit.
+- Changing the app in Play Console discards open edits.
+
+## Output and scripting
+
+- **Format:** JSON when stdout is piped, a table in a terminal. Override with `--output json|table` or `PLAYSHIP_OUTPUT`. Add `--pretty` to indent JSON.
+- **Streams:** results go to stdout; progress, notes and errors go to stderr.
+- **Exit codes:**
+
+  | Code | Meaning |
+  | --- | --- |
+  | 0 | Success |
+  | 1 | Other error |
+  | 2 | Usage error: bad flags, or a missing `--confirm` |
+  | 3 | Authentication or permission error |
+  | 4 | Google Play API rejected the request |
+
+```bash
+# Version codes on the production track
+playship tracks get --track production | jq -r '.releases[].versionCodes[]'
+```
+
+## Authentication
+
+`playship` looks for credentials in this order:
+
+1. `--service-account <path>`
+2. `PLAYSHIP_ACCESS_TOKEN`: an OAuth access token
+3. `PLAYSHIP_SERVICE_ACCOUNT_JSON`: key file content, raw JSON or base64 (useful for CI secrets)
+4. `PLAYSHIP_SERVICE_ACCOUNT`: key file path
+5. The active profile, saved with `playship auth login`
+6. [Application Default Credentials](https://cloud.google.com/docs/authentication/application-default-credentials), including workload identity federation
+
+Profiles are stored in `~/.config/playship/config.json` and record the path to your key file, never the key itself. `playship auth status --validate` shows what is in use and checks that it works.
+
+Other environment variables: `PLAYSHIP_PACKAGE`, `PLAYSHIP_PROFILE`, `PLAYSHIP_OUTPUT`, `PLAYSHIP_DEBUG`, `PLAYSHIP_CONFIG`.
+
+See [docs/AUTHENTICATION.md](docs/AUTHENTICATION.md) for setup and [docs/CI.md](docs/CI.md) for GitHub Actions.
+
+## Limits set by Google Play
+
+- The app must already exist in Play Console, and its first build must be uploaded there. The API cannot create apps.
+- Reviews are only available for the last week, and only those with a comment.
+- Tester email lists can only be edited in Play Console. The API manages tester Google Groups.
+
+## Roadmap
+
+Not built yet, and good places to contribute:
+
+- In-app products, subscriptions, base plans and offers
+- Orders, purchases and voided purchases
+- Play Console users and permission grants
+- Android vitals through the Play Developer Reporting API
+- Generated APK downloads, device tier configs, app recovery, data safety forms
+- Prebuilt releases, a Homebrew formula and an install script
+- Storing credentials in the system keychain
+
+Until a command exists, `playship api` can call any method directly.
+
+## Contributing
+
+Contributions are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to build, test and add a command; most new commands are a few dozen lines. Please read the [Code of Conduct](CODE_OF_CONDUCT.md), and report security problems privately as described in [SECURITY.md](SECURITY.md).
+
+## License
+
+[MIT](LICENSE)
+
+`playship` is an independent open source project. It is not affiliated with, endorsed by, or sponsored by Google LLC. Google Play and Android are trademarks of Google LLC.

@@ -1,0 +1,72 @@
+# Using playship in CI
+
+`playship` is built for unattended use: it never prompts, prints JSON when output is not a terminal, and exits non-zero on failure.
+
+## GitHub Actions
+
+Store the service account key file's content in a repository secret named `PLAY_SERVICE_ACCOUNT_JSON` (see [AUTHENTICATION.md](AUTHENTICATION.md) for creating the key).
+
+```yaml
+name: Release to internal testing
+
+on:
+  push:
+    tags: ["v*"]
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      PLAYSHIP_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+      PLAYSHIP_PACKAGE: com.example.app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Build the app bundle
+        run: ./gradlew bundleRelease
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+
+      - name: Install playship
+        run: go install github.com/dtkachuk28/Google-Play-Console-CLI/cmd/playship@latest
+
+      - name: Publish
+        run: |
+          playship publish \
+            --aab app/build/outputs/bundle/release/app-release.aab \
+            --track internal \
+            --notes-dir fastlane/metadata/android \
+            --confirm
+```
+
+Pin `@latest` to a released version once you depend on it.
+
+## Checking a release on pull requests
+
+`--dry-run` uploads the build into a temporary edit, has Google Play validate the whole change, and discards it. Nothing reaches users, so it is safe on every pull request:
+
+```yaml
+      - name: Validate the release
+        run: playship publish --aab app-release.aab --track production --dry-run
+```
+
+## Keyless authentication
+
+`playship` reads Application Default Credentials, so it is designed to work with workload identity federation and no long-lived key. With [`google-github-actions/auth`](https://github.com/google-github-actions/auth), authenticate as a service account that is invited in Play Console; the action sets `GOOGLE_APPLICATION_CREDENTIALS`, which `playship` reads.
+
+This path has not been tested end to end yet. If you try it, please [open an issue](https://github.com/dtkachuk28/Google-Play-Console-CLI/issues) with what you find, whether it worked or not.
+
+## Tips
+
+- **Release notes from files.** `--notes-dir` reads `<language>.txt` files, or a fastlane-style `<language>/changelogs/<versionCode>.txt` with `default.txt` as the fallback.
+- **Wait for review.** `playship releases status --track production` reads live state without opening an edit, so it is safe to poll.
+- **One edit at a time.** Google Play allows one open edit per account and app. Do not run two `playship` jobs for the same app concurrently with the same service account.
+- **Exit codes.** 2 is a usage error, 3 is authentication or permissions, 4 is a rejection from Google Play. See the [README](../README.md#output-and-scripting).
+- **Debugging.** Set `PLAYSHIP_DEBUG=1` to log each HTTP request and status code to stderr. Credentials are never logged.

@@ -1,0 +1,716 @@
+package cli
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/dtkachuk28/Google-Play-Console-CLI/internal/auth"
+	"github.com/dtkachuk28/Google-Play-Console-CLI/internal/config"
+)
+
+const (
+	testPkg   = "com.example.app"
+	appPrefix = "/androidpublisher/v3/applications/" + testPkg
+	editPath  = appPrefix + "/edits/e1"
+)
+
+// fakePlay is an in-memory stand-in for the Play Developer API. Routes map
+// "METHOD /path" to a response; every request is recorded.
+type fakePlay struct {
+	t      *testing.T
+	mu     sync.Mutex
+	routes map[string]fakeResponse
+	calls  []string
+	bodies map[string]string
+}
+
+type fakeResponse struct {
+	status int
+	body   string
+}
+
+func newFakePlay(t *testing.T) (*fakePlay, *httptest.Server) {
+	t.Helper()
+	f := &fakePlay{t: t, bodies: map[string]string{}, routes: map[string]fakeResponse{
+		"POST " + appPrefix + "/edits":   {200, `{"id":"e1","expiryTimeSeconds":"1893456000"}`},
+		"POST " + editPath + ":commit":   {200, `{"id":"e1"}`},
+		"POST " + editPath + ":validate": {200, `{"id":"e1"}`},
+		"DELETE " + editPath:             {204, ``},
+	}}
+	srv := httptest.NewServer(f)
+	t.Cleanup(srv.Close)
+	return f, srv
+}
+
+func (f *fakePlay) on(route string, status int, body string) {
+	f.routes[route] = fakeResponse{status, body}
+}
+
+func (f *fakePlay) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if got := r.Header.Get("Authorization"); got != "Bearer test-token" {
+		f.t.Errorf("Authorization = %q", got)
+	}
+	key := r.Method + " " + r.URL.Path
+	call := key
+	if r.URL.RawQuery != "" {
+		call += "?" + r.URL.RawQuery
+	}
+	f.calls = append(f.calls, call)
+	body, _ := io.ReadAll(r.Body)
+	f.bodies[key] = string(body)
+	resp, ok := f.routes[call]
+	if !ok {
+		resp, ok = f.routes[key]
+	}
+	if !ok {
+		w.WriteHeader(http.StatusNotFound)
+		fmt.Fprintf(w, `{"error":{"code":404,"message":"no route for %s","status":"NOT_FOUND"}}`, key)
+		return
+	}
+	w.WriteHeader(resp.status)
+	io.WriteString(w, resp.body)
+}
+
+func (f *fakePlay) assertCalls(want ...string) {
+	f.t.Helper()
+	if got := strings.Join(f.calls, "\n"); got != strings.Join(want, "\n") {
+		f.t.Errorf("API calls:\n%s\n\nwant:\n%s", got, strings.Join(want, "\n"))
+	}
+}
+
+func (f *fakePlay) assertBody(route, want string) {
+	f.t.Helper()
+	got, ok := f.bodies[route]
+	if !ok {
+		f.t.Errorf("no request to %s", route)
+		return
+	}
+	var g, w any
+	if err := json.Unmarshal([]byte(got), &g); err != nil {
+		f.t.Errorf("body of %s is not JSON: %q", route, got)
+		return
+	}
+	if err := json.Unmarshal([]byte(want), &w); err != nil {
+		f.t.Fatalf("bad want JSON: %v", err)
+	}
+	gb, _ := json.Marshal(g)
+	wb, _ := json.Marshal(w)
+	if !bytes.Equal(gb, wb) {
+		f.t.Errorf("body of %s:\n%s\nwant:\n%s", route, gb, wb)
+	}
+}
+
+type result struct {
+	code   int
+	stdout string
+	stderr string
+}
+
+// run executes playship against srv with an isolated environment.
+func run(t *testing.T, srv *httptest.Server, args ...string) result {
+	t.Helper()
+	return runPkg(t, srv, testPkg, args...)
+}
+
+// runPkg is run with a chosen default package ("" for none).
+func runPkg(t *testing.T, srv *httptest.Server, pkg string, args ...string) result {
+	t.Helper()
+	t.Setenv(config.EnvPath, filepath.Join(t.TempDir(), "config.json"))
+	t.Setenv(auth.EnvAccessToken, "test-token")
+	t.Setenv(auth.EnvServiceAccountJSON, "")
+	t.Setenv(auth.EnvServiceAccountPath, "")
+	t.Setenv(EnvPackage, pkg)
+	t.Setenv(EnvOutput, "")
+	t.Setenv(EnvProfile, "")
+	t.Setenv(EnvDebug, "")
+	if srv != nil {
+		t.Setenv(EnvBaseURL, srv.URL)
+	} else {
+		// No test may reach the real API.
+		t.Setenv(EnvBaseURL, "http://127.0.0.1:1")
+	}
+	var out, errOut bytes.Buffer
+	code := Run(context.Background(), "test", Streams{In: strings.NewReader(""), Out: &out, Err: &errOut}, args)
+	return result{code, out.String(), errOut.String()}
+}
+
+func writeFile(t *testing.T, name, content string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), name)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestPublishCommitsUploadAndRelease(t *testing.T) {
+	f, srv := newFakePlay(t)
+	f.on("POST /upload"+editPath+"/bundles", 200, `{"versionCode":42,"sha256":"abc"}`)
+	f.on("PUT "+editPath+"/tracks/production", 200, `{"track":"production","releases":[{"status":"inProgress","userFraction":0.1,"versionCodes":["42"]}]}`)
+	aab := writeFile(t, "app.aab", "bundle-bytes")
+
+	res := run(t, srv, "publish", "--aab", aab, "--track", "production", "--rollout", "0.1",
+		"--notes", "en-US=Bug fixes", "--name", "2.1.0", "--confirm")
+	if res.code != ExitOK {
+		t.Fatalf("exit %d: %s", res.code, res.stderr)
+	}
+	f.assertCalls(
+		"POST "+appPrefix+"/edits",
+		"POST /upload"+editPath+"/bundles?uploadType=media",
+		"PUT "+editPath+"/tracks/production",
+		"POST "+editPath+":commit",
+	)
+	if got := f.bodies["POST /upload"+editPath+"/bundles"]; got != "bundle-bytes" {
+		t.Errorf("uploaded body = %q", got)
+	}
+	f.assertBody("PUT "+editPath+"/tracks/production", `{"track":"production","releases":[{
+		"name":"2.1.0","status":"inProgress","userFraction":0.1,"versionCodes":["42"],
+		"releaseNotes":[{"language":"en-US","text":"Bug fixes"}]}]}`)
+
+	var out struct {
+		Bundle struct{ VersionCode int }
+		Track  struct{ Track string }
+	}
+	if err := json.Unmarshal([]byte(res.stdout), &out); err != nil {
+		t.Fatalf("stdout is not JSON: %q", res.stdout)
+	}
+	if out.Bundle.VersionCode != 42 || out.Track.Track != "production" {
+		t.Errorf("stdout = %s", res.stdout)
+	}
+	if !strings.Contains(res.stderr, "Committed edit e1") {
+		t.Errorf("stderr = %q", res.stderr)
+	}
+}
+
+func TestPublishDryRunValidatesAndDiscards(t *testing.T) {
+	f, srv := newFakePlay(t)
+	f.on("POST /upload"+editPath+"/bundles", 200, `{"versionCode":42}`)
+	f.on("PUT "+editPath+"/tracks/internal", 200, `{"track":"internal"}`)
+	aab := writeFile(t, "app.aab", "x")
+
+	res := run(t, srv, "publish", "--aab", aab, "--track", "internal", "--dry-run")
+	if res.code != ExitOK {
+		t.Fatalf("exit %d: %s", res.code, res.stderr)
+	}
+	f.assertCalls(
+		"POST "+appPrefix+"/edits",
+		"POST /upload"+editPath+"/bundles?uploadType=media",
+		"PUT "+editPath+"/tracks/internal",
+		"POST "+editPath+":validate",
+		"DELETE "+editPath,
+	)
+	f.assertBody("PUT "+editPath+"/tracks/internal", `{"track":"internal","releases":[{"status":"completed","versionCodes":["42"]}]}`)
+}
+
+func TestMutationsNeedConfirmation(t *testing.T) {
+	aab := writeFile(t, "app.aab", "x")
+	tests := [][]string{
+		{"publish", "--aab", aab, "--track", "internal"},
+		{"publish", "--aab", aab, "--track", "internal", "--confirm", "--dry-run"},
+		{"publish", "--aab", aab, "--track", "internal", "--edit", "e1", "--confirm"},
+		{"releases", "rollout", "--track", "production", "--fraction", "0.5"},
+		{"releases", "halt", "--track", "production"},
+		{"releases", "create", "--track", "internal", "--version-code", "1"},
+		{"listings", "update", "--language", "en-US", "--title", "T"},
+		{"images", "delete", "--language", "en-US", "--type", "icon", "--all"},
+		{"edits", "commit", "--edit", "e1"},
+		{"reviews", "reply", "--review-id", "r1", "--text", "Thanks"},
+		{"api", "POST", "applications/{package}/edits"},
+	}
+	for _, args := range tests {
+		t.Run(strings.Join(args[:2], " "), func(t *testing.T) {
+			f, srv := newFakePlay(t)
+			res := run(t, srv, args...)
+			if res.code != ExitUsage {
+				t.Errorf("exit = %d, want %d (stderr %q)", res.code, ExitUsage, res.stderr)
+			}
+			if len(f.calls) != 0 {
+				t.Errorf("made API calls without confirmation: %v", f.calls)
+			}
+		})
+	}
+}
+
+func TestUsageErrorsMakeNoRequests(t *testing.T) {
+	aab := writeFile(t, "app.aab", "x")
+	tests := []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"wrong extension", []string{"publish", "--aab", "app.zip", "--track", "internal", "--confirm"}, ".aab"},
+		{"both artifacts", []string{"publish", "--aab", aab, "--apk", "a.apk", "--track", "internal", "--confirm"}, "not both"},
+		{"missing track", []string{"publish", "--aab", aab, "--confirm"}, "--track is required"},
+		{"rollout too high", []string{"publish", "--aab", aab, "--track", "production", "--rollout", "1", "--confirm"}, "less than 1"},
+		{"fraction with completed", []string{"publish", "--aab", aab, "--track", "production", "--rollout", "0.5", "--status", "completed", "--confirm"}, "inProgress or halted"},
+		{"bad notes", []string{"publish", "--aab", aab, "--track", "internal", "--notes", "no-separator", "--confirm"}, "language=text"},
+		{"bad image type", []string{"images", "list", "--language", "en-US", "--type", "banner"}, "--type must be one of"},
+		{"unknown flag", []string{"tracks", "list", "--nope"}, "unknown flag"},
+		{"unknown subcommand", []string{"tracks", "lst"}, "unknown command"},
+		{"positional argument", []string{"tracks", "list", "extra"}, "takes no positional arguments"},
+		{"bad output format", []string{"version", "--output", "yaml"}, "unknown output format"},
+		{"same tracks", []string{"releases", "promote", "--from", "beta", "--to", "beta", "--confirm"}, "different tracks"},
+		{"resume fraction out of range", []string{"releases", "resume", "--track", "production", "--fraction", "1.5", "--confirm"}, "less than 1"},
+		{"missing notes dir", []string{"publish", "--aab", aab, "--track", "internal", "--notes-dir", "does-not-exist", "--confirm"}, "--notes-dir"},
+		{"query in api path", []string{"api", "GET", "applications/{package}/reviews?maxResults=5"}, "--query"},
+		{"unknown profile", []string{"tracks", "list", "--profile", "wrok"}, `profile "wrok" not found`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f, srv := newFakePlay(t)
+			res := run(t, srv, tt.args...)
+			if res.code != ExitUsage {
+				t.Errorf("exit = %d, want %d", res.code, ExitUsage)
+			}
+			if !strings.Contains(res.stderr, tt.want) {
+				t.Errorf("stderr = %q, want it to contain %q", res.stderr, tt.want)
+			}
+			if len(f.calls) != 0 {
+				t.Errorf("made API calls: %v", f.calls)
+			}
+		})
+	}
+}
+
+func TestReadCommandsUseATemporaryEdit(t *testing.T) {
+	f, srv := newFakePlay(t)
+	f.on("GET "+editPath+"/tracks", 200, `{"kind":"androidpublisher#tracksListResponse","tracks":[{"track":"production","releases":[{"name":"2.0","versionCodes":["41"],"status":"completed"}]},{"track":"beta"}]}`)
+
+	res := run(t, srv, "tracks", "list")
+	if res.code != ExitOK {
+		t.Fatalf("exit %d: %s", res.code, res.stderr)
+	}
+	f.assertCalls("POST "+appPrefix+"/edits", "GET "+editPath+"/tracks", "DELETE "+editPath)
+	// JSON output is the API response, compacted, with field order kept.
+	want := `{"kind":"androidpublisher#tracksListResponse","tracks":[{"track":"production","releases":[{"name":"2.0","versionCodes":["41"],"status":"completed"}]},{"track":"beta"}]}` + "\n"
+	if res.stdout != want {
+		t.Errorf("stdout = %q\nwant     %q", res.stdout, want)
+	}
+
+	table := run(t, srv, "tracks", "list", "--output", "table")
+	for _, want := range []string{"TRACK", "production", "completed", "41", "100%", "2.0", "beta"} {
+		if !strings.Contains(table.stdout, want) {
+			t.Errorf("table output missing %q:\n%s", want, table.stdout)
+		}
+	}
+}
+
+func TestExplicitEditIsLeftOpen(t *testing.T) {
+	f, srv := newFakePlay(t)
+	f.on("PATCH "+appPrefix+"/edits/mine/listings/en-US", 200, `{"language":"en-US","title":"New"}`)
+
+	res := run(t, srv, "listings", "update", "--language", "en-US", "--title", "New", "--edit", "mine")
+	if res.code != ExitOK {
+		t.Fatalf("exit %d: %s", res.code, res.stderr)
+	}
+	f.assertCalls("PATCH " + appPrefix + "/edits/mine/listings/en-US")
+	f.assertBody("PATCH "+appPrefix+"/edits/mine/listings/en-US", `{"title":"New"}`)
+}
+
+func TestFailedChangeDiscardsTheEdit(t *testing.T) {
+	f, srv := newFakePlay(t)
+	f.on("PUT "+editPath+"/tracks/production", 400, `{"error":{"code":400,"message":"Version code 9 has already been used.","status":"INVALID_ARGUMENT"}}`)
+
+	res := run(t, srv, "releases", "create", "--track", "production", "--version-code", "9", "--confirm")
+	if res.code != ExitAPI {
+		t.Errorf("exit = %d, want %d", res.code, ExitAPI)
+	}
+	if !strings.Contains(res.stderr, "Version code 9 has already been used.") {
+		t.Errorf("stderr = %q", res.stderr)
+	}
+	f.assertCalls("POST "+appPrefix+"/edits", "PUT "+editPath+"/tracks/production", "DELETE "+editPath)
+}
+
+func TestPermissionErrorsExitWithAuthCodeAndHint(t *testing.T) {
+	f, srv := newFakePlay(t)
+	f.on("POST "+appPrefix+"/edits", 403, `{"error":{"code":403,"message":"The caller does not have permission","status":"PERMISSION_DENIED"}}`)
+
+	res := run(t, srv, "tracks", "list")
+	if res.code != ExitAuth {
+		t.Errorf("exit = %d, want %d", res.code, ExitAuth)
+	}
+	if !strings.Contains(res.stderr, "Hint:") || !strings.Contains(res.stderr, "Users and permissions") {
+		t.Errorf("stderr = %q", res.stderr)
+	}
+}
+
+func TestRolloutCommandsSendOnlyTheChangedRelease(t *testing.T) {
+	const track = `{"track":"production","releases":[
+		{"name":"2.0","versionCodes":["41"],"status":"completed"},
+		{"name":"2.1","versionCodes":["42"],"status":"inProgress","userFraction":0.1,"releaseNotes":[{"language":"en-US","text":"Fixes"}]}]}`
+	const halted = `{"track":"production","releases":[
+		{"name":"2.1","versionCodes":["42"],"status":"halted","userFraction":0.1}]}`
+	tests := []struct {
+		name    string
+		args    []string
+		current string
+		want    string
+	}{
+		{"rollout", []string{"releases", "rollout", "--track", "production", "--fraction", "0.5"}, track,
+			`{"track":"production","releases":[{"name":"2.1","versionCodes":["42"],"status":"inProgress","userFraction":0.5,"releaseNotes":[{"language":"en-US","text":"Fixes"}]}]}`},
+		{"halt", []string{"releases", "halt", "--track", "production"}, track,
+			`{"track":"production","releases":[{"name":"2.1","versionCodes":["42"],"status":"halted","userFraction":0.1,"releaseNotes":[{"language":"en-US","text":"Fixes"}]}]}`},
+		{"complete", []string{"releases", "complete", "--track", "production"}, track,
+			`{"track":"production","releases":[{"name":"2.1","versionCodes":["42"],"status":"completed","releaseNotes":[{"language":"en-US","text":"Fixes"}]}]}`},
+		{"resume", []string{"releases", "resume", "--track", "production"}, halted,
+			`{"track":"production","releases":[{"name":"2.1","versionCodes":["42"],"status":"inProgress","userFraction":0.1}]}`},
+		{"halt a completed release by version code", []string{"releases", "halt", "--track", "production", "--version-code", "41"}, track,
+			`{"track":"production","releases":[{"name":"2.0","versionCodes":["41"],"status":"halted"}]}`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f, srv := newFakePlay(t)
+			f.on("GET "+editPath+"/tracks/production", 200, tt.current)
+			f.on("PUT "+editPath+"/tracks/production", 200, `{"track":"production"}`)
+			res := run(t, srv, append(tt.args, "--confirm")...)
+			if res.code != ExitOK {
+				t.Fatalf("exit %d: %s", res.code, res.stderr)
+			}
+			f.assertBody("PUT "+editPath+"/tracks/production", tt.want)
+			f.assertCalls("POST "+appPrefix+"/edits", "GET "+editPath+"/tracks/production", "PUT "+editPath+"/tracks/production", "POST "+editPath+":commit")
+		})
+	}
+}
+
+func TestRolloutWithoutStagedReleaseFails(t *testing.T) {
+	f, srv := newFakePlay(t)
+	f.on("GET "+editPath+"/tracks/production", 200, `{"track":"production","releases":[{"versionCodes":["41"],"status":"completed"}]}`)
+	res := run(t, srv, "releases", "rollout", "--track", "production", "--fraction", "0.5", "--confirm")
+	if res.code != ExitError || !strings.Contains(res.stderr, "no inProgress release") {
+		t.Errorf("exit %d, stderr %q", res.code, res.stderr)
+	}
+	f.assertCalls("POST "+appPrefix+"/edits", "GET "+editPath+"/tracks/production", "DELETE "+editPath)
+}
+
+func TestPromoteCarriesNotesAndName(t *testing.T) {
+	f, srv := newFakePlay(t)
+	f.on("GET "+editPath+"/tracks/internal", 200, `{"track":"internal","releases":[
+		{"name":"2.0","versionCodes":["41"],"status":"completed"},
+		{"name":"2.1","versionCodes":["42"],"status":"completed","releaseNotes":[{"language":"en-US","text":"Fixes"}]}]}`)
+	f.on("PUT "+editPath+"/tracks/production", 200, `{"track":"production"}`)
+
+	res := run(t, srv, "releases", "promote", "--from", "internal", "--to", "production", "--rollout", "0.05", "--confirm")
+	if res.code != ExitOK {
+		t.Fatalf("exit %d: %s", res.code, res.stderr)
+	}
+	f.assertBody("PUT "+editPath+"/tracks/production", `{"track":"production","releases":[{
+		"name":"2.1","versionCodes":["42"],"status":"inProgress","userFraction":0.05,
+		"releaseNotes":[{"language":"en-US","text":"Fixes"}]}]}`)
+}
+
+func TestCommitOptions(t *testing.T) {
+	f, srv := newFakePlay(t)
+	f.on("PUT "+editPath+"/tracks/internal", 200, `{}`)
+	res := run(t, srv, "releases", "create", "--track", "internal", "--version-code", "7,8",
+		"--changes-not-sent-for-review", "--error-if-in-review", "--confirm")
+	if res.code != ExitOK {
+		t.Fatalf("exit %d: %s", res.code, res.stderr)
+	}
+	f.assertBody("PUT "+editPath+"/tracks/internal", `{"track":"internal","releases":[{"status":"completed","versionCodes":["7","8"]}]}`)
+	if last := f.calls[len(f.calls)-1]; last != "POST "+editPath+":commit?changesInReviewBehavior=ERROR_IF_IN_REVIEW&changesNotSentForReview=true" {
+		t.Errorf("commit call = %s", last)
+	}
+}
+
+func TestReleasesStatusDoesNotOpenAnEdit(t *testing.T) {
+	f, srv := newFakePlay(t)
+	f.on("GET "+appPrefix+"/tracks/production/releases", 200, `{"releases":[{"releaseName":"2.1","track":"production","releaseLifecycleState":"RELEASE_LIFECYCLE_STATE_IN_REVIEW","activeArtifacts":[{"versionCode":42}]}]}`)
+	res := run(t, srv, "releases", "status", "--output", "table")
+	if res.code != ExitOK {
+		t.Fatalf("exit %d: %s", res.code, res.stderr)
+	}
+	f.assertCalls("GET " + appPrefix + "/tracks/production/releases")
+	if !strings.Contains(res.stdout, "IN_REVIEW") || !strings.Contains(res.stdout, "42") {
+		t.Errorf("stdout = %s", res.stdout)
+	}
+}
+
+func TestMetadataPullAndPush(t *testing.T) {
+	f, srv := newFakePlay(t)
+	f.on("GET "+editPath+"/listings", 200, `{"listings":[{"language":"en-US","title":"My App","shortDescription":"Short","fullDescription":"Full\ntext","video":""}]}`)
+	dir := t.TempDir()
+
+	res := run(t, srv, "metadata", "pull", "--dir", dir)
+	if res.code != ExitOK {
+		t.Fatalf("pull exit %d: %s", res.code, res.stderr)
+	}
+	got, err := os.ReadFile(filepath.Join(dir, "en-US", "full_description.txt"))
+	if err != nil || string(got) != "Full\ntext\n" {
+		t.Errorf("full_description.txt = %q, %v", got, err)
+	}
+
+	// Change one field, add a new language, and push.
+	if err := os.WriteFile(filepath.Join(dir, "en-US", "title.txt"), []byte("Renamed\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range []string{"short_description.txt", "full_description.txt", "video.txt"} {
+		os.Remove(filepath.Join(dir, "en-US", file))
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "de-DE"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "de-DE", "title.txt"), []byte("Meine App"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f.calls = nil
+	f.on("PATCH "+editPath+"/listings/en-US", 200, `{"language":"en-US","title":"Renamed"}`)
+	f.on("PUT "+editPath+"/listings/de-DE", 200, `{"language":"de-DE","title":"Meine App"}`)
+
+	res = run(t, srv, "metadata", "push", "--dir", dir, "--confirm")
+	if res.code != ExitOK {
+		t.Fatalf("push exit %d: %s", res.code, res.stderr)
+	}
+	f.assertCalls(
+		"POST "+appPrefix+"/edits",
+		"GET "+editPath+"/listings",
+		"PUT "+editPath+"/listings/de-DE",
+		"PATCH "+editPath+"/listings/en-US",
+		"POST "+editPath+":commit",
+	)
+	f.assertBody("PATCH "+editPath+"/listings/en-US", `{"title":"Renamed"}`)
+	f.assertBody("PUT "+editPath+"/listings/de-DE", `{"language":"de-DE","title":"Meine App"}`)
+}
+
+func TestImagesUploadReplace(t *testing.T) {
+	f, srv := newFakePlay(t)
+	base := editPath + "/listings/en-US/phoneScreenshots"
+	f.on("DELETE "+base, 200, `{"deleted":[]}`)
+	f.on("POST /upload"+base, 200, `{"image":{"id":"img1","sha256":"s","url":"https://example.invalid/1"}}`)
+	shot := writeFile(t, "1.png", "png-bytes")
+
+	res := run(t, srv, "images", "upload", "--language", "en-US", "--type", "phoneScreenshots", "--file", shot, "--replace", "--ai-generated=false", "--confirm")
+	if res.code != ExitOK {
+		t.Fatalf("exit %d: %s", res.code, res.stderr)
+	}
+	f.assertCalls(
+		"POST "+appPrefix+"/edits",
+		"DELETE "+base,
+		"POST /upload"+base+"?aiGeneratedState=aiGeneratedStateNotAiGenerated&uploadType=media",
+		"POST "+editPath+":commit",
+	)
+	if !strings.Contains(res.stdout, `"id":"img1"`) {
+		t.Errorf("stdout = %s", res.stdout)
+	}
+}
+
+func TestReviewsPaginate(t *testing.T) {
+	f, srv := newFakePlay(t)
+	f.on("GET "+appPrefix+"/reviews", 200, `{"reviews":[{"reviewId":"r1"}],"tokenPagination":{"nextPageToken":"p2"}}`)
+	f.on("GET "+appPrefix+"/reviews?token=p2", 200, `{"reviews":[{"reviewId":"r2"}]}`)
+
+	res := run(t, srv, "reviews", "list", "--paginate")
+	if res.code != ExitOK {
+		t.Fatalf("exit %d: %s", res.code, res.stderr)
+	}
+	if want := `{"reviews":[{"reviewId":"r1"},{"reviewId":"r2"}]}` + "\n"; res.stdout != want {
+		t.Errorf("stdout = %q, want %q", res.stdout, want)
+	}
+	f.assertCalls("GET "+appPrefix+"/reviews", "GET "+appPrefix+"/reviews?token=p2")
+}
+
+func TestReviewsReply(t *testing.T) {
+	f, srv := newFakePlay(t)
+	f.on("POST "+appPrefix+"/reviews/r1:reply", 200, `{"result":{"replyText":"Thanks"}}`)
+	res := run(t, srv, "reviews", "reply", "--review-id", "r1", "--text", "Thanks", "--confirm")
+	if res.code != ExitOK {
+		t.Fatalf("exit %d: %s", res.code, res.stderr)
+	}
+	f.assertBody("POST "+appPrefix+"/reviews/r1:reply", `{"replyText":"Thanks"}`)
+}
+
+func TestInternalSharingUpload(t *testing.T) {
+	f, srv := newFakePlay(t)
+	route := "/upload/androidpublisher/v3/applications/internalappsharing/" + testPkg + "/artifacts/apk"
+	f.on("POST "+route, 200, `{"downloadUrl":"https://play.google.com/apps/test/x"}`)
+	apk := writeFile(t, "app.apk", "apk")
+	res := run(t, srv, "internal-sharing", "upload", "--apk", apk)
+	if res.code != ExitOK {
+		t.Fatalf("exit %d: %s", res.code, res.stderr)
+	}
+	f.assertCalls("POST " + route + "?uploadType=media")
+}
+
+func TestAPICommand(t *testing.T) {
+	f, srv := newFakePlay(t)
+	f.on("GET "+appPrefix+"/subscriptions", 200, `{"subscriptions":[]}`)
+	res := run(t, srv, "api", "get", "applications/{package}/subscriptions", "--query", "pageSize=5", "--pretty")
+	if res.code != ExitOK {
+		t.Fatalf("exit %d: %s", res.code, res.stderr)
+	}
+	f.assertCalls("GET " + appPrefix + "/subscriptions?pageSize=5")
+	if want := "{\n  \"subscriptions\": []\n}\n"; res.stdout != want {
+		t.Errorf("stdout = %q, want %q", res.stdout, want)
+	}
+}
+
+func TestMissingPackageIsAUsageError(t *testing.T) {
+	_, srv := newFakePlay(t)
+	t.Setenv(EnvPackage, "")
+	// run() sets EnvPackage, so call Run directly with it cleared.
+	t.Setenv(config.EnvPath, filepath.Join(t.TempDir(), "config.json"))
+	t.Setenv(auth.EnvAccessToken, "test-token")
+	t.Setenv(EnvBaseURL, srv.URL)
+	var out, errOut bytes.Buffer
+	code := Run(context.Background(), "test", Streams{Out: &out, Err: &errOut}, []string{"tracks", "list"})
+	if code != ExitUsage || !strings.Contains(errOut.String(), "no package name") {
+		t.Errorf("exit %d, stderr %q", code, errOut.String())
+	}
+}
+
+func TestAuthLoginSavesProfileWithoutKeyMaterial(t *testing.T) {
+	key := writeFile(t, "key.json", `{"type":"service_account","client_email":"ci@example.iam.gserviceaccount.com","project_id":"proj","private_key":"SECRET"}`)
+	cfgPath := filepath.Join(t.TempDir(), "config.json")
+	env := func() {
+		t.Setenv(config.EnvPath, cfgPath)
+		t.Setenv(auth.EnvAccessToken, "")
+		t.Setenv(auth.EnvServiceAccountJSON, "")
+		t.Setenv(auth.EnvServiceAccountPath, "")
+		t.Setenv(EnvPackage, "")
+		t.Setenv(EnvProfile, "")
+		t.Setenv(EnvOutput, "")
+		t.Setenv(EnvBaseURL, "http://127.0.0.1:1")
+	}
+	exec := func(args ...string) result {
+		env()
+		var out, errOut bytes.Buffer
+		code := Run(context.Background(), "test", Streams{Out: &out, Err: &errOut}, args)
+		return result{code, out.String(), errOut.String()}
+	}
+
+	res := exec("auth", "login", "--service-account", key, "--package", testPkg, "--name", "ci", "--skip-validation")
+	if res.code != ExitOK {
+		t.Fatalf("login exit %d: %s", res.code, res.stderr)
+	}
+	saved, err := os.ReadFile(cfgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(saved), "SECRET") {
+		t.Errorf("config contains key material: %s", saved)
+	}
+	var stored config.Config
+	if err := json.Unmarshal(saved, &stored); err != nil {
+		t.Fatal(err)
+	}
+	if p := stored.Profiles["ci"]; p.ServiceAccount != key || p.Package != testPkg || stored.DefaultProfile != "ci" {
+		t.Errorf("config = %s", saved)
+	}
+
+	res = exec("auth", "status")
+	if res.code != ExitOK {
+		t.Fatalf("status exit %d: %s", res.code, res.stderr)
+	}
+	for _, want := range []string{`"source":"profile"`, `"profile":"ci"`, `"client_email":"ci@example.iam.gserviceaccount.com"`, `"package":"` + testPkg + `"`} {
+		if !strings.Contains(res.stdout, want) {
+			t.Errorf("status output missing %s: %s", want, res.stdout)
+		}
+	}
+	if strings.Contains(res.stdout, "SECRET") {
+		t.Errorf("status leaked key material: %s", res.stdout)
+	}
+
+	res = exec("auth", "logout", "--name", "ci")
+	if res.code != ExitOK {
+		t.Fatalf("logout exit %d: %s", res.code, res.stderr)
+	}
+	// Check the saved config, not `auth status`: with no profile, status
+	// falls back to whatever Google credentials the machine has installed.
+	res = exec("auth", "list")
+	if res.code != ExitOK || strings.TrimSpace(res.stdout) != `{"profiles":[]}` {
+		t.Errorf("list after logout: exit %d, stdout %q", res.code, res.stdout)
+	}
+}
+
+func TestAuthLoginRejectsNonCredentialFile(t *testing.T) {
+	notKey := writeFile(t, "key.json", `{"hello":"world"}`)
+	res := run(t, nil, "auth", "login", "--service-account", notKey, "--skip-validation")
+	if res.code != ExitUsage {
+		t.Errorf("exit = %d, want %d (%s)", res.code, ExitUsage, res.stderr)
+	}
+}
+
+// The version code is only known after the upload, so release notes stored
+// per version code must be looked up then, not during flag validation.
+func TestPublishReadsNotesForTheUploadedVersionCode(t *testing.T) {
+	f, srv := newFakePlay(t)
+	f.on("POST /upload"+editPath+"/bundles", 200, `{"versionCode":42}`)
+	f.on("PUT "+editPath+"/tracks/internal", 200, `{"track":"internal"}`)
+	aab := writeFile(t, "app.aab", "x")
+	notes := t.TempDir()
+	for name, text := range map[string]string{"42.txt": "Notes for 42", "41.txt": "Old notes"} {
+		path := filepath.Join(notes, "en-US", "changelogs", name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	res := run(t, srv, "publish", "--aab", aab, "--track", "internal", "--notes-dir", notes, "--confirm")
+	if res.code != ExitOK {
+		t.Fatalf("exit %d: %s", res.code, res.stderr)
+	}
+	f.assertBody("PUT "+editPath+"/tracks/internal", `{"track":"internal","releases":[{"status":"completed","versionCodes":["42"],
+		"releaseNotes":[{"language":"en-US","text":"Notes for 42"}]}]}`)
+}
+
+func TestAuthStatusValidate(t *testing.T) {
+	t.Run("an access token cannot be vouched for without an app", func(t *testing.T) {
+		f, srv := newFakePlay(t)
+		res := runPkg(t, srv, "", "auth", "status", "--validate")
+		if res.code != ExitUsage || strings.Contains(res.stdout, "token_valid") {
+			t.Errorf("exit %d, stdout %q, stderr %q", res.code, res.stdout, res.stderr)
+		}
+		if len(f.calls) != 0 {
+			t.Errorf("made API calls: %v", f.calls)
+		}
+	})
+	t.Run("validity comes from a real API call", func(t *testing.T) {
+		f, srv := newFakePlay(t)
+		f.on("GET "+appPrefix+"/tracks/production/releases", 200, `{"releases":[]}`)
+		res := run(t, srv, "auth", "status", "--validate")
+		if res.code != ExitOK || !strings.Contains(res.stdout, `"token_valid":true`) || !strings.Contains(res.stdout, `"app_access":true`) {
+			t.Errorf("exit %d, stdout %q, stderr %q", res.code, res.stdout, res.stderr)
+		}
+		f.assertCalls("GET " + appPrefix + "/tracks/production/releases")
+	})
+	t.Run("a rejected token is an auth error", func(t *testing.T) {
+		f, srv := newFakePlay(t)
+		f.on("GET "+appPrefix+"/tracks/production/releases", 401, `{"error":{"code":401,"message":"Invalid Credentials","status":"UNAUTHENTICATED"}}`)
+		res := run(t, srv, "auth", "status", "--validate")
+		if res.code != ExitAuth || strings.Contains(res.stdout, "token_valid") {
+			t.Errorf("exit %d, stdout %q", res.code, res.stdout)
+		}
+	})
+}
+
+func TestMetadataPullRejectsUnsafeLanguage(t *testing.T) {
+	f, srv := newFakePlay(t)
+	f.on("GET "+editPath+"/listings", 200, `{"listings":[{"language":"../escape","title":"x"}]}`)
+	parent := t.TempDir()
+	dir := filepath.Join(parent, "metadata")
+
+	res := run(t, srv, "metadata", "pull", "--dir", dir)
+	if res.code == ExitOK || !strings.Contains(res.stderr, "not a valid language tag") {
+		t.Errorf("exit %d, stderr %q", res.code, res.stderr)
+	}
+	if _, err := os.Stat(filepath.Join(parent, "escape")); err == nil {
+		t.Error("wrote outside the metadata directory")
+	}
+}
