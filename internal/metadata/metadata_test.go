@@ -74,6 +74,21 @@ func TestReadReleaseNotes(t *testing.T) {
 			t.Errorf("got %+v, want %+v", got, want)
 		}
 	})
+	t.Run("whatsnew files of the upload-google-play action", func(t *testing.T) {
+		dir := t.TempDir()
+		write(t, filepath.Join(dir, "whatsnew-en-US"), "Bug fixes\n")
+		write(t, filepath.Join(dir, "whatsnew-ja-JP"), "バグ修正")
+		write(t, filepath.Join(dir, "whatsnew-"), "no language")
+		write(t, filepath.Join(dir, "whatsnew-not a language"), "ignored")
+		got, err := ReadReleaseNotes(dir, []string{"42"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := []Note{{"en-US", "Bug fixes"}, {"ja-JP", "バグ修正"}}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("got %+v, want %+v", got, want)
+		}
+	})
 	t.Run("changelogs prefer the version code", func(t *testing.T) {
 		dir := t.TempDir()
 		write(t, filepath.Join(dir, "en-US", "changelogs", "42.txt"), "For 42")

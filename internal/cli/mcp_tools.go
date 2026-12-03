@@ -173,7 +173,7 @@ var mcpTools = []toolSpec{
 			str("aab", "aab", "Path on this machine to the .aab file."),
 			str("apk", "apk", "Path on this machine to an .apk file, instead of aab."),
 			req(paramTrack), paramStatus, paramRollout, paramName, paramNotes,
-			str("notes_dir", "notes-dir", "Directory of release notes: <language>.txt files, or <language>/changelogs/<versionCode>.txt."),
+			str("notes_dir", "notes-dir", "Directory of release notes: <language>.txt, <language>/changelogs/<versionCode>.txt or whatsnew-<language> files."),
 			str("mapping", "mapping", "Path to the R8/ProGuard mapping.txt for this build."),
 			str("native_symbols", "native-symbols", "Path to the native debug symbols .zip for this build."),
 			{Name: "priority", Flag: "priority", Type: typeInteger, Desc: "In-app update priority, 0 to 5."},

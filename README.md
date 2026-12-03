@@ -246,6 +246,8 @@ Other environment variables: `PLAYSHIP_PACKAGE`, `PLAYSHIP_PROFILE`, `PLAYSHIP_P
 
 See [docs/AUTHENTICATION.md](docs/AUTHENTICATION.md) for setup and [docs/CI.md](docs/CI.md) for GitHub Actions.
 
+Coming from fastlane supply or the `r0adkll/upload-google-play` action? [docs/MIGRATING.md](docs/MIGRATING.md) maps every option of both to a `playship` command, and `playship` reads their metadata and release notes files as they are.
+
 ## Limits set by Google Play
 
 - The app must already exist in Play Console, and its first build must be uploaded there. The API cannot create apps.
