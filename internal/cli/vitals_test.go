@@ -444,9 +444,10 @@ func TestAPICommandReachesTheReportingAPI(t *testing.T) {
 	}
 }
 
-// One token has to work for both services, so a service account asks for
-// both scopes.
-func TestServiceAccountTokenCoversBothAPIs(t *testing.T) {
+// One token has to work for every service, so a service account asks for
+// all their scopes: publishing, vitals, and read-only Cloud Storage for
+// reports.
+func TestServiceAccountTokenCoversEveryAPI(t *testing.T) {
 	f, srv := vitalsServer(t)
 	f.on(crashQuery, 200, `{}`)
 	s := newSession(t, srv)
@@ -472,7 +473,7 @@ func TestServiceAccountTokenCoversBothAPIs(t *testing.T) {
 	if err := json.Unmarshal(payload, &claims); err != nil {
 		t.Fatal(err)
 	}
-	if want := auth.Scope + " " + auth.ReportingScope; claims.Scope != want {
+	if want := auth.Scope + " " + auth.ReportingScope + " " + auth.StorageScope; claims.Scope != want {
 		t.Errorf("scope = %q, want %q", claims.Scope, want)
 	}
 }
