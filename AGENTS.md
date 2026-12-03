@@ -29,6 +29,8 @@ A clone may have the hooks in `.githooks` enabled (`make hooks`): pre-commit che
 | `internal/play/client.go` | HTTP, retries, `APIError` and its hints |
 | `internal/play/upload.go` | Simple and resumable uploads |
 | `internal/play/release.go` | Release validation and staged-rollout transitions |
+| `internal/play/known_errors.go` | Catalog of Google Play error messages with their real cause and fix; `docs/ERRORS.md` is generated from it |
+| `internal/play/policy.go` | Read-only and dry-run policies, enforced on every request |
 | `internal/auth`, `internal/config` | Credential resolution, profiles |
 | `internal/keychain` | System keychain storage; tests use `keychain.NewMemory()` |
 | `internal/metadata` | Listing and release-notes file layout |
