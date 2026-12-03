@@ -1,0 +1,96 @@
+---
+name: playship-metadata-sync
+description: Keep a Google Play store listing in files with playship - download titles, descriptions, screenshots and graphics for every language, edit them locally, compare with what is live, and upload only what changed. Use when the user wants to update the store listing, description, screenshots, icon or feature graphic, add a language, migrate listing files from fastlane, or keep Play Store metadata in git.
+---
+
+# Syncing the store listing
+
+`playship metadata` treats a directory as the source of truth for the store listing: text and, with `--images`, screenshots and graphics. Pull to get what is live, edit files, dry-run, then push.
+
+## Layout
+
+One directory per language, the same layout fastlane supply uses, so an existing `fastlane/metadata/android` directory works as `--dir`:
+
+```
+metadata/
+  en-US/
+    title.txt
+    short_description.txt
+    full_description.txt
+    video.txt
+    images/
+      icon.png
+      featureGraphic.png
+      tvBanner.png
+      phoneScreenshots/01.png
+      phoneScreenshots/02.png
+      sevenInchScreenshots/
+      tenInchScreenshots/
+      tvScreenshots/
+      wearScreenshots/
+```
+
+- Language directories are named with the listing's language tag (`en-US`, `de-DE`, `pt-BR`). Use the names Google Play shows; `playship listings list` prints them.
+- Screenshots upload in file name order, numbers sorted numerically (`2.png` before `10.png`).
+- `icon`, `featureGraphic` and `tvBanner` hold one image each.
+- Images are `.png`, `.jpg`, `.jpeg` or `.webp`.
+
+## Pull what is live
+
+```bash
+playship metadata pull --dir metadata --images
+```
+
+- Text: writes the four files for every language.
+- Images (with `--images`): downloads every image at its original size and checks it against Google Play's hash. The image files for each language and type are then replaced so the directory mirrors Google Play. Other files in those folders are left alone.
+- Pull before editing, so local files start from what is live. Commit the result if the directory is in git; then `git diff` shows exactly what a later edit changes.
+
+Pull overwrites local text and image files. If the user has unpushed local edits, say so before pulling.
+
+## Edit
+
+Edit the text files, and add, replace, remove or renumber image files. Google Play enforces these limits, and the dry run rejects text that is over them:
+
+| Field | Limit |
+| --- | --- |
+| `title.txt` | 30 characters |
+| `short_description.txt` | 80 characters |
+| `full_description.txt` | 4000 characters |
+
+For a new language, create its directory with at least `title.txt`. Translate; do not copy another language's text unchanged.
+
+## Dry run, then push
+
+```bash
+playship metadata push --dir metadata --images --dry-run
+```
+
+The dry run uploads into a temporary edit, has Google Play validate it, and discards it. Read its output:
+
+- Text is sent for every field that has a file. Fields with no file keep their current value.
+- Each image type that has files on disk is compared with Google Play by hash. `unchanged` means nothing would upload. `replaced` means that type's images would be deleted and uploaded again from disk, in file order.
+- Image types with no files on disk are left alone. To delete all images of a type, use `playship images delete --language <lang> --type <type> --all`.
+- Languages on Google Play with no directory are left alone.
+
+When the dry run matches what the user expects and they agree:
+
+```bash
+playship metadata push --dir metadata --images --confirm
+```
+
+Narrow a push with `--language en-US` (repeatable), or leave out `--images` to push text only.
+
+## Smaller changes without files
+
+```bash
+playship listings update --language en-US --title "New title" --dry-run
+playship images upload --language en-US --type phoneScreenshots \
+    --file shots/1.png --file shots/2.png --replace --dry-run
+```
+
+## Guardrails
+
+- Listing changes are public once committed and may go through review. Always show the dry-run result and get the user's agreement before `--confirm` or `apply: true`.
+- A permission error on validation, while reads work, means the service account lacks the store presence permission in Play Console. Tell the user; that is theirs to grant.
+- Never invent screenshots or claims about the app. Use the images and facts the user provides.
+- If the directory is in git, do not push to Google Play from uncommitted files without telling the user, so what is live can always be traced to a commit.

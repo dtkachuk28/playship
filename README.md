@@ -95,13 +95,19 @@ The full reference is in [docs/COMMANDS.md](docs/COMMANDS.md), generated from th
 
 ## Use it from an AI assistant
 
-`playship mcp` runs an MCP server, so assistants such as Claude, ChatGPT and coding agents can use playship as a tool:
+**Claude Code plugin.** Installs skills that teach Claude how to release, manage rollouts, sync the store listing, write release notes and diagnose failures, and connects playship's tools:
+
+```
+/plugin install playship --marketplace dtkachuk28/playship
+```
+
+**Any assistant that supports MCP.** `playship mcp` runs an MCP server, so assistants such as Claude, ChatGPT and coding agents can use playship as a tool:
 
 ```bash
 claude mcp add playship -- playship mcp
 ```
 
-By default the assistant can read everything and dry-run changes, and cannot apply anything. Applying needs you to start the server with `--allow-apply`. See [docs/MCP.md](docs/MCP.md).
+Either way, the assistant can read everything and dry-run changes, and cannot apply anything. Applying needs you to start the server with `--allow-apply`. See [docs/MCP.md](docs/MCP.md) and the [plugin's README](plugins/playship/README.md).
 
 ## How changes are applied
 

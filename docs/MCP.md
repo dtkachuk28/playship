@@ -23,9 +23,15 @@ Most assistants also ask you before running a tool that can change something. `p
 
 First set `playship` up on the command line: [install it](../README.md#install), then save your credentials and default package with `playship auth login` ([Authentication](AUTHENTICATION.md)). The server uses the same profile, so the assistant never sees your key.
 
-Then register `playship mcp` as a local (stdio) MCP server in your assistant.
+Then connect it to your assistant.
 
-**Claude Code:**
+**Claude Code, with the plugin** (recommended). This registers the server and adds skills that teach Claude the release, rollout, listing and troubleshooting workflows:
+
+```
+/plugin install playship --marketplace dtkachuk28/playship
+```
+
+**Claude Code, server only:**
 
 ```bash
 claude mcp add playship -- playship mcp

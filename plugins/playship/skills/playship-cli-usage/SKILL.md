@@ -1,0 +1,100 @@
+---
+name: playship-cli-usage
+description: How to use the playship CLI and its MCP tools for Google Play - command discovery, flags, output formats, credentials, the confirm and dry-run safety gates, exit codes and Google Play's limits. Use when asked to run or design playship commands, to look something up on Google Play Console from the terminal, or when another playship skill needs the basics.
+---
+
+# playship basics
+
+`playship` manages Android apps on Google Play through the Play Developer API. It can be driven two ways:
+
+- **MCP tools** (`tracks_list`, `publish`, ...) when the playship MCP server is connected. Prefer these: they return structured results and are dry-run by default.
+- **The CLI** through the shell, when the tools are not available or a command has no tool.
+
+Both run the same commands with the same safety gates.
+
+## Find the right command
+
+The built-in help is the source of truth. Do not guess flags.
+
+```bash
+playship --help
+playship releases --help
+playship releases rollout --help
+```
+
+Command groups: `auth`, `tracks`, `releases`, `publish`, `bundles`, `apks`, `internal-sharing`, `listings`, `metadata`, `images`, `details`, `testers`, `reviews`, `subscriptions`, `products`, `edits`, `api`, `mcp`.
+
+Use `playship api GET <path>` only when no dedicated command exists. Paths are relative to `/androidpublisher/v3/`, and `{package}` is replaced with the selected package.
+
+## Flags
+
+- Every input is a flag. There are no positional arguments (except `api <method> <path>`) and no prompts.
+- `--package` / `-p` selects the app (e.g. `com.example.app`). It defaults to `PLAYSHIP_PACKAGE`, then the active profile.
+- Names are the same everywhere: `--track`, `--language`, `--version-code`, `--file`.
+- Track names come from the app. Run `playship tracks list` before assuming `internal`, `beta` or a custom track exists.
+
+## Output
+
+- JSON when piped, a table in a terminal. Force one with `--output json` or `--output table`; add `--pretty` to indent.
+- JSON is Google's API response, unmodified, so the [API reference](https://developers.google.com/android-publisher/api-ref/rest) describes the fields.
+- Results go to stdout. Progress, notes and errors go to stderr.
+
+```bash
+playship tracks get --track production | jq -r '.releases[].versionCodes[]'
+```
+
+## The safety gates
+
+Anything that changes Google Play refuses to run until told how:
+
+| Flag | Effect |
+| --- | --- |
+| `--dry-run` | Makes the change in a temporary edit, has Google Play validate it, then discards it. Nothing reaches users. |
+| `--confirm` | Applies the change. |
+| `--edit <id>` | Stages the change in an edit opened with `playship edits create`; nothing is committed. |
+
+Rules for an agent:
+
+1. Run `--dry-run` first and show the user the result.
+2. Run `--confirm` only after the user has agreed to that exact change.
+3. Never add `--confirm` to make an error go away.
+
+With the MCP tools the same applies: changes are dry runs unless `apply: true` is passed, and `apply` only works if the user started the server with `--allow-apply`.
+
+A few changes have no dry run because they are not part of an edit. Treat them as immediate:
+
+- `reviews reply` and non-GET `api` calls take `--confirm` only.
+- `internal-sharing upload` runs as soon as it is called and returns a download link for testers.
+
+## Credentials
+
+```bash
+playship auth status              # which credentials and package are in use
+playship auth status --validate   # also confirm they work and can read the app
+```
+
+- Never print, read or copy the service account key. `auth status` shows everything needed and never shows key material.
+- If there are no credentials, tell the user to run `playship auth login` (see the `playship-setup` skill). Do not create keys or ask for key contents.
+- `--profile <name>` selects a saved profile; `playship auth list` shows them.
+
+## Exit codes
+
+| Code | Meaning | What to do |
+| --- | --- | --- |
+| 0 | Success | |
+| 1 | Other error | Read the message |
+| 2 | Usage error | Fix the flags; no request was sent |
+| 3 | Authentication or permission | See `playship-troubleshooting` |
+| 4 | Google Play rejected the request | Read Google's message; see `playship-troubleshooting` |
+| 5 | `releases wait` timed out | The release has not reached the target yet |
+
+## Limits set by Google Play
+
+- **One open edit per account.** Every command without `--edit`, reads included, opens a temporary edit and so discards any other open edit by the same account. `releases status` and `releases wait` are the exceptions.
+- **Listing releases is rate limited.** `releases status` and `releases wait` share a small quota per app. Do not call `releases status` in a loop; use `releases wait`, which paces itself.
+- **The app must already exist** in Play Console, with its first build uploaded there.
+- **Reviews** are only available for the last week, and only those with a comment.
+
+## Debugging
+
+`--debug` logs each HTTP request and status code to stderr. Credentials are never logged.
