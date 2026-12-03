@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "playship": {
+      "command": "playship",
+      "args": ["mcp"]
+    }
+  }
+}

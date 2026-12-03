@@ -41,7 +41,30 @@ Then connect it to your assistant.
 claude mcp add playship -- playship mcp
 ```
 
-**Assistants configured with a JSON file** (Claude Desktop, Cursor and others use this shape; check your assistant's documentation for where the file lives):
+**Codex and the ChatGPT desktop app, with the plugin.** The desktop app shares Codex's plugins and configuration:
+
+```bash
+codex plugin marketplace add dtkachuk28/playship
+codex plugin add playship@playship
+```
+
+**Codex, server only:**
+
+```bash
+codex mcp add playship -- playship mcp
+```
+
+**Google Antigravity, with the plugin:**
+
+```bash
+agy plugin install https://github.com/dtkachuk28/playship/tree/main/plugins/playship
+```
+
+**Google Antigravity, server only.** Add the JSON below to `~/.gemini/config/mcp_config.json` for every project, or to `.agents/mcp_config.json` in one workspace.
+
+**ChatGPT on the web and on phones** cannot use `playship`: they only reach MCP servers hosted on the internet, and `playship mcp` runs on your machine with your credentials.
+
+**Assistants configured with a JSON file** (Antigravity, Claude Desktop, Cursor and others use this shape; check your assistant's documentation for where the file lives):
 
 ```json
 {
@@ -84,4 +107,6 @@ Tools that take file paths (`publish`, `images_upload`, `metadata_pull`, `metada
 
 ## Status
 
-The server has been exercised with an MCP client over standard input and output against a live app: listing tools, reads, dry runs, and the refusal to apply. It has not yet been used from inside each assistant app. If something does not work in yours, please [open an issue](https://github.com/dtkachuk28/playship/issues) and say which assistant and version.
+The server has been exercised with an MCP client over standard input and output against a live app: listing tools, reads, dry runs, and the refusal to apply.
+
+The plugin has been installed from this repository with each tool's own command line, into an empty profile: Claude Code's validator accepts it, and Codex (0.172) and Antigravity's `agy` (1.5) each installed it from GitHub with all seven skills and the `playship` server registered. A conversation that calls the tools has not yet been run inside each assistant app. If something does not work in yours, please [open an issue](https://github.com/dtkachuk28/playship/issues) and say which assistant and version.

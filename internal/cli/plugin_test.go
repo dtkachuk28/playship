@@ -11,8 +11,8 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// The Claude plugin lives in the repository so that it ships with the tool.
-// These tests keep it honest: its manifests must agree with each other, and
+// The plugin lives in the repository so that it ships with the tool. These
+// tests keep it honest: its manifests must agree with each other, and
 // every command its skills teach must exist in the CLI.
 
 const pluginRoot = "../../plugins/playship"
@@ -25,6 +25,96 @@ func readJSON(t *testing.T, path string, v any) {
 	}
 	if err := json.Unmarshal(data, v); err != nil {
 		t.Fatalf("%s: %v", path, err)
+	}
+}
+
+// The same plugin folder serves several assistants, each with its own
+// manifest and MCP file names:
+//
+//	Claude Code            .claude-plugin/plugin.json   .mcp.json
+//	Codex, ChatGPT desktop plugin.json (Agent Plugins)  mcp.json
+//	Antigravity            plugin.json (Agent Plugins)  mcp_config.json, or
+//	                                                    mcp.json with its
+//	                                                    Agent Plugins flag
+//
+// They must all describe the same plugin and start the same server, in its
+// default mode.
+func TestPluginManifestsForOtherAssistants(t *testing.T) {
+	var claude, portable struct {
+		Schema      string `json:"$schema"`
+		Name        string `json:"name"`
+		Description string `json:"description"`
+		Version     string `json:"version"`
+		License     string `json:"license"`
+		Repository  string `json:"repository"`
+	}
+	readJSON(t, filepath.Join(pluginRoot, ".claude-plugin", "plugin.json"), &claude)
+	readJSON(t, filepath.Join(pluginRoot, "plugin.json"), &portable)
+	if portable.Schema != "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json" {
+		t.Errorf("plugin.json $schema = %q; Codex and Antigravity pick the format by it", portable.Schema)
+	}
+	if portable.Name != claude.Name || portable.License != claude.License || portable.Repository != claude.Repository || portable.Description == "" {
+		t.Errorf("plugin.json = %+v, .claude-plugin/plugin.json = %+v", portable, claude)
+	}
+	// As with the Claude manifest: no version, so updates follow the
+	// repository.
+	if portable.Version != "" {
+		t.Errorf("plugin.json sets version %q", portable.Version)
+	}
+
+	type server struct {
+		Type    string   `json:"type"`
+		Command string   `json:"command"`
+		Args    []string `json:"args"`
+	}
+	for file, wantType := range map[string]string{".mcp.json": "", "mcp.json": "stdio", "mcp_config.json": ""} {
+		var config struct {
+			Schema  string            `json:"$schema"`
+			Servers map[string]server `json:"mcpServers"`
+		}
+		readJSON(t, filepath.Join(pluginRoot, file), &config)
+		got, ok := config.Servers["playship"]
+		if !ok || len(config.Servers) != 1 || got.Command != "playship" || strings.Join(got.Args, " ") != "mcp" || got.Type != wantType {
+			t.Errorf("%s = %+v; every assistant must start `playship mcp`, with no flag that allows changes", file, config.Servers)
+		}
+		// The Agent Plugins MCP file must name its schema and the
+		// transport; the other two formats have neither field.
+		if file == "mcp.json" && config.Schema != "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json" {
+			t.Errorf("mcp.json $schema = %q", config.Schema)
+		}
+	}
+}
+
+// The Agent Skills specification, which Codex, Antigravity and the
+// `npx skills` installer follow: a skill's name is lowercase letters,
+// digits and hyphens, at most 64 characters, and equal to its folder's
+// name; its description is at most 1024 characters.
+func TestPluginSkillsFollowTheAgentSkillsSpec(t *testing.T) {
+	dirs, err := os.ReadDir(filepath.Join(pluginRoot, "skills"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
+	nameLine := regexp.MustCompile(`(?m)^name:\s*(.+)$`)
+	descLine := regexp.MustCompile(`(?m)^description:\s*(.+)$`)
+	for _, dir := range dirs {
+		data, err := os.ReadFile(filepath.Join(pluginRoot, "skills", dir.Name(), "SKILL.md"))
+		if err != nil {
+			t.Errorf("%s: %v", dir.Name(), err)
+			continue
+		}
+		front, _, _ := strings.Cut(strings.TrimPrefix(string(data), "---\n"), "\n---")
+		n, d := nameLine.FindStringSubmatch(front), descLine.FindStringSubmatch(front)
+		if n == nil || d == nil {
+			t.Errorf("%s: frontmatter needs name and description", dir.Name())
+			continue
+		}
+		if got := strings.TrimSpace(n[1]); got != dir.Name() || !name.MatchString(got) || len(got) > 64 {
+			t.Errorf("%s: name %q must equal the folder name and be lowercase with hyphens, at most 64 characters", dir.Name(), got)
+		}
+		if got := strings.TrimSpace(d[1]); len(got) > 1024 {
+			t.Errorf("%s: description is %d characters, over 1024", dir.Name(), len(got))
+		}
 	}
 }
 

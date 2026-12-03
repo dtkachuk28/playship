@@ -1,24 +1,37 @@
-# playship plugin for Claude Code
+# playship plugin for AI assistants
 
-Skills and tools for shipping Android apps to Google Play with [playship](https://github.com/dtkachuk28/playship).
+Skills and tools for shipping Android apps to Google Play with [playship](https://github.com/dtkachuk28/playship). The same folder is a plugin for Claude Code, Codex (and the ChatGPT desktop app) and Google Antigravity.
 
 ## Install
 
-The plugin drives the `playship` CLI, so install that first and sign in ([instructions](https://github.com/dtkachuk28/playship#install)). Then, in Claude Code:
+The plugin drives the `playship` CLI, so install that first and sign in ([instructions](https://github.com/dtkachuk28/playship#install)). Then add the plugin to your assistant.
 
-```
-/plugin install playship --marketplace dtkachuk28/playship
-```
-
-Or from a shell:
+**Claude Code**, from a shell, or `/plugin install playship --marketplace dtkachuk28/playship` inside it:
 
 ```bash
 claude plugin install playship --marketplace dtkachuk28/playship
 ```
 
+**Codex and the ChatGPT desktop app**, which share plugins:
+
+```bash
+codex plugin marketplace add dtkachuk28/playship
+codex plugin add playship@playship
+```
+
+**Google Antigravity:**
+
+```bash
+agy plugin install https://github.com/dtkachuk28/playship/tree/main/plugins/playship
+```
+
+**Skills only, for other assistants.** The skills follow the [Agent Skills](https://agentskills.io) format, so installers for it can copy them from this repository, for example `npx skills add dtkachuk28/playship` (not tested here). Connect the tools separately with your assistant's MCP settings; see [docs/MCP.md](https://github.com/dtkachuk28/playship/blob/main/docs/MCP.md#set-it-up).
+
+ChatGPT on the web and on phones cannot use the plugin: they only reach tools hosted on the internet, and `playship` runs on your machine with your credentials.
+
 ## What you get
 
-**Skills**, which teach Claude how to do the work properly:
+**Skills**, which teach the assistant how to do the work properly:
 
 | Skill | Use it for |
 | --- | --- |
@@ -30,18 +43,26 @@ claude plugin install playship --marketplace dtkachuk28/playship
 | `playship-release-notes` | Writing "What's new" text within Google Play's limit, per language |
 | `playship-troubleshooting` | Permission errors, quota errors, reused version codes, stuck releases |
 
-**The playship MCP server**, which gives Claude structured tools for the same commands. The plugin starts it in its default mode: Claude can read everything and dry-run changes, and cannot apply anything. A dry run is a real check: Google Play validates the change and then discards it.
+**The playship MCP server**, which gives the assistant structured tools for the same commands. The plugin starts it in its default mode: the assistant can read everything and dry-run changes, and cannot apply anything. A dry run is a real check: Google Play validates the change and then discards it.
 
-## Letting Claude apply changes
+## Letting the assistant apply changes
 
-The plugin never does this for you. If you want Claude to ship, register the server yourself with applying allowed, and it takes the place of the plugin's:
+The plugin never does this for you. If you want the assistant to ship, register the server yourself with applying allowed, and it takes the place of the plugin's:
 
 ```bash
-claude mcp add playship -- playship mcp --allow-apply
+claude mcp add playship -- playship mcp --allow-apply     # Claude Code
+codex mcp add playship -- playship mcp --allow-apply      # Codex
 ```
 
 Even then every change is a dry run unless a call explicitly asks to apply. See [docs/MCP.md](https://github.com/dtkachuk28/playship/blob/main/docs/MCP.md).
 
-## Without the plugin
+## What is in this folder
 
-The skills are plain `SKILL.md` files under [`skills/`](skills), and the server is `playship mcp`, so both work with other assistants that support agent skills or MCP.
+| File | Read by |
+| --- | --- |
+| `skills/` | Every assistant |
+| `.claude-plugin/plugin.json`, `.mcp.json` | Claude Code |
+| `plugin.json`, `mcp.json` ([Agent Plugins](https://agent-plugins.org) format) | Codex, the ChatGPT desktop app, Antigravity |
+| `mcp_config.json` | Antigravity, until it reads `mcp.json` by default |
+
+The three MCP files start the same server, `playship mcp`, and a test keeps them in agreement.

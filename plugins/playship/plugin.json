@@ -1,0 +1,12 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "playship",
+  "description": "Publish and manage Android apps on Google Play: upload builds, run staged rollouts, sync store listings and screenshots, read vitals, and reply to reviews. Uses the playship CLI, which must be installed.",
+  "author": {
+    "name": "Dmytro Tkachuk"
+  },
+  "homepage": "https://github.com/dtkachuk28/playship",
+  "repository": "https://github.com/dtkachuk28/playship",
+  "license": "MIT",
+  "keywords": ["google-play", "android", "release", "play-console", "mcp"]
+}
