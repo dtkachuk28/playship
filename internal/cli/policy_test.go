@@ -68,6 +68,12 @@ func writeAttempts(t *testing.T) map[string][]string {
 		"products create":                     {"products", "create", "--file", product, "--regions-version", "2026/01", "--confirm"},
 		"products update":                     {"products", "update", "--file", product, "--regions-version", "2026/01", "--confirm"},
 		"products delete":                     {"products", "delete", "--product-id", "premium", "--confirm"},
+		"users create":                        {"users", "create", "--developer", "123", "--email", "dev@example.com", "--confirm"},
+		"users update":                        {"users", "update", "--developer", "123", "--email", "dev@example.com", "--permission", "CAN_REPLY_TO_REVIEWS_GLOBAL", "--confirm"},
+		"users delete":                        {"users", "delete", "--developer", "123", "--email", "dev@example.com", "--confirm"},
+		"grants create":                       {"grants", "create", "--developer", "123", "--email", "dev@example.com", "--permission", "CAN_REPLY_TO_REVIEWS", "--confirm"},
+		"grants update":                       {"grants", "update", "--developer", "123", "--email", "dev@example.com", "--permission", "CAN_REPLY_TO_REVIEWS", "--confirm"},
+		"grants delete":                       {"grants", "delete", "--developer", "123", "--email", "dev@example.com", "--confirm"},
 		"api POST":                            {"api", "POST", "applications/{package}/subscriptions", "--body", "{}", "--confirm"},
 		"api DELETE":                          {"api", "DELETE", "applications/{package}/oneTimeProducts/coins", "--confirm"},
 	}

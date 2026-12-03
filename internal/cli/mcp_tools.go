@@ -151,6 +151,9 @@ var mcpTools = []toolSpec{
 			paramErrorType, paramVersions, paramPerceived, paramLookBack,
 			{Name: "page_size", Flag: "page-size", Type: typeInteger, Desc: "Reports to return, at most 100. Stack traces are long; ask for a few."},
 			str("filter", "filter", `Extra filter, e.g. apiLevel = 34.`)}},
+	{Name: "users_list", Title: "List Play Console users", Mode: toolRead, Command: []string{"users", "list"},
+		Desc:   "List who has access to the Play Console developer account, with each user's account-wide permissions and per-app grants. Needs the Admin permission. Changing users is not offered as a tool.",
+		Params: []toolParam{req(str("developer", "developer", "Developer account ID: the number after developers/ in the Play Console address."))}},
 	{Name: "pricing_convert", Title: "Convert a price for every region", Mode: toolRead, Command: []string{"pricing", "convert"},
 		Desc: "Ask Google Play what a price is in every region, at today's exchange rates and with each country's pricing patterns. Calculates only; changes nothing. Also reports the current regions version.",
 		Params: []toolParam{

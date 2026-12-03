@@ -22,6 +22,8 @@
 
 Grant only what you use. A CI job that uploads to internal testing does not need production release rights.
 
+Once one account with the Admin permission is set up, the same steps can be done from the command line: `playship users create` invites a user or service account, and `playship grants create` gives it access to one app with the permissions you name. See `playship users --help` for the permission names.
+
 ## 3. Tell playship about the key
 
 Save it as a profile. There are three ways to keep the key; pick one.

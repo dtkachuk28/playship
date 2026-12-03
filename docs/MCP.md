@@ -15,6 +15,7 @@ The server starts in its safest useful mode. You choose how much to allow when y
 Two more things hold in every mode:
 
 - **A dry run is a real check.** The change is made in a temporary edit, validated by Google Play, and the edit is deleted. Nothing reaches users.
+- **Changing users and permissions is never offered.** Who has access to the developer account can be listed, but inviting, changing and removing users are left to the command line.
 - **Changing products and prices is never offered.** Subscriptions, offers and one-time products can be read, and a price can be converted for every region, but creating and changing them is left to the command line.
 - **Replying to reviews has no dry run**, because a reply is public at once. That tool is only offered with `--allow-apply`, and each call needs `confirm: true`.
 
@@ -61,7 +62,7 @@ Every tool takes an optional `package`. Results are Google's JSON responses: the
 
 | Area | Tools |
 | --- | --- |
-| Account | `auth_status` |
+| Account | `auth_status`, `users_list` |
 | Releases, read | `tracks_list`, `releases_status`, `bundles_list` |
 | Releases, change | `publish`, `releases_create`, `releases_promote`, `releases_rollout`, `releases_halt`, `releases_resume`, `releases_complete` |
 | Store listing, read | `listings_list`, `listings_get`, `details_get`, `images_list` |

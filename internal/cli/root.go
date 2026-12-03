@@ -229,6 +229,8 @@ Get started:
 		newProductsCmd(a),
 		newPricingCmd(a),
 		newVitalsCmd(a),
+		newUsersCmd(a),
+		newGrantsCmd(a),
 		newAPICmd(a),
 		newMCPCmd(a),
 		newVersionCmd(a),
