@@ -70,3 +70,23 @@ jobs:
         with:
           version: "~> v2"
           args: build --snapshot --clean
+
+  install:
+    # Runs the setup action from this checkout: it downloads the latest
+    # release, verifies its checksum and puts playship on PATH, on every
+    # platform the action supports.
+    name: Install (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - id: setup
+        uses: ./
+      - name: playship is on PATH and reports the installed version
+        shell: bash
+        run: |
+          playship --version
+          test "$(playship --version)" = "playship ${{ steps.setup.outputs.version }}"
