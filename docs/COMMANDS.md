@@ -53,6 +53,9 @@ Every command also documents itself: `playship <command> --help`.
 - [`playship metadata`](#playship-metadata): Sync store listings with files in your repository
   - [`playship metadata pull`](#playship-metadata-pull): Download all store listings into a directory
   - [`playship metadata push`](#playship-metadata-push): Upload store listings from a directory
+- [`playship products`](#playship-products): Read one-time products
+  - [`playship products get`](#playship-products-get): Show one one-time product
+  - [`playship products list`](#playship-products-list): List one-time products
 - [`playship publish`](#playship-publish): Upload a build and release it on a track in one step
 - [`playship releases`](#playship-releases): Create releases and manage staged rollouts
   - [`playship releases complete`](#playship-releases-complete): Roll a release out to all users
@@ -67,6 +70,10 @@ Every command also documents itself: `playship <command> --help`.
   - [`playship reviews get`](#playship-reviews-get): Show one review
   - [`playship reviews list`](#playship-reviews-list): List recent reviews
   - [`playship reviews reply`](#playship-reviews-reply): Reply to a review, or replace an existing reply
+- [`playship subscriptions`](#playship-subscriptions): Read subscriptions, base plans and offers
+  - [`playship subscriptions get`](#playship-subscriptions-get): Show one subscription
+  - [`playship subscriptions list`](#playship-subscriptions-list): List subscriptions and their base plans
+  - [`playship subscriptions offers`](#playship-subscriptions-offers): List subscription offers
 - [`playship testers`](#playship-testers): Manage the Google Groups that can test a track
   - [`playship testers get`](#playship-testers-get): Show the tester groups of a track
   - [`playship testers update`](#playship-testers-update): Set the tester groups of a track
@@ -680,6 +687,47 @@ playship metadata push --dir metadata --language en-US --confirm
 | `--images` | also upload screenshots and graphics |
 | `--language stringSlice` | only push these languages (repeatable or comma-separated) |
 
+### playship products
+
+Read an app's one-time products (in-app purchases that are not
+subscriptions) with their purchase options.
+
+These commands only read. To create or change a product, use Play Console
+or "playship api"; changes to products take effect immediately and are not
+staged in an edit.
+
+### playship products get
+
+Show one one-time product
+
+```
+playship products get [flags]
+```
+
+| Flag | Description |
+| --- | --- |
+| `--product-id string` | one-time product ID |
+
+### playship products list
+
+List one-time products
+
+```
+playship products list [flags]
+```
+
+Examples:
+
+```bash
+playship products list --paginate
+```
+
+| Flag | Description |
+| --- | --- |
+| `--page-size int` | items per page (API default: 50) |
+| `--page-token string` | page token from a previous response's nextPageToken |
+| `--paginate` | fetch all pages and merge them |
+
 ### playship publish
 
 Upload an app bundle (or APK), create a release for it on a track, and
@@ -1049,6 +1097,71 @@ playship reviews reply --review-id <id> --text "Thanks, fixed in 2.1!" --confirm
 | `--confirm` | post the reply |
 | `--review-id string` | review ID |
 | `--text string` | reply text |
+
+### playship subscriptions
+
+Read an app's subscriptions with their base plans, and the offers on them.
+
+These commands only read. To create or change a subscription, base plan or
+offer, use Play Console or "playship api"; unlike releases and listings,
+changes to products take effect immediately and are not staged in an edit.
+
+### playship subscriptions get
+
+Show one subscription
+
+```
+playship subscriptions get [flags]
+```
+
+| Flag | Description |
+| --- | --- |
+| `--product-id string` | subscription product ID |
+
+### playship subscriptions list
+
+List subscriptions and their base plans
+
+```
+playship subscriptions list [flags]
+```
+
+Examples:
+
+```bash
+playship subscriptions list --paginate
+```
+
+| Flag | Description |
+| --- | --- |
+| `--page-size int` | items per page (API default: 50) |
+| `--page-token string` | page token from a previous response's nextPageToken |
+| `--paginate` | fetch all pages and merge them |
+
+### playship subscriptions offers
+
+List the offers on a subscription's base plans. With no flags, every offer
+in the app is listed; --product-id narrows to one subscription and
+--base-plan-id to one of its base plans.
+
+```
+playship subscriptions offers [flags]
+```
+
+Examples:
+
+```bash
+playship subscriptions offers
+playship subscriptions offers --product-id premium --base-plan-id monthly
+```
+
+| Flag | Description |
+| --- | --- |
+| `--base-plan-id string` | only offers of this base plan (needs --product-id) |
+| `--page-size int` | items per page (API default: 50) |
+| `--page-token string` | page token from a previous response's nextPageToken |
+| `--paginate` | fetch all pages and merge them |
+| `--product-id string` | only offers of this subscription |
 
 ### playship testers
 
