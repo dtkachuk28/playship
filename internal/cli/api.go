@@ -27,10 +27,17 @@ The path is relative to /androidpublisher/v3/. The placeholder {package}
 is replaced with the selected package name. Requests other than GET
 require --confirm.
 
-API reference: https://developers.google.com/android-publisher/api-ref/rest`,
+A path that starts with v1beta1/ goes to the Google Play Developer
+Reporting API (Android vitals) instead. Its metric queries are POSTs that
+only read, so they need no --confirm.
+
+API references:
+  https://developers.google.com/android-publisher/api-ref/rest
+  https://developers.google.com/play/developer/reporting/reference/rest`,
 		Example: `  playship api GET applications/{package}/subscriptions
   playship api GET applications/{package}/reviews --query maxResults=5
-  playship api POST applications/{package}/edits --confirm`,
+  playship api POST applications/{package}/edits --confirm
+  playship api GET v1beta1/apps/{package}/crashRateMetricSet`,
 		Args: func(_ *cobra.Command, args []string) error {
 			if len(args) != 2 {
 				return usagef("expected a method and a path, e.g. `playship api GET applications/{package}/reviews`")
@@ -43,9 +50,6 @@ API reference: https://developers.google.com/android-publisher/api-ref/rest`,
 			case http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
 			default:
 				return usagef("unsupported method %q (want GET, POST, PUT, PATCH or DELETE)", args[0])
-			}
-			if method != http.MethodGet && !confirm {
-				return usagef("%s requests can change your app on Google Play; pass --confirm to send", method)
 			}
 			if body != "" && bodyFile != "" {
 				return usagef("pass either --body or --body-file, not both")
@@ -62,8 +66,16 @@ API reference: https://developers.google.com/android-publisher/api-ref/rest`,
 				}
 				path = strings.NewReplacer("{package}", url.PathEscape(pkg), "{packageName}", url.PathEscape(pkg)).Replace(path)
 			}
-			if !strings.HasPrefix(path, play.APIPrefix+"/") {
+			// The Reporting API is a separate service with its own root.
+			reporting := strings.HasPrefix(strings.TrimPrefix(path, "/"), strings.TrimPrefix(play.ReportingPrefix, "/")+"/")
+			switch {
+			case reporting:
+				path = "/" + strings.TrimPrefix(path, "/")
+			case !strings.HasPrefix(path, play.APIPrefix+"/"):
 				path = play.APIPrefix + "/" + strings.TrimPrefix(path, "/")
+			}
+			if method != http.MethodGet && !confirm && !play.IsMetricQuery(method, path) {
+				return usagef("%s requests can change your app on Google Play; pass --confirm to send", method)
 			}
 
 			query := url.Values{}
@@ -90,7 +102,11 @@ API reference: https://developers.google.com/android-publisher/api-ref/rest`,
 				return usagef("request body is not valid JSON")
 			}
 
-			c, err := a.api(cmd.Context())
+			connect := a.api
+			if reporting {
+				connect = a.reportingAPI
+			}
+			c, err := connect(cmd.Context())
 			if err != nil {
 				return err
 			}

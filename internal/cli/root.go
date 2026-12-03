@@ -32,6 +32,9 @@ const (
 	EnvDebug   = "PLAYSHIP_DEBUG"
 	// EnvBaseURL points the client at another API root (tests, proxies).
 	EnvBaseURL = "PLAYSHIP_API_BASE_URL"
+	// EnvReportingBaseURL does the same for the Play Developer Reporting
+	// API, which serves Android vitals.
+	EnvReportingBaseURL = "PLAYSHIP_REPORTING_API_BASE_URL"
 	// EnvPolicy limits what playship may do: full, dry-run or read-only.
 	EnvPolicy = "PLAYSHIP_POLICY"
 )
@@ -47,6 +50,9 @@ const (
 	ExitTimeout = 5
 	// ExitPolicy means the policy in force refused the action.
 	ExitPolicy = 6
+	// ExitThreshold means a vitals metric was above the limit given with
+	// --fail-above.
+	ExitThreshold = 7
 )
 
 // Streams are the process's standard streams, injectable for tests.
@@ -62,6 +68,8 @@ type Streams struct {
 	// Sleep pauses between polls. Nil means a real, cancellable sleep;
 	// tests supply one that returns at once.
 	Sleep func(context.Context, time.Duration) error
+	// Now returns the current time. Nil means the real clock.
+	Now func() time.Time
 }
 
 // app carries global flags and lazily built dependencies.
@@ -76,10 +84,11 @@ type app struct {
 	serviceAccount string
 	debug          bool
 
-	cfg    *config.Config
-	client *play.Client
-	tokens oauth2.TokenSource
-	source auth.Source
+	cfg       *config.Config
+	client    *play.Client
+	reporting *play.Client
+	tokens    oauth2.TokenSource
+	source    auth.Source
 }
 
 // usageError marks mistakes in how a command was invoked (exit code 2).
@@ -140,10 +149,13 @@ func exitCode(err error) int {
 		tokenErr *oauth2.RetrieveError
 		timeout  *timeoutError
 		policy   *play.PolicyError
+		limit    *thresholdError
 	)
 	switch {
 	case errors.As(err, &policy):
 		return ExitPolicy
+	case errors.As(err, &limit):
+		return ExitThreshold
 	case errors.As(err, &usage):
 		return ExitUsage
 	case errors.As(err, &timeout):
@@ -215,6 +227,7 @@ Get started:
 		newReviewsCmd(a),
 		newSubscriptionsCmd(a),
 		newProductsCmd(a),
+		newVitalsCmd(a),
 		newAPICmd(a),
 		newMCPCmd(a),
 		newVersionCmd(a),
@@ -309,6 +322,23 @@ func (a *app) api(ctx context.Context) (*play.Client, error) {
 	return a.connect(ctx, a.authOptions(name, profile))
 }
 
+// reportingAPI returns an authenticated client for the Play Developer
+// Reporting API. It uses the same credentials and policy as api.
+func (a *app) reportingAPI(ctx context.Context) (*play.Client, error) {
+	if a.reporting != nil {
+		return a.reporting, nil
+	}
+	if _, err := a.api(ctx); err != nil {
+		return nil, err
+	}
+	base := os.Getenv(EnvReportingBaseURL)
+	if base == "" {
+		base = play.DefaultReportingBaseURL
+	}
+	a.reporting = a.newClient(ctx, a.tokens, base)
+	return a.reporting, nil
+}
+
 // keychain returns the credential store for --keychain profiles.
 func (a *app) keychain() keychain.Store {
 	if a.Keychain != nil {
@@ -342,7 +372,7 @@ func (a *app) connect(ctx context.Context, opts auth.Options) (*play.Client, err
 	if err != nil {
 		return nil, &authError{err: err}
 	}
-	a.client, a.tokens, a.source = a.newClient(ctx, ts), ts, src
+	a.client, a.tokens, a.source = a.newClient(ctx, ts, os.Getenv(EnvBaseURL)), ts, src
 	return a.client, nil
 }
 
@@ -367,9 +397,10 @@ func (a *app) policy() (play.Policy, error) {
 	return play.Stricter(env, fromProfile), nil
 }
 
-// newClient builds an API client that authenticates with ts.
-func (a *app) newClient(ctx context.Context, ts oauth2.TokenSource) *play.Client {
-	client := play.New(oauth2.NewClient(ctx, ts), os.Getenv(EnvBaseURL), "playship/"+a.version)
+// newClient builds an API client that authenticates with ts. An empty
+// baseURL means the Play Developer API.
+func (a *app) newClient(ctx context.Context, ts oauth2.TokenSource, baseURL string) *play.Client {
+	client := play.New(oauth2.NewClient(ctx, ts), baseURL, "playship/"+a.version)
 	// Fail closed: if the policy cannot be read, allow nothing but reads.
 	client.Policy = play.PolicyReadOnly
 	if p, err := a.policy(); err == nil {

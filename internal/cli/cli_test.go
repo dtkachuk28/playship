@@ -195,9 +195,11 @@ func setTestEnv(t *testing.T, srv *httptest.Server, pkg string) {
 	t.Setenv(EnvDebug, "")
 	if srv != nil {
 		t.Setenv(EnvBaseURL, srv.URL)
+		t.Setenv(EnvReportingBaseURL, srv.URL)
 	} else {
 		// No test may reach the real API.
 		t.Setenv(EnvBaseURL, "http://127.0.0.1:1")
+		t.Setenv(EnvReportingBaseURL, "http://127.0.0.1:1")
 	}
 }
 
@@ -817,6 +819,7 @@ func (s *session) run(args ...string) result {
 	}
 	s.t.Setenv(config.EnvPath, s.cfg)
 	s.t.Setenv(EnvBaseURL, s.srv.URL)
+	s.t.Setenv(EnvReportingBaseURL, s.srv.URL)
 	for name, value := range s.extraEnv {
 		s.t.Setenv(name, value)
 	}
