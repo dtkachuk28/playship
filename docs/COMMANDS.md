@@ -193,6 +193,15 @@ Unless --skip-validation is passed, playship requests an access token to
 confirm the key works, and when --package is given it also confirms the
 account can read that app.
 
+--policy limits what the profile may do, whatever flags a command is given:
+
+  read-only   reading only
+  dry-run     reading, and rehearsing changes with --dry-run
+  full        everything (the default)
+
+The PLAYSHIP_POLICY environment variable sets the same limit for a shell or
+a CI job. The stricter of the two applies, and no flag can loosen either.
+
 ```
 playship auth login [flags]
 ```
@@ -211,6 +220,7 @@ playship auth login --name client-a --service-account ./client-a.json
 | `--key-command string` | shell command that prints the key file's content, raw or base64 |
 | `--keychain` | store the key in the system keychain instead of recording the file path (macOS) |
 | `--name string` | profile name |
+| `--policy string` | limit what this profile may do: full (default), dry-run or read-only |
 | `--skip-validation` | save the profile without contacting Google |
 
 ### playship auth logout

@@ -21,7 +21,16 @@ Do not retry a failed change with `--confirm` instead of `--dry-run`, and do not
 | 3 | Credentials or permission | See below |
 | 4 | Google Play rejected the request | Read Google's message; find it below |
 | 5 | `releases wait` timed out | Not a failure; the release is still in review |
+| 6 | Refused by a policy | Not a failure; see "Refused by the policy" below |
 | 1 | Anything else | Read the message |
+
+## Refused by the policy (exit 6)
+
+The message reads "refused by the dry-run policy" or "refused by the read-only policy". The user limited this profile or shell on purpose, with `PLAYSHIP_POLICY` or `playship auth login --policy`. Nothing was sent to Google Play.
+
+- Under `dry-run`, run the same change with `--dry-run` and show the result.
+- Under `read-only`, only read.
+- Tell the user what was refused and why. Do not unset the variable, edit the config, switch profile or log in again to get past it.
 
 ## Credentials and permissions (exit 3)
 

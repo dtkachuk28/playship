@@ -33,6 +33,9 @@ type ProgressFunc func(sent, total int64)
 // "bundles"); Upload adds the /upload or /resumable/upload prefix itself.
 // See https://developers.google.com/android-publisher/upload.
 func (c *Client) Upload(ctx context.Context, path string, query url.Values, contentType string, r io.ReaderAt, size int64, progress ProgressFunc) (json.RawMessage, error) {
+	if err := c.Policy.Check(http.MethodPost, path); err != nil {
+		return nil, err
+	}
 	if contentType == "" {
 		contentType = "application/octet-stream"
 	}

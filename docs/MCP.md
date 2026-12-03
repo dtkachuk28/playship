@@ -17,6 +17,8 @@ Two more things hold in every mode:
 - **A dry run is a real check.** The change is made in a temporary edit, validated by Google Play, and the edit is deleted. Nothing reaches users.
 - **Replying to reviews has no dry run**, because a reply is public at once. That tool is only offered with `--allow-apply`, and each call needs `confirm: true`.
 
+**A policy caps the server.** If `PLAYSHIP_POLICY` or the profile is `dry-run` or `read-only`, the server cannot be started with `--allow-apply`, a `read-only` policy offers only the reading tools, and every tool call is checked against the policy again when it runs. Setting a policy on the profile an assistant uses also covers an assistant that runs `playship` through a shell and not through these tools. See [Limit what a profile can do](AUTHENTICATION.md#limit-what-a-profile-can-do).
+
 Most assistants also ask you before running a tool that can change something. `playship` marks which tools are read-only so they can tell the difference. Treat `--allow-apply` as handing over the keys: use it when you intend to ship through the assistant, and start the server without it otherwise.
 
 ## Set it up

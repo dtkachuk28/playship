@@ -55,6 +55,8 @@ playship auth login --service-account ~/keys/play.json --package com.example.app
 playship auth login --key-command "op read op://Private/play-key/key.json" --package com.example.app
 ```
 
+Add `--policy dry-run` or `--policy read-only` to make a profile that can rehearse changes, or only read, whatever flags a command is given. Suggest this for a profile meant for an assistant.
+
 `login` checks that the key works and can read the app before saving anything. Use `--name` for more than one account or app, then `playship auth list` and `playship auth use --name <name>`.
 
 Find the package name in the Android project: `applicationId` in `app/build.gradle(.kts)`.

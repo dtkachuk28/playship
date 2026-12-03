@@ -132,6 +132,25 @@ playship edits validate --edit "$EDIT"
 playship edits commit --edit "$EDIT" --confirm
 ```
 
+### Limiting what can be changed
+
+`--confirm` is a flag, so a script or an AI agent with a shell can add it. A policy puts the limit somewhere a flag cannot reach:
+
+```bash
+export PLAYSHIP_POLICY=dry-run     # this shell or CI job can rehearse changes, never apply them
+playship auth login --service-account key.json --policy read-only   # this profile can only read
+```
+
+| Policy | Reads | `--dry-run` | Applying changes |
+| --- | --- | --- | --- |
+| `full` (default) | Yes | Yes | Yes, with `--confirm` |
+| `dry-run` | Yes | Yes | Refused |
+| `read-only` | Yes | Refused | Refused |
+
+The stricter of the environment's and the profile's policy applies, and neither can loosen the other. The check sits in the code that sends requests, so it covers every command, including `playship api`. A refused command exits with code 6 and sends nothing.
+
+A policy guards against mistakes and over-eager automation. It is not a security boundary: anything running as you can change the environment or the config file. The hard limit is the set of permissions you give the service account in Play Console.
+
 Two rules from Google are worth knowing:
 
 - An account can have one open edit per app. Opening another one, which any `playship` command without `--edit` does (reads included), invalidates the first. `playship releases status` is the exception: it reads live state without an edit.
@@ -151,6 +170,7 @@ Two rules from Google are worth knowing:
   | 3 | Authentication or permission error |
   | 4 | Google Play API rejected the request |
   | 5 | `releases wait` timed out before the release reached the target |
+  | 6 | Refused by the policy in force (`PLAYSHIP_POLICY` or the profile) |
 
 ```bash
 # Version codes on the production track
@@ -179,7 +199,7 @@ playship auth login --key-command "op read op://Private/play/key.json"          
 
 `playship auth status --validate` shows what is in use and checks that it works.
 
-Other environment variables: `PLAYSHIP_PACKAGE`, `PLAYSHIP_PROFILE`, `PLAYSHIP_OUTPUT`, `PLAYSHIP_DEBUG`, `PLAYSHIP_CONFIG`.
+Other environment variables: `PLAYSHIP_PACKAGE`, `PLAYSHIP_PROFILE`, `PLAYSHIP_POLICY`, `PLAYSHIP_OUTPUT`, `PLAYSHIP_DEBUG`, `PLAYSHIP_CONFIG`.
 
 See [docs/AUTHENTICATION.md](docs/AUTHENTICATION.md) for setup and [docs/CI.md](docs/CI.md) for GitHub Actions.
 

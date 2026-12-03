@@ -66,6 +66,12 @@ A few changes have no dry run because they are not part of an edit. Treat them a
 - `reviews reply` and non-GET `api` calls take `--confirm` only.
 - `internal-sharing upload` runs as soon as it is called and returns a download link for testers.
 
+## Policies
+
+The user can limit a profile or a shell to `dry-run` (reads and rehearsals) or `read-only` (reads), with `PLAYSHIP_POLICY` or `playship auth login --policy`. `playship auth status` shows the policy in force. Under a policy, a command that would go further exits with code 6 and sends nothing.
+
+A policy is the user's decision. Never unset `PLAYSHIP_POLICY`, edit the config file, switch profile, or log in again to get around one. Do what the policy allows, report what was refused, and let the user lift it if they want the change made.
+
 ## Credentials
 
 ```bash
@@ -87,6 +93,7 @@ playship auth status --validate   # also confirm they work and can read the app
 | 3 | Authentication or permission | See `playship-troubleshooting` |
 | 4 | Google Play rejected the request | Read Google's message; see `playship-troubleshooting` |
 | 5 | `releases wait` timed out | The release has not reached the target yet |
+| 6 | Refused by a policy | The user limited this profile or shell on purpose; see below |
 
 ## Limits set by Google Play
 

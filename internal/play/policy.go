@@ -1,0 +1,110 @@
+package play
+
+import (
+	"fmt"
+	"net/http"
+	"regexp"
+	"strings"
+)
+
+// Policy limits what a client may send to Google Play. It is enforced here,
+// in the one place every request passes through, so it holds for every
+// command, including the raw api command and any command added later that
+// forgets its own check.
+type Policy string
+
+const (
+	// PolicyFull allows everything. It is the default.
+	PolicyFull Policy = "full"
+	// PolicyDryRun allows reading and rehearsing changes inside an edit,
+	// and refuses anything that would take effect: committing an edit, and
+	// every write that is not staged in an edit.
+	PolicyDryRun Policy = "dry-run"
+	// PolicyReadOnly allows reading only.
+	PolicyReadOnly Policy = "read-only"
+)
+
+// Policies lists the valid policy names, least to most restrictive.
+var Policies = []Policy{PolicyFull, PolicyDryRun, PolicyReadOnly}
+
+// ParsePolicy reads a policy name. An empty string is PolicyFull. Unknown
+// names are an error, never a silent fallback to allowing everything.
+func ParsePolicy(s string) (Policy, error) {
+	switch p := Policy(strings.ToLower(strings.TrimSpace(s))); p {
+	case "":
+		return PolicyFull, nil
+	case PolicyFull, PolicyDryRun, PolicyReadOnly:
+		return p, nil
+	}
+	return "", fmt.Errorf("unknown policy %q (want full, dry-run or read-only)", s)
+}
+
+func (p Policy) rank() int {
+	switch p {
+	case PolicyReadOnly:
+		return 2
+	case PolicyDryRun:
+		return 1
+	}
+	return 0
+}
+
+// Stricter returns the more restrictive of two policies.
+func Stricter(a, b Policy) Policy {
+	if b.rank() > a.rank() {
+		return b
+	}
+	return a
+}
+
+// AllowsApply reports whether changes may take effect under the policy.
+func (p Policy) AllowsApply() bool { return p.rank() == 0 }
+
+// AllowsDryRun reports whether changes may be rehearsed under the policy.
+func (p Policy) AllowsDryRun() bool { return p.rank() <= 1 }
+
+// PolicyError is a request refused by the policy before it was sent.
+type PolicyError struct {
+	Policy Policy
+	// Action says what was refused, in words.
+	Action string
+}
+
+func (e *PolicyError) Error() string {
+	return fmt.Sprintf("refused by the %s policy: %s", e.Policy, e.Action)
+}
+
+var (
+	// editRoot matches the edits collection of an app: .../applications/{package}/edits
+	editRoot = regexp.MustCompile(`^` + regexp.QuoteMeta(APIPrefix) + `/applications/[^/]+/edits$`)
+	// editItem matches one edit and anything inside it.
+	editItem = regexp.MustCompile(`^` + regexp.QuoteMeta(APIPrefix) + `/applications/[^/]+/edits/[^/:]+`)
+)
+
+// Check decides whether a request may be sent. path is the API path, as
+// passed to Do or Upload, without the upload prefix.
+//
+// Changes made inside an edit are not live until the edit is committed, so
+// the dry-run policy allows them and refuses the commit. Opening and
+// deleting an edit change nothing, and reading needs both, so every policy
+// allows them.
+func (p Policy) Check(method, path string) error {
+	if p.rank() == 0 || method == http.MethodGet {
+		return nil
+	}
+	rest := editItem.ReplaceAllString(path, "")
+	inEdit := rest != path
+	switch {
+	case method == http.MethodPost && editRoot.MatchString(path):
+		return nil // open an edit
+	case method == http.MethodDelete && inEdit && rest == "":
+		return nil // discard an edit
+	case method == http.MethodPost && inEdit && rest == ":commit":
+		return &PolicyError{Policy: p, Action: "committing an edit would apply its changes to Google Play"}
+	case inEdit && p == PolicyDryRun:
+		return nil // a staged change or a validation, discarded with the edit
+	case inEdit:
+		return &PolicyError{Policy: p, Action: "changing an edit is not reading"}
+	}
+	return &PolicyError{Policy: p, Action: fmt.Sprintf("%s %s takes effect on Google Play at once", method, path)}
+}

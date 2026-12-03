@@ -12,6 +12,8 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/spf13/cobra"
+
+	"github.com/dtkachuk28/playship/internal/play"
 )
 
 const mcpInstructions = `playship manages Android apps on Google Play through the Play Developer API.
@@ -53,6 +55,18 @@ server. For Claude Code:
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if allowApply && readOnly {
 				return usagef("--allow-apply and --read-only are mutually exclusive")
+			}
+			// The policy in force caps what the server may offer. Every
+			// tool call is checked against it again when it runs.
+			policy, err := a.policy()
+			if err != nil {
+				return err
+			}
+			if allowApply && !policy.AllowsApply() {
+				return &play.PolicyError{Policy: policy, Action: "this server cannot be started with --allow-apply"}
+			}
+			if !policy.AllowsDryRun() {
+				readOnly = true
 			}
 			server := a.newMCPServer(mcpOptions{allowApply: allowApply, readOnly: readOnly})
 			// The protocol owns stdout, so say on stderr what was started.
