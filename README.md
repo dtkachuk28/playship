@@ -20,10 +20,10 @@ playship publish --aab app-release.aab --track production --rollout 0.1 \
 
 **Prebuilt binary.** Download the archive for your system from the [latest release](https://github.com/dtkachuk28/playship/releases/latest), extract it, and put `playship` somewhere on your `PATH`. Archives are published for macOS, Linux and Windows, each for `amd64` and `arm64`, along with a `checksums.txt` of SHA-256 sums.
 
-For example, on an Apple Silicon Mac:
+For example, on an Apple Silicon Mac. The first line looks up the latest version, so this always installs the current release:
 
 ```bash
-VERSION=0.1.0
+VERSION=$(curl -fsSLI -o /dev/null -w '%{url_effective}' https://github.com/dtkachuk28/playship/releases/latest | sed 's#.*/v##')
 curl -fsSL "https://github.com/dtkachuk28/playship/releases/download/v${VERSION}/playship_${VERSION}_darwin_arm64.tar.gz" | tar -xz playship
 sudo mv playship /usr/local/bin/
 playship version
