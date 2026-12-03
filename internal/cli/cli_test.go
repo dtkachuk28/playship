@@ -1546,7 +1546,7 @@ func TestListingQuotaIsNotAPermissionError(t *testing.T) {
 	if res.code != ExitAPI {
 		t.Errorf("exit = %d, want %d", res.code, ExitAPI)
 	}
-	if !strings.Contains(res.stderr, "limits how often") || strings.Contains(res.stderr, "Users and permissions") {
+	if !strings.Contains(res.stderr, "small quota of its own") || strings.Contains(res.stderr, "Users and permissions") {
 		t.Errorf("stderr = %q", res.stderr)
 	}
 }

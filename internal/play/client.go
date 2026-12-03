@@ -294,12 +294,17 @@ func (e *APIError) QuotaExceeded() bool {
 }
 
 // Hint suggests a likely cause for common failures, or returns "".
+//
+// A message Google Play is known to send is explained from the catalog in
+// known_errors.go. Only when the message is not recognised does the status
+// code decide, because Google uses the same status for unrelated refusals.
 func (e *APIError) Hint() string {
+	if known, ok := e.Known(); ok {
+		return known.Hint()
+	}
 	switch {
 	case e.QuotaExceeded():
-		return "Google Play limits how often this can be called. Wait a few minutes and try again. Listing a track's releases (`releases status`, `releases wait`) has a small quota of its own, shared by every track of the app."
-	case strings.Contains(e.Message, "has already been used"):
-		return "Every upload needs a version code higher than any used before. Raise versionCode in your build and upload again."
+		return "Google Play limits how often this can be called. Wait a few minutes and try again."
 	case e.StatusCode >= 500:
 		return "Google Play returned a server error. It may be temporary, but Google Play also answers this way for some changes it does not allow, such as halting a release when no earlier release can take over."
 	}
@@ -312,9 +317,6 @@ func (e *APIError) Hint() string {
 		}
 		return "The account lacks the permission this action needs. In Play Console open Users and permissions, find the service account's email, and check that it has access to this app and the permission for this kind of change (releases, store presence and reviews are granted separately). If the account was never invited, invite it there, and confirm the Google Play Android Developer API is enabled in its Google Cloud project."
 	case http.StatusNotFound:
-		if strings.Contains(e.Message, "Track not found") {
-			return "Run `playship tracks list` to see the track names this app has."
-		}
 		if strings.Contains(e.Path, "/edits/") {
 			return "Check the track, language or ID in the command. If those are right, the edit may have expired or been invalidated: creating another edit, committing one, or changing the app in Play Console discards open edits."
 		}

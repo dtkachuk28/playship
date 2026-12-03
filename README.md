@@ -13,6 +13,7 @@ playship publish --aab app-release.aab --track production --rollout 0.1 \
 - **Safe by default.** Anything that changes what is live needs `--confirm`. `--dry-run` asks Google Play to validate the change and then discards it.
 - **Scriptable.** JSON on stdout when piped, a table in a terminal, status messages on stderr, and meaningful exit codes.
 - **Works with AI assistants.** A built-in MCP server lets an assistant read your app's state and dry-run changes, without being able to ship unless you allow it.
+- **Errors that say what is wrong.** Google Play often answers with a terse message and a misleading status. playship recognises the common ones and prints the real cause and the next step; see [docs/ERRORS.md](docs/ERRORS.md).
 - **Faithful to the API.** JSON output is Google's response, unmodified, so the [API reference](https://developers.google.com/android-publisher/api-ref/rest) documents it.
 
 > **Status: early.** The command set below is implemented and covered by tests against a fake API server. It has not yet had wide use against real Play Console accounts, so try `--dry-run` first and please [report](https://github.com/dtkachuk28/playship/issues) anything that behaves differently from Play Console.
