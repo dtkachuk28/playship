@@ -275,6 +275,12 @@ func (e *APIError) PermissionDenied() bool {
 	case http.StatusUnauthorized:
 		return true
 	case http.StatusForbidden:
+		// A recognised message says for itself whether it is about access.
+		// Several that are not mention permissions: "You must let us know
+		// whether your app uses any Foreground Service permissions."
+		if known, ok := e.Known(); ok {
+			return known.Access
+		}
 		msg := strings.ToLower(e.Message)
 		return strings.Contains(msg, "permission") || strings.Contains(msg, "not authorized") ||
 			strings.Contains(msg, "has not been used in project") || strings.Contains(msg, "is disabled")
