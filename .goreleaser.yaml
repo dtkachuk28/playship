@@ -34,8 +34,47 @@ archives:
       - LICENSE
       - README.md
 
+# Sign the macOS binaries with a Developer ID and have Apple notarize them,
+# so macOS runs them without a warning. This runs on any system, with no
+# Mac needed. It is switched on by the signing secrets: without them the
+# binaries are built unsigned, as before.
+notarize:
+  macos:
+    - enabled: '{{ isEnvSet "MACOS_SIGN_P12" }}'
+      sign:
+        certificate: "{{ .Env.MACOS_SIGN_P12 }}"
+        password: "{{ .Env.MACOS_SIGN_PASSWORD }}"
+      notarize:
+        issuer_id: "{{ .Env.MACOS_NOTARY_ISSUER_ID }}"
+        key_id: "{{ .Env.MACOS_NOTARY_KEY_ID }}"
+        key: "{{ .Env.MACOS_NOTARY_KEY }}"
+        wait: true
+        timeout: 20m
+
 checksum:
   name_template: checksums.txt
+
+# Publish a Homebrew cask to github.com/dtkachuk28/homebrew-tap, so that
+# `brew install dtkachuk28/tap/playship` works. Homebrew quarantines what a
+# cask installs and macOS refuses to run unsigned quarantined software, so
+# the cask is only published when the binaries were signed above, and when
+# there is a token that may write to the tap.
+homebrew_casks:
+  - name: playship
+    binaries:
+      - playship
+    repository:
+      owner: dtkachuk28
+      name: homebrew-tap
+      branch: main
+      token: '{{ envOrDefault "HOMEBREW_TAP_TOKEN" "" }}'
+    commit_author:
+      name: Dmytro Tkachuk
+      email: 34759621+dtkachuk28@users.noreply.github.com
+    commit_msg_template: "playship {{ .Tag }}"
+    homepage: https://github.com/dtkachuk28/playship
+    description: Publish and manage Android apps on Google Play from the command line
+    skip_upload: '{{ if and (isEnvSet "HOMEBREW_TAP_TOKEN") (isEnvSet "MACOS_SIGN_P12") }}false{{ else }}true{{ end }}'
 
 changelog:
   sort: asc

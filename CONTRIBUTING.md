@@ -124,6 +124,10 @@ When Google Play returns a message that does not say what is wrong, add an entry
 
 By contributing you agree that your contribution is licensed under the [MIT License](LICENSE).
 
+## Releases
+
+Maintainers tag a version and CI publishes it. [docs/RELEASING.md](docs/RELEASING.md) describes the process, and the optional secrets that switch on signed macOS binaries and the Homebrew cask.
+
 ## Reporting bugs and asking for features
 
 Open an [issue](https://github.com/dtkachuk28/playship/issues). For bugs, include the command you ran, the output with `--debug`, the `playship version` output, and what you expected. Remove package names or other details you would rather keep private.
