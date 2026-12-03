@@ -227,6 +227,7 @@ Get started:
 		newReviewsCmd(a),
 		newSubscriptionsCmd(a),
 		newProductsCmd(a),
+		newPricingCmd(a),
 		newVitalsCmd(a),
 		newAPICmd(a),
 		newMCPCmd(a),

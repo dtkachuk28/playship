@@ -54,9 +54,14 @@ Every command also documents itself: `playship <command> --help`.
 - [`playship metadata`](#playship-metadata): Sync store listings with files in your repository
   - [`playship metadata pull`](#playship-metadata-pull): Download all store listings into a directory
   - [`playship metadata push`](#playship-metadata-push): Upload store listings from a directory
-- [`playship products`](#playship-products): Read one-time products
+- [`playship pricing`](#playship-pricing): Work out regional prices
+  - [`playship pricing convert`](#playship-pricing-convert): Convert a price into a price for every region
+- [`playship products`](#playship-products): Manage one-time products
+  - [`playship products create`](#playship-products-create): Create a one-time product from a JSON file
+  - [`playship products delete`](#playship-products-delete): Delete a one-time product
   - [`playship products get`](#playship-products-get): Show one one-time product
   - [`playship products list`](#playship-products-list): List one-time products
+  - [`playship products update`](#playship-products-update): Update a one-time product from a JSON file
 - [`playship publish`](#playship-publish): Upload a build and release it on a track in one step
 - [`playship releases`](#playship-releases): Create releases and manage staged rollouts
   - [`playship releases complete`](#playship-releases-complete): Roll a release out to all users
@@ -71,10 +76,23 @@ Every command also documents itself: `playship <command> --help`.
   - [`playship reviews get`](#playship-reviews-get): Show one review
   - [`playship reviews list`](#playship-reviews-list): List recent reviews
   - [`playship reviews reply`](#playship-reviews-reply): Reply to a review, or replace an existing reply
-- [`playship subscriptions`](#playship-subscriptions): Read subscriptions, base plans and offers
+- [`playship subscriptions`](#playship-subscriptions): Manage subscriptions, base plans and offers
+  - [`playship subscriptions base-plans`](#playship-subscriptions-base-plans): Activate, deactivate and delete base plans
+    - [`playship subscriptions base-plans activate`](#playship-subscriptions-base-plans-activate): Make a base plan available to new subscribers
+    - [`playship subscriptions base-plans deactivate`](#playship-subscriptions-base-plans-deactivate): Stop selling a base plan to new subscribers
+    - [`playship subscriptions base-plans delete`](#playship-subscriptions-base-plans-delete): Delete a draft base plan
+  - [`playship subscriptions create`](#playship-subscriptions-create): Create a subscription from a JSON file
+  - [`playship subscriptions delete`](#playship-subscriptions-delete): Delete a subscription
   - [`playship subscriptions get`](#playship-subscriptions-get): Show one subscription
   - [`playship subscriptions list`](#playship-subscriptions-list): List subscriptions and their base plans
-  - [`playship subscriptions offers`](#playship-subscriptions-offers): List subscription offers
+  - [`playship subscriptions offers`](#playship-subscriptions-offers): List subscription offers, or change one
+    - [`playship subscriptions offers activate`](#playship-subscriptions-offers-activate): Make an offer available to new subscribers
+    - [`playship subscriptions offers create`](#playship-subscriptions-offers-create): Create an offer from a JSON file
+    - [`playship subscriptions offers deactivate`](#playship-subscriptions-offers-deactivate): Stop offering an offer to new subscribers
+    - [`playship subscriptions offers delete`](#playship-subscriptions-offers-delete): Delete a draft offer
+    - [`playship subscriptions offers get`](#playship-subscriptions-offers-get): Show one offer
+    - [`playship subscriptions offers update`](#playship-subscriptions-offers-update): Update an offer from a JSON file
+  - [`playship subscriptions update`](#playship-subscriptions-update): Update a subscription from a JSON file
 - [`playship testers`](#playship-testers): Manage the Google Groups that can test a track
   - [`playship testers get`](#playship-testers-get): Show the tester groups of a track
   - [`playship testers update`](#playship-testers-update): Set the tester groups of a track
@@ -107,7 +125,8 @@ require --confirm.
 
 A path that starts with v1beta1/ goes to the Google Play Developer
 Reporting API (Android vitals) instead. Its metric queries are POSTs that
-only read, so they need no --confirm.
+only read, so they need no --confirm; neither does the regional price
+calculation, pricing:convertRegionPrices.
 
 API references:
   https://developers.google.com/android-publisher/api-ref/rest
@@ -756,14 +775,99 @@ playship metadata push --dir metadata --language en-US --confirm
 | `--images` | also upload screenshots and graphics |
 | `--language stringSlice` | only push these languages (repeatable or comma-separated) |
 
+### playship pricing
+
+Helpers for pricing products.
+
+### playship pricing convert
+
+Ask Google Play what a price is in every region it sells in, using today's
+exchange rates and each country's pricing patterns. The price given is
+before tax.
+
+This only calculates; nothing is changed. The answer has the shape that
+regional prices take in a subscription's base plan or a product's purchase
+option, and it reports the current regions version.
+
+```
+playship pricing convert [flags]
+```
+
+Examples:
+
+```bash
+playship pricing convert --price 4.99 --currency USD
+playship pricing convert --price 4.99 --currency USD --output table
+```
+
+| Flag | Description |
+| --- | --- |
+| `--currency string` | currency of --price, a three-letter code such as USD |
+| `--price string` | price before tax, e.g. 4.99 |
+| `--tax-category string` | product tax category code, if the product has one |
+
 ### playship products
 
 Read an app's one-time products (in-app purchases that are not
-subscriptions) with their purchase options.
+subscriptions) with their purchase options, and create or change them.
 
-These commands only read. To create or change a product, use Play Console
-or "playship api"; changes to products take effect immediately and are not
-staged in an edit.
+Changes to products are not staged in an edit: they take effect at once and
+there is no dry run, so each one needs --confirm.
+
+The resource is given as a JSON file in the API's own shape, which is what
+the matching get command prints. A good way to change something is to save
+that output, edit it and send it back:
+
+  playship products get --product-id coins > coins.json
+  playship products update --product-id coins --file coins.json --confirm
+
+An update writes the fields that are in the file and leaves the others as
+they are; --update-mask names the fields to write when that is not what
+you want. Google requires the version of its list of regions with every
+write. playship asks Google for the current one unless --regions-version
+is given.
+
+### playship products create
+
+Create a one-time product. The file is a OneTimeProduct resource with its
+listings and purchase options. If a product with this ID exists, it is
+updated instead: the API has one method for both. Requires --confirm.
+
+```
+playship products create [flags]
+```
+
+Examples:
+
+```bash
+playship products create --file coins.json --confirm
+```
+
+| Flag | Description |
+| --- | --- |
+| `--confirm` | apply the change |
+| `--file string` | JSON file with the resource, or - for standard input |
+| `--product-id string` | one-time product ID (default: the file's productId) |
+| `--regions-version string` | version of Google's list of regions, e.g. 2026/01 (default: ask Google for the current one) |
+
+### playship products delete
+
+Delete a one-time product. It cannot be undone. Requires --confirm.
+
+```
+playship products delete [flags]
+```
+
+Examples:
+
+```bash
+playship products delete --product-id coins --confirm
+```
+
+| Flag | Description |
+| --- | --- |
+| `--confirm` | apply the change |
+| `--product-id string` | product ID |
 
 ### playship products get
 
@@ -796,6 +900,33 @@ playship products list --paginate
 | `--page-size int` | items per page (API default: 50) |
 | `--page-token string` | page token from a previous response's nextPageToken |
 | `--paginate` | fetch all pages and merge them |
+
+### playship products update
+
+Update a one-time product. The fields present in the file are written;
+other fields keep their values. A list such as purchaseOptions or listings
+is replaced as a whole, so send every entry it should have. Requires
+--confirm.
+
+```
+playship products update [flags]
+```
+
+Examples:
+
+```bash
+playship products get --product-id coins > coins.json
+playship products update --file coins.json --confirm
+```
+
+| Flag | Description |
+| --- | --- |
+| `--allow-missing` | create the resource if it does not exist |
+| `--confirm` | apply the change |
+| `--file string` | JSON file with the resource, or - for standard input |
+| `--product-id string` | one-time product ID (default: the file's productId) |
+| `--regions-version string` | version of Google's list of regions, e.g. 2026/01 (default: ask Google for the current one) |
+| `--update-mask string` | comma-separated fields to write (default: the fields present in the file) |
 
 ### playship publish
 
@@ -1174,11 +1305,135 @@ playship reviews reply --review-id <id> --text "Thanks, fixed in 2.1!" --confirm
 
 ### playship subscriptions
 
-Read an app's subscriptions with their base plans, and the offers on them.
+Read an app's subscriptions with their base plans and offers, and create
+or change them.
 
-These commands only read. To create or change a subscription, base plan or
-offer, use Play Console or "playship api"; unlike releases and listings,
-changes to products take effect immediately and are not staged in an edit.
+Changes to products are not staged in an edit: they take effect at once and
+there is no dry run, so each one needs --confirm.
+
+The resource is given as a JSON file in the API's own shape, which is what
+the matching get command prints. A good way to change something is to save
+that output, edit it and send it back:
+
+  playship subscriptions get --product-id premium > premium.json
+  playship subscriptions update --product-id premium --file premium.json --confirm
+
+An update writes the fields that are in the file and leaves the others as
+they are; --update-mask names the fields to write when that is not what
+you want. Google requires the version of its list of regions with every
+write. playship asks Google for the current one unless --regions-version
+is given.
+
+### playship subscriptions base-plans
+
+Change the state of a subscription's base plans. To add a base plan or
+change its prices, update the subscription with
+`playship subscriptions update`.
+
+These take effect at once and have no dry run, so each needs --confirm.
+
+### playship subscriptions base-plans activate
+
+Activate a base plan. Once active it can be bought, and it can no longer be deleted. Requires --confirm.
+
+```
+playship subscriptions base-plans activate [flags]
+```
+
+Examples:
+
+```bash
+playship subscriptions base-plans activate --product-id premium --base-plan-id monthly --confirm
+```
+
+| Flag | Description |
+| --- | --- |
+| `--base-plan-id string` | base plan ID |
+| `--confirm` | apply the change |
+| `--product-id string` | product ID |
+
+### playship subscriptions base-plans deactivate
+
+Deactivate a base plan. New subscribers can no longer buy it; existing subscribers keep their subscription. Requires --confirm.
+
+```
+playship subscriptions base-plans deactivate [flags]
+```
+
+Examples:
+
+```bash
+playship subscriptions base-plans deactivate --product-id premium --base-plan-id monthly --confirm
+```
+
+| Flag | Description |
+| --- | --- |
+| `--base-plan-id string` | base plan ID |
+| `--confirm` | apply the change |
+| `--product-id string` | product ID |
+
+### playship subscriptions base-plans delete
+
+Delete a base plan. Google Play only allows this for a draft, and it cannot be undone. Requires --confirm.
+
+```
+playship subscriptions base-plans delete [flags]
+```
+
+Examples:
+
+```bash
+playship subscriptions base-plans delete --product-id premium --base-plan-id monthly --confirm
+```
+
+| Flag | Description |
+| --- | --- |
+| `--base-plan-id string` | base plan ID |
+| `--confirm` | apply the change |
+| `--product-id string` | product ID |
+
+### playship subscriptions create
+
+Create a subscription. The file is a Subscription resource with its
+listings and, usually, its base plans. Base plans start as drafts; activate
+them with `playship subscriptions base-plans activate`. Requires --confirm.
+
+```
+playship subscriptions create [flags]
+```
+
+Examples:
+
+```bash
+playship subscriptions create --file premium.json --confirm
+playship subscriptions create --product-id premium --file premium.json --confirm
+```
+
+| Flag | Description |
+| --- | --- |
+| `--confirm` | apply the change |
+| `--file string` | JSON file with the resource, or - for standard input |
+| `--product-id string` | subscription product ID (default: the file's productId) |
+| `--regions-version string` | version of Google's list of regions, e.g. 2026/01 (default: ask Google for the current one) |
+
+### playship subscriptions delete
+
+Delete a subscription. Google Play only allows this for a subscription that never had a published base plan. Requires --confirm.
+
+```
+playship subscriptions delete [flags]
+```
+
+Examples:
+
+```bash
+playship subscriptions delete --product-id premium --confirm
+```
+
+| Flag | Description |
+| --- | --- |
+| `--confirm` | apply the change |
+| `--product-id string` | product ID |
 
 ### playship subscriptions get
 
@@ -1218,9 +1473,7 @@ List the offers on a subscription's base plans. With no flags, every offer
 in the app is listed; --product-id narrows to one subscription and
 --base-plan-id to one of its base plans.
 
-```
-playship subscriptions offers [flags]
-```
+The commands below it show, create and change single offers.
 
 Examples:
 
@@ -1236,6 +1489,169 @@ playship subscriptions offers --product-id premium --base-plan-id monthly
 | `--page-token string` | page token from a previous response's nextPageToken |
 | `--paginate` | fetch all pages and merge them |
 | `--product-id string` | only offers of this subscription |
+
+### playship subscriptions offers activate
+
+Activate an offer. It is only offered while its base plan is active too. Requires --confirm.
+
+```
+playship subscriptions offers activate [flags]
+```
+
+Examples:
+
+```bash
+playship subscriptions offers activate --product-id premium --base-plan-id monthly --offer-id trial --confirm
+```
+
+| Flag | Description |
+| --- | --- |
+| `--base-plan-id string` | base plan ID |
+| `--confirm` | apply the change |
+| `--offer-id string` | offer ID |
+| `--product-id string` | product ID |
+
+### playship subscriptions offers create
+
+Create an offer on a base plan. The file is a SubscriptionOffer resource.
+Only auto-renewing base plans can have offers. The offer starts as a
+draft; activate it with `playship subscriptions offers activate`. Requires
+--confirm.
+
+```
+playship subscriptions offers create [flags]
+```
+
+Examples:
+
+```bash
+playship subscriptions offers create --file trial.json --confirm
+```
+
+| Flag | Description |
+| --- | --- |
+| `--base-plan-id string` | base plan ID (default: the file's) |
+| `--confirm` | apply the change |
+| `--file string` | JSON file with the resource, or - for standard input |
+| `--offer-id string` | offer ID (default: the file's) |
+| `--product-id string` | product ID (default: the file's) |
+| `--regions-version string` | version of Google's list of regions, e.g. 2026/01 (default: ask Google for the current one) |
+
+### playship subscriptions offers deactivate
+
+Deactivate an offer. Existing subscribers keep their subscription. Requires --confirm.
+
+```
+playship subscriptions offers deactivate [flags]
+```
+
+Examples:
+
+```bash
+playship subscriptions offers deactivate --product-id premium --base-plan-id monthly --offer-id trial --confirm
+```
+
+| Flag | Description |
+| --- | --- |
+| `--base-plan-id string` | base plan ID |
+| `--confirm` | apply the change |
+| `--offer-id string` | offer ID |
+| `--product-id string` | product ID |
+
+### playship subscriptions offers delete
+
+Delete an offer. Google Play only allows this for a draft, and it cannot be undone. Requires --confirm.
+
+```
+playship subscriptions offers delete [flags]
+```
+
+Examples:
+
+```bash
+playship subscriptions offers delete --product-id premium --base-plan-id monthly --offer-id trial --confirm
+```
+
+| Flag | Description |
+| --- | --- |
+| `--base-plan-id string` | base plan ID |
+| `--confirm` | apply the change |
+| `--offer-id string` | offer ID |
+| `--product-id string` | product ID |
+
+### playship subscriptions offers get
+
+Show one offer
+
+```
+playship subscriptions offers get [flags]
+```
+
+Examples:
+
+```bash
+playship subscriptions offers get --product-id premium --base-plan-id monthly --offer-id trial
+```
+
+| Flag | Description |
+| --- | --- |
+| `--base-plan-id string` | base plan ID |
+| `--offer-id string` | offer ID |
+| `--product-id string` | product ID |
+
+### playship subscriptions offers update
+
+Update an offer. The fields present in the file are written; other fields
+keep their values. Requires --confirm.
+
+```
+playship subscriptions offers update [flags]
+```
+
+Examples:
+
+```bash
+playship subscriptions offers get --product-id premium --base-plan-id monthly --offer-id trial > trial.json
+playship subscriptions offers update --file trial.json --confirm
+```
+
+| Flag | Description |
+| --- | --- |
+| `--allow-missing` | create the resource if it does not exist |
+| `--base-plan-id string` | base plan ID (default: the file's) |
+| `--confirm` | apply the change |
+| `--file string` | JSON file with the resource, or - for standard input |
+| `--offer-id string` | offer ID (default: the file's) |
+| `--product-id string` | product ID (default: the file's) |
+| `--regions-version string` | version of Google's list of regions, e.g. 2026/01 (default: ask Google for the current one) |
+| `--update-mask string` | comma-separated fields to write (default: the fields present in the file) |
+
+### playship subscriptions update
+
+Update a subscription. The fields present in the file are written; other
+fields keep their values. A list such as basePlans or listings is replaced
+as a whole, so send every entry it should have. Requires --confirm.
+
+```
+playship subscriptions update [flags]
+```
+
+Examples:
+
+```bash
+playship subscriptions get --product-id premium > premium.json
+playship subscriptions update --product-id premium --file premium.json --confirm
+playship subscriptions update --file premium.json --update-mask listings --confirm
+```
+
+| Flag | Description |
+| --- | --- |
+| `--allow-missing` | create the resource if it does not exist |
+| `--confirm` | apply the change |
+| `--file string` | JSON file with the resource, or - for standard input |
+| `--product-id string` | subscription product ID (default: the file's productId) |
+| `--regions-version string` | version of Google's list of regions, e.g. 2026/01 (default: ask Google for the current one) |
+| `--update-mask string` | comma-separated fields to write (default: the fields present in the file) |
 
 ### playship testers
 
