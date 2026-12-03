@@ -37,6 +37,8 @@ internal/keychain/      system keychain storage (macOS)
 internal/metadata/      listing and release-notes files
 internal/output/        JSON and table rendering
 internal/tools/gendocs/ generates docs/COMMANDS.md
+plugins/playship/       Claude Code plugin: skills and the MCP server config
+.claude-plugin/         marketplace file that lets Claude Code install the plugin
 ```
 
 `internal/play` knows nothing about flags or terminals. `internal/cli` holds no HTTP details beyond paths.
@@ -92,6 +94,7 @@ Then:
 3. Run `make docs` and commit the updated `docs/COMMANDS.md`.
 4. Add a line to the README if it is a headline feature.
 5. To offer it to AI assistants, add a row to the table in `internal/cli/mcp_tools.go` and list it in `docs/MCP.md`. `TestMCPToolTableMatchesCommands` checks the row against the command.
+6. If a skill in `plugins/playship/skills` should teach it, add it there. `TestPluginSkillCommandsExist` fails when a skill shows a command or flag that does not exist, so renaming a flag means updating the skills too.
 
 Passing `nil` as the table function to `a.print` renders a field/value table. Pass a function to pick columns for lists.
 

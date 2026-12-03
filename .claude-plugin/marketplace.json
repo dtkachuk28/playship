@@ -1,0 +1,16 @@
+{
+  "name": "playship",
+  "owner": {
+    "name": "Dmytro Tkachuk",
+    "url": "https://github.com/dtkachuk28"
+  },
+  "description": "Publish and manage Android apps on Google Play with the playship CLI.",
+  "plugins": [
+    {
+      "name": "playship",
+      "source": "./plugins/playship",
+      "description": "Skills and MCP tools for shipping Android apps to Google Play with playship: releases, staged rollouts, store listings and screenshots, release notes and troubleshooting. Changes are dry runs unless you allow more.",
+      "category": "development"
+    }
+  ]
+}
