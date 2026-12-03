@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/http"
 	"os"
 	"path/filepath"
 
@@ -180,9 +179,8 @@ account can read that app.`,
 }
 
 // validate confirms that exactly the given key source can obtain a token
-// and, when pkg is set, that the account can read the app. The check uses
-// tracks.releases.list, which does not open an edit and so cannot disturb
-// work in progress.
+// and, when pkg is set, that the account can read the app. The check does
+// not open an edit, so it cannot disturb work in progress.
 func (a *app) validate(ctx context.Context, opts auth.Options, pkg string) (auth.Source, error) {
 	opts.Keychain = a.keychain()
 	ts, src, err := auth.ResolveExplicit(ctx, opts)
@@ -195,8 +193,7 @@ func (a *app) validate(ctx context.Context, opts auth.Options, pkg string) (auth
 	if pkg == "" {
 		return src, nil
 	}
-	_, err = a.newClient(ctx, ts).Do(ctx, http.MethodGet, play.AppPath(pkg, "tracks", "production", "releases"), nil, nil)
-	return src, err
+	return src, a.newClient(ctx, ts).CheckAppAccess(ctx, pkg)
 }
 
 // forgetKeychainItem removes a profile's key from the keychain. A missing
@@ -254,7 +251,7 @@ is selected, confirms the account can read that app.`,
 					status["token_valid"] = true
 				}
 				if pkg != "" {
-					if _, err := c.Do(ctx, http.MethodGet, play.AppPath(pkg, "tracks", "production", "releases"), nil, nil); err != nil {
+					if err := c.CheckAppAccess(ctx, pkg); err != nil {
 						return err
 					}
 					status["token_valid"] = true

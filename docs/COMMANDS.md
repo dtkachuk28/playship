@@ -1010,6 +1010,11 @@ Exit codes: 0 when the target is reached, 5 when --timeout runs out first,
 This reads live state without opening an edit, so it never disturbs other
 work. Review can take hours or days; set --timeout to suit your CI job.
 
+Google Play allows only a small number of release listings in a short
+time, shared by every track of the app, so checks are five minutes apart
+by default. If the limit is hit anyway, the wait continues and spaces its
+checks further apart; it does not fail.
+
 ```
 playship releases wait [flags]
 ```
@@ -1025,7 +1030,7 @@ playship releases wait --track production --version-code 42 --until approved
 
 | Flag | Description |
 | --- | --- |
-| `--interval duration` | time between checks, at least 10s |
+| `--interval duration` | time between checks, at least 1m |
 | `--timeout duration` | give up after this long, e.g. 30m or 2h; 0 waits without a limit |
 | `--track string` | track identifier |
 | `--until string` | state to wait for: published or approved |

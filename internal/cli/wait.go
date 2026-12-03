@@ -21,8 +21,15 @@ type timeoutError struct{ msg string }
 func (e *timeoutError) Error() string { return e.msg }
 
 const (
-	// minWaitInterval keeps polling well inside the API quota.
-	minWaitInterval = 10 * time.Second
+	// Listing a track's releases has a small quota of its own, shared by
+	// every track of the app and not in Google's published limits: checks
+	// about a minute apart use it up within the hour. So the default is to
+	// check every five minutes, and never more often than once a minute.
+	defaultWaitInterval = 5 * time.Minute
+	minWaitInterval     = time.Minute
+	// maxWaitBackoff caps how far checks are spaced out after the quota
+	// has been hit.
+	maxWaitBackoff = 15 * time.Minute
 	// maxWaitFailures is how many checks in a row may fail before a wait
 	// gives up; one bad response should not end an hours-long wait.
 	maxWaitFailures = 5
@@ -49,7 +56,12 @@ Exit codes: 0 when the target is reached, 5 when --timeout runs out first,
 1 when the release cannot get there by waiting.
 
 This reads live state without opening an edit, so it never disturbs other
-work. Review can take hours or days; set --timeout to suit your CI job.`,
+work. Review can take hours or days; set --timeout to suit your CI job.
+
+Google Play allows only a small number of release listings in a short
+time, shared by every track of the app, so checks are five minutes apart
+by default. If the limit is hit anyway, the wait continues and spaces its
+checks further apart; it does not fail.`,
 		Example: `  playship publish --aab app.aab --track production --confirm
   playship releases wait --track production --timeout 2h
 
@@ -87,7 +99,7 @@ work. Review can take hours or days; set --timeout to suit your CI job.`,
 	fl.StringVar(&versionCode, "version-code", "", "watch the release containing this version code (default: the highest on the track)")
 	fl.StringVar(&until, "until", play.UntilPublished, "state to wait for: published or approved")
 	fl.DurationVar(&timeout, "timeout", time.Hour, "give up after this long, e.g. 30m or 2h; 0 waits without a limit")
-	fl.DurationVar(&interval, "interval", time.Minute, "time between checks, at least 10s")
+	fl.DurationVar(&interval, "interval", defaultWaitInterval, "time between checks, at least 1m")
 	return cmd
 }
 
@@ -124,12 +136,14 @@ func (a *app) waitForRelease(ctx context.Context, c *play.Client, pkg, track, ve
 		elapsed   time.Duration
 		failures  int
 		lastState string
+		pause     = interval // time until the next check
 	)
 	for {
 		raw, err := c.Do(ctx, http.MethodGet, path, nil, nil)
+		var apiErr *play.APIError
 		switch {
 		case err == nil:
-			failures = 0
+			failures, pause = 0, interval
 			raws, summaries, derr := releaseSummaries(raw)
 			if derr != nil {
 				return nil, derr
@@ -158,9 +172,13 @@ func (a *app) waitForRelease(ctx context.Context, c *play.Client, pkg, track, ve
 			}
 		case ctx.Err() != nil:
 			return nil, ctx.Err()
+		case errors.As(err, &apiErr) && apiErr.QuotaExceeded():
+			// The limit on listing releases says nothing about the release,
+			// so it is not a failure: check less often and keep waiting.
+			pause = min(pause*2, max(maxWaitBackoff, interval))
+			a.notef("Google Play's limit on listing releases was reached; checking again in %s.", pause)
 		default:
 			// Wrong package, track or permissions will not fix themselves.
-			var apiErr *play.APIError
 			if errors.As(err, &apiErr) && (apiErr.PermissionDenied() || apiErr.StatusCode == http.StatusNotFound || apiErr.StatusCode == http.StatusBadRequest) {
 				return nil, err
 			}
@@ -168,16 +186,16 @@ func (a *app) waitForRelease(ctx context.Context, c *play.Client, pkg, track, ve
 			if failures >= maxWaitFailures {
 				return nil, fmt.Errorf("giving up after %d failed checks in a row: %w", failures, err)
 			}
-			a.notef("Check failed (%v); trying again in %s.", err, interval)
+			a.notef("Check failed (%v); trying again in %s.", err, pause)
 		}
 
-		if timeout > 0 && elapsed+interval > timeout {
+		if timeout > 0 && elapsed+pause > timeout {
 			return nil, &timeoutError{msg: fmt.Sprintf("timed out after %s waiting for %s on %s to be %s", timeout, describe, track, until)}
 		}
-		if err := a.sleep(ctx, interval); err != nil {
+		if err := a.sleep(ctx, pause); err != nil {
 			return nil, err
 		}
-		elapsed += interval
+		elapsed += pause
 	}
 }
 
