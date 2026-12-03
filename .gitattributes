@@ -1,0 +1,3 @@
+# Keep line endings as LF on every platform, so generated docs do not show
+# spurious diffs and the shell scripts in .githooks run on Windows.
+* text=auto eol=lf

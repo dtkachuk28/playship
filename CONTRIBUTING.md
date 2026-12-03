@@ -10,10 +10,20 @@ You need Go 1.26 or newer.
 git clone https://github.com/dtkachuk28/playship.git
 cd playship
 make build     # ./bin/playship
-make check     # formatting, vet, tests and docs: everything CI runs
+make check     # formatting, vet, go.mod, tests and docs: everything CI runs
+make hooks     # optional: run these checks automatically, see below
 ```
 
 Other targets: `make test`, `make fmt`, `make lint`, `make docs`. Run `make help` for the list.
+
+### Git hooks
+
+`make hooks` points this clone at the hooks in [.githooks](.githooks). It is optional and you only need to run it once.
+
+- **pre-commit** looks only at what is staged: it refuses private keys, checks `gofmt`, and checks that `docs/COMMANDS.md` matches the commands. It takes about a second.
+- **pre-push** runs `make check`.
+
+To skip a hook once, pass `--no-verify` to `git commit` or `git push`. To turn the hooks off, run `git config --unset core.hooksPath`.
 
 ## How the code is organised
 
