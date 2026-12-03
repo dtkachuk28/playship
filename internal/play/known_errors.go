@@ -300,6 +300,15 @@ var KnownErrors = []KnownError{
 		Access:  true,
 	},
 	{
+		Title:   "Account may not see this",
+		Match:   []string{"permission to access this object"},
+		Example: "You do not have permission to access this object",
+		Cause:   "The account is not allowed to see what was asked for. Google Play answered this when an account without the Admin permission listed the users of a developer account: seeing or changing users and their access needs Admin.",
+		Fix:     "For `playship users` and `playship grants`, use an account that has the Admin permission in Play Console, and check that --developer is the ID of the developer account it belongs to. For anything else, check the account's access under Users and permissions.",
+		Source:  sourceLive,
+		Access:  true,
+	},
+	{
 		Title:   "Account has no access",
 		Match:   []string{"caller does not have permission"},
 		Example: "The caller does not have permission",
