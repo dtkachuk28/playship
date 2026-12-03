@@ -22,6 +22,7 @@ Do not retry a failed change with `--confirm` instead of `--dry-run`, and do not
 | 4 | Google Play rejected the request | Read Google's message; find it below |
 | 5 | `releases wait` timed out | Not a failure; the release is still in review |
 | 6 | Refused by a policy | Not a failure; see "Refused by the policy" below |
+| 7 | A vitals metric is above its `--fail-above` limit | Not a failure of the command; the data was printed, report it |
 | 1 | Anything else | Read the message |
 
 ## Refused by the policy (exit 6)

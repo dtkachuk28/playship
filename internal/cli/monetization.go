@@ -45,7 +45,12 @@ func (f *pageFlags) check(cmd *cobra.Command) error {
 // returned exactly as the API sent it; merged pages keep each item's JSON
 // unmodified.
 func (f *pageFlags) list(ctx context.Context, c *play.Client, path, items string) (json.RawMessage, error) {
-	query := url.Values{}
+	return f.listQuery(ctx, c, path, items, url.Values{})
+}
+
+// listQuery is list with extra query parameters, which are sent with every
+// page.
+func (f *pageFlags) listQuery(ctx context.Context, c *play.Client, path, items string, query url.Values) (json.RawMessage, error) {
 	if f.size > 0 {
 		query.Set("pageSize", strconv.Itoa(f.size))
 	}

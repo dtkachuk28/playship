@@ -47,7 +47,7 @@ plugins/playship/       Claude Code plugin: skills and the MCP server config
 
 These keep the tool predictable. Please follow them in new code.
 
-1. **The Google API is the source of truth.** Take paths, parameters and field names from the [discovery document](https://androidpublisher.googleapis.com/$discovery/rest?version=v3) or the [API reference](https://developers.google.com/android-publisher/api-ref/rest), and behaviour from Google's guides. Link the page you relied on in a comment when a rule is not obvious.
+1. **The Google API is the source of truth.** Take paths, parameters and field names from the [discovery document](https://androidpublisher.googleapis.com/$discovery/rest?version=v3) or the [API reference](https://developers.google.com/android-publisher/api-ref/rest), and behaviour from Google's guides. Android vitals use a second API with its own [discovery document](https://playdeveloperreporting.googleapis.com/$discovery/rest?version=v1beta1). Link the page you relied on in a comment when a rule is not obvious.
 2. **JSON output is the API response, unmodified.** Do not rename or drop fields. Commands that combine several calls return an object that nests the raw responses.
 3. **Anything that changes Google Play is gated.** Commands that work inside an edit use `editFlags.register(cmd, true)` and `withEdit`, which gives them `--confirm`, `--dry-run` and `--edit` for free. Commands that act immediately, such as `reviews reply`, take their own `--confirm`.
 4. **Validate before the first network call.** A bad flag should fail with exit code 2 and make no requests. Return `usagef(...)` for these.

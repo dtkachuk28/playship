@@ -22,7 +22,7 @@ playship releases --help
 playship releases rollout --help
 ```
 
-Command groups: `auth`, `tracks`, `releases`, `publish`, `bundles`, `apks`, `internal-sharing`, `listings`, `metadata`, `images`, `details`, `testers`, `reviews`, `subscriptions`, `products`, `edits`, `api`, `mcp`.
+Command groups: `auth`, `tracks`, `releases`, `publish`, `bundles`, `apks`, `internal-sharing`, `listings`, `metadata`, `images`, `details`, `testers`, `reviews`, `vitals`, `subscriptions`, `products`, `users`, `grants`, `edits`, `api`, `mcp`.
 
 Use `playship api GET <path>` only when no dedicated command exists. Paths are relative to `/androidpublisher/v3/`, and `{package}` is replaced with the selected package.
 
@@ -64,6 +64,7 @@ With the MCP tools the same applies: changes are dry runs unless `apply: true` i
 A few changes have no dry run because they are not part of an edit. Treat them as immediate:
 
 - `reviews reply` and non-GET `api` calls take `--confirm` only.
+- `users` and `grants` commands that invite, change or remove access take `--confirm` only, and granting Admin also needs `--allow-admin`. They decide who can change the app. Never run one unless the user asked for exactly that change, for that person; there are no MCP tools for these.
 - `internal-sharing upload` runs as soon as it is called and returns a download link for testers.
 
 ## Policies
@@ -94,6 +95,7 @@ playship auth status --validate   # also confirm they work and can read the app
 | 4 | Google Play rejected the request | Read Google's message; see `playship-troubleshooting` |
 | 5 | `releases wait` timed out | The release has not reached the target yet |
 | 6 | Refused by a policy | The user limited this profile or shell on purpose; see below |
+| 7 | A vitals metric is above its `--fail-above` limit | Not an error in the command; report the numbers |
 
 ## Limits set by Google Play
 

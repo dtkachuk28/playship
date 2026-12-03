@@ -5,7 +5,7 @@
 ## 1. Create a service account
 
 1. Open the [Google Cloud Console](https://console.cloud.google.com/) and create a project, or pick an existing one. It does not need to be linked to your Play Console account.
-2. Enable the **Google Play Android Developer API** for that project: search for `androidpublisher.googleapis.com` under **APIs & Services** and click **Enable**.
+2. Enable the **Google Play Android Developer API** for that project: search for `androidpublisher.googleapis.com` under **APIs & Services** and click **Enable**. To read Android vitals with `playship vitals`, also enable the **Google Play Developer Reporting API** (`playdeveloperreporting.googleapis.com`).
 3. Go to **IAM & Admin > Service Accounts** and create a service account. It needs no Google Cloud roles.
 4. Open the service account, go to **Keys**, choose **Add key > Create new key > JSON**, and save the file somewhere private. Treat it like a password.
 
@@ -17,9 +17,12 @@
    - releasing to testing tracks and to production
    - managing store presence, for listings and screenshots
    - replying to reviews
+   - viewing app information and downloading bulk reports, for Android vitals
 4. Click **Invite user**.
 
 Grant only what you use. A CI job that uploads to internal testing does not need production release rights.
+
+Once one account with the Admin permission is set up, the same steps can be done from the command line: `playship users create` invites a user or service account, and `playship grants create` gives it access to one app with the permissions you name. See `playship users --help` for the permission names.
 
 ## 3. Tell playship about the key
 
@@ -100,6 +103,8 @@ Credentials are resolved in this order; the first one found wins.
 ## Troubleshooting
 
 **`403 PERMISSION_DENIED`** The service account is not invited in Play Console, has no access to this app, or lacks the permission for this action. New invitations can take a little while to take effect. Also confirm the Google Play Android Developer API is enabled in the service account's Cloud project.
+
+**`playship vitals` is refused, other commands work** Vitals use the Google Play Developer Reporting API. Enable it in the service account's Cloud project (the error message carries the link) and give the account "View app information and download bulk reports" for the app. Some metric sets are limited by Google: slow rendering is "only accessible to games".
 
 **`404 NOT_FOUND` for the package** Check the package name. The app must already exist in Play Console and its first build must have been uploaded there; the API cannot create apps.
 

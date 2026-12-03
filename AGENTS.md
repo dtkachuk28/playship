@@ -28,6 +28,7 @@ A clone may have the hooks in `.githooks` enabled (`make hooks`): pre-commit che
 | `plugins/playship/` | Claude Code plugin: `skills/*/SKILL.md` and `.mcp.json`; `internal/cli/plugin_test.go` checks every command the skills show |
 | `internal/play/client.go` | HTTP, retries, `APIError` and its hints |
 | `internal/play/upload.go` | Simple and resumable uploads |
+| `internal/play/reporting.go` | Android vitals: metric sets, time windows and filters for the Reporting API |
 | `internal/play/release.go` | Release validation and staged-rollout transitions |
 | `internal/play/known_errors.go` | Catalog of Google Play error messages with their real cause and fix; `docs/ERRORS.md` is generated from it |
 | `internal/play/policy.go` | Read-only and dry-run policies, enforced on every request |
@@ -37,7 +38,7 @@ A clone may have the hooks in `.githooks` enabled (`make hooks`): pre-commit che
 
 ## Rules
 
-1. Check the API before writing code. Paths, query parameters, enums and field names come from the discovery document at `https://androidpublisher.googleapis.com/$discovery/rest?version=v3`. Do not write them from memory.
+1. Check the API before writing code. Paths, query parameters, enums and field names come from the discovery document at `https://androidpublisher.googleapis.com/$discovery/rest?version=v3`, and for `vitals` from the Reporting API's at `https://playdeveloperreporting.googleapis.com/$discovery/rest?version=v1beta1`. Do not write them from memory.
 2. JSON output is the API response, unmodified.
 3. Commands that change Google Play must be gated: use `editFlags.register(cmd, true)` with `withEdit`, or an explicit `--confirm` for calls outside an edit. Add the command to `TestMutationsNeedConfirmation`.
 4. Validate flags before any network call and return `usagef(...)` so the exit code is 2.

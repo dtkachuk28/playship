@@ -15,6 +15,7 @@ The server starts in its safest useful mode. You choose how much to allow when y
 Two more things hold in every mode:
 
 - **A dry run is a real check.** The change is made in a temporary edit, validated by Google Play, and the edit is deleted. Nothing reaches users.
+- **Changing users and permissions is never offered.** Who has access to the developer account can be listed, but inviting, changing and removing users are left to the command line.
 - **Replying to reviews has no dry run**, because a reply is public at once. That tool is only offered with `--allow-apply`, and each call needs `confirm: true`.
 
 **A policy caps the server.** If `PLAYSHIP_POLICY` or the profile is `dry-run` or `read-only`, the server cannot be started with `--allow-apply`, a `read-only` policy offers only the reading tools, and every tool call is checked against the policy again when it runs. Setting a policy on the profile an assistant uses also covers an assistant that runs `playship` through a shell and not through these tools. See [Limit what a profile can do](AUTHENTICATION.md#limit-what-a-profile-can-do).
@@ -56,17 +57,18 @@ To pin the app or the profile, add flags: `"args": ["mcp", "--package", "com.exa
 
 ## Tools
 
-Every tool takes an optional `package`. Results are the Play Developer API's JSON responses.
+Every tool takes an optional `package`. Results are Google's JSON responses: the Play Developer API's, and for vitals the Play Developer Reporting API's.
 
 | Area | Tools |
 | --- | --- |
-| Account | `auth_status` |
+| Account | `auth_status`, `users_list` |
 | Releases, read | `tracks_list`, `releases_status`, `bundles_list` |
 | Releases, change | `publish`, `releases_create`, `releases_promote`, `releases_rollout`, `releases_halt`, `releases_resume`, `releases_complete` |
 | Store listing, read | `listings_list`, `listings_get`, `details_get`, `images_list` |
 | Store listing, change | `listings_update`, `images_upload`, `metadata_push` |
 | Store listing to files | `metadata_pull` (writes files on your machine, changes nothing on Google Play) |
 | Reviews | `reviews_list`, `reviews_reply` |
+| Android vitals, read | `vitals_crashes`, `vitals_anrs`, `vitals_issues`, `vitals_reports` |
 | Monetization, read | `subscriptions_list`, `subscriptions_get`, `subscriptions_offers`, `products_list`, `products_get` |
 
 Tools that take file paths (`publish`, `images_upload`, `metadata_pull`, `metadata_push`) read and write on the machine where the server runs.
@@ -77,6 +79,7 @@ Tools that take file paths (`publish`, `images_upload`, `metadata_pull`, `metada
 - "Dry-run publishing `app-release.aab` to internal testing with these release notes."
 - "Compare the store listing in `metadata/` with what is on Google Play."
 - "Show me this week's one-star reviews and draft replies." (Posting them needs `--allow-apply`.)
+- "Is the new version crashing more than the last one? Show me its top crashes."
 
 ## Status
 

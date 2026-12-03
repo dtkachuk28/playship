@@ -64,6 +64,22 @@ curl -fsSL https://raw.githubusercontent.com/dtkachuk28/playship/main/install.sh
         run: playship publish --aab app-release.aab --track production --dry-run
 ```
 
+## Checking vitals before widening a rollout
+
+`--fail-above` makes a vitals command a gate. It prints the data and then exits with code 7 if the newest value of the first metric is above the limit:
+
+```yaml
+      - name: Stop if the new version crashes too often
+        run: playship vitals crashes --version-code "$VERSION_CODE" --fail-above 1.09%
+
+      - name: Widen the rollout
+        run: playship releases rollout --track production --fraction 0.5 --confirm
+```
+
+- The limit is on the user-perceived crash rate unless `--metric` puts another metric first. `1.09%` and `0.0109` mean the same. 1.09% is Play Console's own bad behaviour threshold for crashes; for `vitals anrs` it is 0.47%.
+- **No data is not a pass.** If Google Play returns nothing for the version, the step fails with exit code 1. Daily data arrives a day or two late and Google leaves out rows with too few users, so run the gate a day or two after the release started, or add `--hourly` for data that arrives within hours.
+- Vitals need the Google Play Developer Reporting API enabled and the "View app information" permission; see [AUTHENTICATION.md](AUTHENTICATION.md).
+
 ## Jobs that must never ship
 
 Set a policy on jobs that should only check, such as pull request builds. With it, no command in the job can apply a change, whatever flags it is given:
@@ -86,5 +102,5 @@ This path has not been tested end to end yet. If you try it, please [open an iss
 - **Release notes from files.** `--notes-dir` reads `<language>.txt` files, or a fastlane-style `<language>/changelogs/<versionCode>.txt` with `default.txt` as the fallback.
 - **Wait for review.** `playship releases wait --track production --timeout 2h` blocks until the release is live. It exits 0 when it is, 5 if the timeout runs out first, and 1 if the release was rejected or needs an action from you. Use `--until approved` to stop as soon as review passes. It reads live state without opening an edit. It checks every five minutes, because Google Play only allows a small number of release listings in a short time; avoid running `releases status` in a tight loop for the same reason.
 - **One edit at a time.** Google Play allows one open edit per account and app. Do not run two `playship` jobs for the same app concurrently with the same service account.
-- **Exit codes.** 2 is a usage error, 3 is authentication or permissions, 4 is a rejection from Google Play, 5 is a `releases wait` timeout, 6 is a refusal by `PLAYSHIP_POLICY`. See the [README](../README.md#output-and-scripting).
+- **Exit codes.** 2 is a usage error, 3 is authentication or permissions, 4 is a rejection from Google Play, 5 is a `releases wait` timeout, 6 is a refusal by `PLAYSHIP_POLICY`, 7 is a vitals metric above its `--fail-above` limit. See the [README](../README.md#output-and-scripting).
 - **Debugging.** Set `PLAYSHIP_DEBUG=1` to log each HTTP request and status code to stderr. Credentials are never logged.

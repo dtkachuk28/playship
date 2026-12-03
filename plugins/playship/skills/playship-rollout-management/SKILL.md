@@ -1,6 +1,6 @@
 ---
 name: playship-rollout-management
-description: Manage a Google Play release that already exists with playship - check what is live and whether it is in review, widen a staged rollout, halt a bad release, resume it, roll out to everyone, or promote a build between tracks. Use when the user asks about rollout percentage, wants to pause, stop, roll back, resume or complete a release, or asks which version is live.
+description: Manage a Google Play release that already exists with playship - check what is live and whether it is in review, check its crash and ANR rates, widen a staged rollout, halt a bad release, resume it, roll out to everyone, or promote a build between tracks. Use when the user asks about rollout percentage, wants to pause, stop, roll back, resume or complete a release, asks which version is live, or asks whether a release is crashing.
 ---
 
 # Managing a live release
@@ -24,6 +24,34 @@ Read the result before changing anything. A release has one of four statuses:
 | `completed` | Served to all users of the track |
 
 `releases status` is rate limited by Google Play (a small quota shared by all tracks of the app). Call it once when needed, not in a loop.
+
+## Check the release's health before widening
+
+Android vitals say whether the new version crashes or freezes more than it should. These commands only read (MCP tools: `vitals_crashes`, `vitals_anrs`, `vitals_issues`, `vitals_reports`).
+
+```bash
+# Crash and ANR rates of one version, per day
+playship vitals crashes --version-code 42
+playship vitals anrs --version-code 42
+
+# Compare versions side by side
+playship vitals crashes --dimension versionCode --days 14 --output table
+
+# Sooner than daily data, during the first hours of a rollout
+playship vitals crashes --version-code 42 --hourly
+
+# What is crashing, and one stack trace
+playship vitals issues --type crash --version-code 42 --days 7 --order-by "errorReportCount desc"
+playship vitals reports --issue-id <id> --page-size 1
+```
+
+How to read the result:
+
+- Rates are fractions of users: `0.0109` is 1.09%. Play Console's bad behaviour thresholds are 1.09% for the user-perceived crash rate and 0.47% for the user-perceived ANR rate.
+- **Empty is not zero.** Google Play leaves out rows with too few users, and daily data arrives a day or two late. If a new version returns nothing, say that there is no data yet; do not report it as healthy.
+- `distinctUsers` is the sample size. A rate over a few hundred users is noisy; say so.
+- Compare the new version with the previous one over the same days before calling a number bad.
+- If the command is refused while other commands work, the Google Play Developer Reporting API is not enabled for the service account's project, or the account lacks "View app information" in Play Console. Tell the user; see `playship-troubleshooting`.
 
 ## Change a rollout
 
