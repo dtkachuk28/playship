@@ -205,6 +205,7 @@ Get started:
 		newSubscriptionsCmd(a),
 		newProductsCmd(a),
 		newAPICmd(a),
+		newMCPCmd(a),
 		newVersionCmd(a),
 	)
 	return root
