@@ -25,7 +25,7 @@ A clone may have the hooks in `.githooks` enabled (`make hooks`): pre-commit che
 | `internal/cli/*.go` | One file per command group |
 | `internal/cli/cli_test.go` | End-to-end command tests against `fakePlay` |
 | `internal/cli/mcp.go`, `mcp_tools.go` | MCP server: a table mapping tools to commands; add a row to expose a command |
-| `plugins/playship/` | Claude Code plugin: `skills/*/SKILL.md` and `.mcp.json`; `internal/cli/plugin_test.go` checks every command the skills show |
+| `plugins/playship/` | Plugin for Claude Code, Codex and Antigravity: `skills/*/SKILL.md`, and a manifest and MCP file per assistant; `internal/cli/plugin_test.go` checks the manifests agree and every command the skills show exists |
 | `internal/play/client.go` | HTTP, retries, `APIError` and its hints |
 | `internal/play/upload.go` | Simple and resumable uploads |
 | `internal/play/reporting.go` | Android vitals: metric sets, time windows and filters for the Reporting API |

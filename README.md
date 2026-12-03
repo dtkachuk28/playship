@@ -116,16 +116,25 @@ The full reference is in [docs/COMMANDS.md](docs/COMMANDS.md), generated from th
 
 ## Use it from an AI assistant
 
-**Claude Code plugin.** Installs skills that teach Claude how to release, manage rollouts, sync the store listing, write release notes and diagnose failures, and connects playship's tools:
+**As a plugin.** One plugin in this repository works in Claude Code, Codex (and the ChatGPT desktop app, which shares its plugins) and Google Antigravity. It installs skills that teach the assistant how to release, manage rollouts, sync the store listing, write release notes and diagnose failures, and connects playship's tools:
 
-```
-/plugin install playship --marketplace dtkachuk28/playship
+```bash
+# Claude Code
+claude plugin install playship --marketplace dtkachuk28/playship
+
+# Codex and the ChatGPT desktop app
+codex plugin marketplace add dtkachuk28/playship
+codex plugin add playship@playship
+
+# Google Antigravity
+agy plugin install https://github.com/dtkachuk28/playship/tree/main/plugins/playship
 ```
 
-**Any assistant that supports MCP.** `playship mcp` runs an MCP server, so assistants such as Claude, ChatGPT and coding agents can use playship as a tool:
+**Any assistant that supports MCP.** `playship mcp` runs a local MCP server, so any assistant that can start one can use playship as a tool:
 
 ```bash
 claude mcp add playship -- playship mcp
+codex mcp add playship -- playship mcp
 ```
 
 Either way, the assistant can read everything and dry-run changes, and cannot apply anything. Applying needs you to start the server with `--allow-apply`. See [docs/MCP.md](docs/MCP.md) and the [plugin's README](plugins/playship/README.md).
