@@ -62,6 +62,7 @@ Every command also documents itself: `playship <command> --help`.
   - [`playship releases resume`](#playship-releases-resume): Resume a halted release
   - [`playship releases rollout`](#playship-releases-rollout): Change the fraction of a staged rollout
   - [`playship releases status`](#playship-releases-status): Show the review and publishing state of a track's releases
+  - [`playship releases wait`](#playship-releases-wait): Wait until a release is approved or published
 - [`playship reviews`](#playship-reviews): Read and reply to user reviews
   - [`playship reviews get`](#playship-reviews-get): Show one review
   - [`playship reviews list`](#playship-reviews-list): List recent reviews
@@ -916,6 +917,46 @@ playship releases status --track production
 | Flag | Description |
 | --- | --- |
 | `--track string` | track identifier |
+
+### playship releases wait
+
+Check a release's review state repeatedly until it reaches the target,
+then print it.
+
+  --until published   wait until the release is available to users (default)
+  --until approved    wait until review has passed, published or not
+
+The release with the highest version code on the track is watched unless
+--version-code selects another. The command exits as soon as waiting can
+no longer help: when the release is rejected, is still a draft, or has not
+been sent for review.
+
+Exit codes: 0 when the target is reached, 5 when --timeout runs out first,
+1 when the release cannot get there by waiting.
+
+This reads live state without opening an edit, so it never disturbs other
+work. Review can take hours or days; set --timeout to suit your CI job.
+
+```
+playship releases wait [flags]
+```
+
+Examples:
+
+```bash
+playship publish --aab app.aab --track production --confirm
+playship releases wait --track production --timeout 2h
+
+playship releases wait --track production --version-code 42 --until approved
+```
+
+| Flag | Description |
+| --- | --- |
+| `--interval duration` | time between checks, at least 10s |
+| `--timeout duration` | give up after this long, e.g. 30m or 2h; 0 waits without a limit |
+| `--track string` | track identifier |
+| `--until string` | state to wait for: published or approved |
+| `--version-code string` | watch the release containing this version code (default: the highest on the track) |
 
 ### playship reviews
 

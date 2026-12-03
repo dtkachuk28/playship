@@ -1,0 +1,211 @@
+package cli
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"github.com/dtkachuk28/playship/internal/output"
+	"github.com/dtkachuk28/playship/internal/play"
+)
+
+// timeoutError marks a wait that ran out of time (exit code 5).
+type timeoutError struct{ msg string }
+
+func (e *timeoutError) Error() string { return e.msg }
+
+const (
+	// minWaitInterval keeps polling well inside the API quota.
+	minWaitInterval = 10 * time.Second
+	// maxWaitFailures is how many checks in a row may fail before a wait
+	// gives up; one bad response should not end an hours-long wait.
+	maxWaitFailures = 5
+)
+
+func newReleasesWaitCmd(a *app) *cobra.Command {
+	var track, versionCode, until string
+	var timeout, interval time.Duration
+	cmd := &cobra.Command{
+		Use:   "wait",
+		Short: "Wait until a release is approved or published",
+		Long: `Check a release's review state repeatedly until it reaches the target,
+then print it.
+
+  --until published   wait until the release is available to users (default)
+  --until approved    wait until review has passed, published or not
+
+The release with the highest version code on the track is watched unless
+--version-code selects another. The command exits as soon as waiting can
+no longer help: when the release is rejected, is still a draft, or has not
+been sent for review.
+
+Exit codes: 0 when the target is reached, 5 when --timeout runs out first,
+1 when the release cannot get there by waiting.
+
+This reads live state without opening an edit, so it never disturbs other
+work. Review can take hours or days; set --timeout to suit your CI job.`,
+		Example: `  playship publish --aab app.aab --track production --confirm
+  playship releases wait --track production --timeout 2h
+
+  playship releases wait --track production --version-code 42 --until approved`,
+		Args: noArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if !contains(play.WaitTargets, until) {
+				return usagef("--until must be one of: %s", strings.Join(play.WaitTargets, ", "))
+			}
+			if interval < minWaitInterval {
+				return usagef("--interval must be at least %s", minWaitInterval)
+			}
+			if timeout < 0 {
+				return usagef("--timeout cannot be negative; use 0 to wait without a limit")
+			}
+			pkg, err := a.packageName()
+			if err != nil {
+				return err
+			}
+			c, err := a.api(cmd.Context())
+			if err != nil {
+				return err
+			}
+			raw, err := a.waitForRelease(cmd.Context(), c, pkg, track, versionCode, until, timeout, interval)
+			if err != nil {
+				return err
+			}
+			return a.print(raw, func(obj play.Object) *output.TableData {
+				return summaryTable([]play.Object{obj})
+			})
+		},
+	}
+	fl := cmd.Flags()
+	fl.StringVar(&track, "track", "production", "track identifier")
+	fl.StringVar(&versionCode, "version-code", "", "watch the release containing this version code (default: the highest on the track)")
+	fl.StringVar(&until, "until", play.UntilPublished, "state to wait for: published or approved")
+	fl.DurationVar(&timeout, "timeout", time.Hour, "give up after this long, e.g. 30m or 2h; 0 waits without a limit")
+	fl.DurationVar(&interval, "interval", time.Minute, "time between checks, at least 10s")
+	return cmd
+}
+
+// releaseSummaries splits a tracks.releases.list response into its
+// releases, keeping each one's JSON exactly as the API sent it.
+func releaseSummaries(raw []byte) ([]json.RawMessage, []play.Object, error) {
+	var response struct {
+		Releases []json.RawMessage `json:"releases"`
+	}
+	if err := json.Unmarshal(nonEmpty(raw), &response); err != nil {
+		return nil, nil, fmt.Errorf("decode API response: %w", err)
+	}
+	decoded := make([]play.Object, len(response.Releases))
+	for i, rel := range response.Releases {
+		obj, err := play.DecodeObject(rel)
+		if err != nil {
+			return nil, nil, err
+		}
+		decoded[i] = obj
+	}
+	return response.Releases, decoded, nil
+}
+
+// waitForRelease polls tracks.releases.list until the selected release
+// reaches the target, is blocked, or the timeout passes. It returns the
+// release summary as the API sent it.
+func (a *app) waitForRelease(ctx context.Context, c *play.Client, pkg, track, versionCode, until string, timeout, interval time.Duration) (json.RawMessage, error) {
+	path := play.AppPath(pkg, "tracks", track, "releases")
+	describe := "the latest release"
+	if versionCode != "" {
+		describe = "version code " + versionCode
+	}
+	var (
+		elapsed   time.Duration
+		failures  int
+		lastState string
+	)
+	for {
+		raw, err := c.Do(ctx, http.MethodGet, path, nil, nil)
+		switch {
+		case err == nil:
+			failures = 0
+			raws, summaries, derr := releaseSummaries(raw)
+			if derr != nil {
+				return nil, derr
+			}
+			if i := play.SelectSummaryIndex(summaries, versionCode); i >= 0 {
+				summary := summaries[i]
+				state := play.String(summary, "releaseLifecycleState")
+				done, werr := play.WaitDecision(state, until)
+				if werr != nil {
+					return nil, fmt.Errorf("release %q on %s is %s: %w", play.String(summary, "releaseName"), track, play.ShortLifecycle(state), werr)
+				}
+				if done {
+					return raws[i], nil
+				}
+				if state != lastState {
+					a.notef("Release %q on %s is %s; waiting for it to be %s.", play.String(summary, "releaseName"), track, play.ShortLifecycle(state), until)
+					lastState = state
+				}
+			} else if lastState != "absent" {
+				if versionCode != "" {
+					a.notef("No release with version code %s on %s yet; waiting.", versionCode, track)
+				} else {
+					a.notef("Track %s has no releases yet; waiting.", track)
+				}
+				lastState = "absent"
+			}
+		case ctx.Err() != nil:
+			return nil, ctx.Err()
+		default:
+			// Wrong package, track or permissions will not fix themselves.
+			var apiErr *play.APIError
+			if errors.As(err, &apiErr) && (apiErr.PermissionDenied() || apiErr.StatusCode == http.StatusNotFound || apiErr.StatusCode == http.StatusBadRequest) {
+				return nil, err
+			}
+			failures++
+			if failures >= maxWaitFailures {
+				return nil, fmt.Errorf("giving up after %d failed checks in a row: %w", failures, err)
+			}
+			a.notef("Check failed (%v); trying again in %s.", err, interval)
+		}
+
+		if timeout > 0 && elapsed+interval > timeout {
+			return nil, &timeoutError{msg: fmt.Sprintf("timed out after %s waiting for %s on %s to be %s", timeout, describe, track, until)}
+		}
+		if err := a.sleep(ctx, interval); err != nil {
+			return nil, err
+		}
+		elapsed += interval
+	}
+}
+
+// sleep waits for d, or returns early when ctx is cancelled.
+func (a *app) sleep(ctx context.Context, d time.Duration) error {
+	if a.Sleep != nil {
+		return a.Sleep(ctx, d)
+	}
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
+}
+
+// summaryTable renders release summaries from tracks.releases.list.
+func summaryTable(summaries []play.Object) *output.TableData {
+	t := &output.TableData{Headers: []string{"TRACK", "RELEASE", "STATE", "VERSION CODES"}}
+	for _, rel := range summaries {
+		t.Rows = append(t.Rows, []string{
+			play.String(rel, "track"),
+			play.String(rel, "releaseName"),
+			play.ShortLifecycle(play.String(rel, "releaseLifecycleState")),
+			strings.Join(play.SummaryVersionCodes(rel), ", "),
+		})
+	}
+	return t
+}
