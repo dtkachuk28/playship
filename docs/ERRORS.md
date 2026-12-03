@@ -38,6 +38,7 @@ If you hit an error that is not here, please [open an issue](https://github.com/
 - [Advertising ID declaration does not match the build](#advertising-id-declaration-does-not-match-the-build)
 - [Photo and video permissions not explained](#photo-and-video-permissions-not-explained)
 - [API not enabled in the Google Cloud project](#api-not-enabled-in-the-google-cloud-project)
+- [Account may not see this](#account-may-not-see-this)
 - [Account has no access](#account-has-no-access)
 - [Account lacks a permission](#account-lacks-a-permission)
 - [Package not found](#package-not-found)
@@ -406,6 +407,18 @@ Access Not Configured. Google Play Developer API has not been used in project 14
 **Fix.** Open the link in the message, enable the API, wait a few minutes and try again.
 
 Source: [public report](https://github.com/bitrise-steplib/steps-google-play-deploy/issues/82).
+
+## Account may not see this
+
+```
+You do not have permission to access this object
+```
+
+**Cause.** The account is not allowed to see what was asked for. Google Play answered this when an account without the Admin permission listed the users of a developer account: seeing or changing users and their access needs Admin.
+
+**Fix.** For `playship users` and `playship grants`, use an account that has the Admin permission in Play Console, and check that --developer is the ID of the developer account it belongs to. For anything else, check the account's access under Users and permissions.
+
+Source: seen live.
 
 ## Account has no access
 

@@ -107,6 +107,9 @@ Track names come from your app, so run `playship tracks list` to see them. The e
 | See the top crashes of a release, with stack traces | `playship vitals issues --type crash --version-code 42 --days 7`, then `playship vitals reports --issue-id <id>` |
 | See who has access, invite a user, give them one app | `playship users list`, `playship users create --email dev@example.com --confirm`, `playship grants create --email dev@example.com --permission CAN_MANAGE_TRACK_APKS --confirm` |
 | See subscriptions, base plans, offers and one-time products | `playship subscriptions list`, `playship subscriptions offers`, `playship products list` |
+| Create or change a subscription, offer or product from a JSON file | `playship subscriptions get --product-id premium > premium.json`, edit, then `playship subscriptions update --file premium.json --confirm` |
+| Turn a base plan or offer on or off | `playship subscriptions base-plans activate --product-id premium --base-plan-id monthly --confirm` |
+| Work out a price for every region | `playship pricing convert --price 4.99 --currency USD` |
 | Call any other API method | `playship api GET applications/{package}/subscriptions` |
 
 The full reference is in [docs/COMMANDS.md](docs/COMMANDS.md), generated from the built-in help. `playship <command> --help` is always current.
@@ -254,7 +257,7 @@ See [docs/AUTHENTICATION.md](docs/AUTHENTICATION.md) for setup and [docs/CI.md](
 
 Not built yet, and good places to contribute:
 
-- Creating and changing subscriptions, base plans, offers and one-time products (reading them is supported)
+- Purchase options and offers of one-time products as commands of their own, and price migrations
 - Orders, purchases and voided purchases
 - Generated APK downloads, device tier configs, app recovery, data safety forms
 - A Homebrew formula

@@ -99,12 +99,10 @@ func listingLanguages(obj play.Object) string {
 }
 
 func newSubscriptionsCmd(a *app) *cobra.Command {
-	cmd := group("subscriptions", "Read subscriptions, base plans and offers",
-		`Read an app's subscriptions with their base plans, and the offers on them.
-
-These commands only read. To create or change a subscription, base plan or
-offer, use Play Console or "playship api"; unlike releases and listings,
-changes to products take effect immediately and are not staged in an edit.`)
+	cmd := group("subscriptions", "Manage subscriptions, base plans and offers",
+		`Read an app's subscriptions with their base plans and offers, and create
+or change them.
+`+productWriteNote("subscriptions", "--product-id premium", "premium.json"))
 
 	listPages := &pageFlags{}
 	list := &cobra.Command{
@@ -173,10 +171,12 @@ changes to products take effect immediately and are not staged in an edit.`)
 	offersPages := &pageFlags{}
 	offers := &cobra.Command{
 		Use:   "offers",
-		Short: "List subscription offers",
+		Short: "List subscription offers, or change one",
 		Long: `List the offers on a subscription's base plans. With no flags, every offer
 in the app is listed; --product-id narrows to one subscription and
---base-plan-id to one of its base plans.`,
+--base-plan-id to one of its base plans.
+
+The commands below it show, create and change single offers.`,
 		Example: `  playship subscriptions offers
   playship subscriptions offers --product-id premium --base-plan-id monthly`,
 		Args: noArgs,
@@ -222,18 +222,17 @@ in the app is listed; --product-id narrows to one subscription and
 	offers.Flags().StringVar(&offersPlan, "base-plan-id", "", "only offers of this base plan (needs --product-id)")
 	offersPages.register(offers)
 
+	offers.AddCommand(offerWriteCommands(a)...)
 	cmd.AddCommand(list, get, offers)
+	cmd.AddCommand(subscriptionWriteCommands(a)...)
 	return cmd
 }
 
 func newProductsCmd(a *app) *cobra.Command {
-	cmd := group("products", "Read one-time products",
+	cmd := group("products", "Manage one-time products",
 		`Read an app's one-time products (in-app purchases that are not
-subscriptions) with their purchase options.
-
-These commands only read. To create or change a product, use Play Console
-or "playship api"; changes to products take effect immediately and are not
-staged in an edit.`)
+subscriptions) with their purchase options, and create or change them.
+`+productWriteNote("products", "--product-id coins", "coins.json"))
 
 	listPages := &pageFlags{}
 	list := &cobra.Command{
@@ -299,5 +298,6 @@ staged in an edit.`)
 	get.Flags().StringVar(&getID, "product-id", "", "one-time product ID")
 
 	cmd.AddCommand(list, get)
+	cmd.AddCommand(productWriteCommands(a)...)
 	return cmd
 }

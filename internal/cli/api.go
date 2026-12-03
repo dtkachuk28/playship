@@ -29,7 +29,8 @@ require --confirm.
 
 A path that starts with v1beta1/ goes to the Google Play Developer
 Reporting API (Android vitals) instead. Its metric queries are POSTs that
-only read, so they need no --confirm.
+only read, so they need no --confirm; neither does the regional price
+calculation, pricing:convertRegionPrices.
 
 API references:
   https://developers.google.com/android-publisher/api-ref/rest
@@ -74,7 +75,7 @@ API references:
 			case !strings.HasPrefix(path, play.APIPrefix+"/"):
 				path = play.APIPrefix + "/" + strings.TrimPrefix(path, "/")
 			}
-			if method != http.MethodGet && !confirm && !play.IsMetricQuery(method, path) {
+			if method != http.MethodGet && !confirm && !play.IsReadOnlyPost(method, path) {
 				return usagef("%s requests can change your app on Google Play; pass --confirm to send", method)
 			}
 

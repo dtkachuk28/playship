@@ -254,12 +254,6 @@ func parseDate(s string) (time.Time, error) {
 	return t, nil
 }
 
-// IsMetricQuery reports whether a request is a vitals metric query: a POST
-// that only reads.
-func IsMetricQuery(method, path string) bool {
-	return method == "POST" && metricQuery.MatchString(path)
-}
-
 // MetricsQuery is the body of a metric set's query method.
 type MetricsQuery struct {
 	TimelineSpec TimelineSpec `json:"timelineSpec"`

@@ -101,8 +101,8 @@ func (p Policy) Check(method, path string) error {
 	switch {
 	case method == http.MethodPost && editRoot.MatchString(path):
 		return nil // open an edit
-	case IsMetricQuery(method, path):
-		return nil // read vitals
+	case IsReadOnlyPost(method, path):
+		return nil // a query or a calculation
 	case method == http.MethodDelete && inEdit && rest == "":
 		return nil // discard an edit
 	case method == http.MethodPost && inEdit && rest == ":commit":

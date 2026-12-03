@@ -16,6 +16,7 @@ Two more things hold in every mode:
 
 - **A dry run is a real check.** The change is made in a temporary edit, validated by Google Play, and the edit is deleted. Nothing reaches users.
 - **Changing users and permissions is never offered.** Who has access to the developer account can be listed, but inviting, changing and removing users are left to the command line.
+- **Changing products and prices is never offered.** Subscriptions, offers and one-time products can be read, and a price can be converted for every region, but creating and changing them is left to the command line.
 - **Replying to reviews has no dry run**, because a reply is public at once. That tool is only offered with `--allow-apply`, and each call needs `confirm: true`.
 
 **A policy caps the server.** If `PLAYSHIP_POLICY` or the profile is `dry-run` or `read-only`, the server cannot be started with `--allow-apply`, a `read-only` policy offers only the reading tools, and every tool call is checked against the policy again when it runs. Setting a policy on the profile an assistant uses also covers an assistant that runs `playship` through a shell and not through these tools. See [Limit what a profile can do](AUTHENTICATION.md#limit-what-a-profile-can-do).
@@ -69,7 +70,7 @@ Every tool takes an optional `package`. Results are Google's JSON responses: the
 | Store listing to files | `metadata_pull` (writes files on your machine, changes nothing on Google Play) |
 | Reviews | `reviews_list`, `reviews_reply` |
 | Android vitals, read | `vitals_crashes`, `vitals_anrs`, `vitals_issues`, `vitals_reports` |
-| Monetization, read | `subscriptions_list`, `subscriptions_get`, `subscriptions_offers`, `products_list`, `products_get` |
+| Monetization, read | `subscriptions_list`, `subscriptions_get`, `subscriptions_offers`, `products_list`, `products_get`, `pricing_convert` |
 
 Tools that take file paths (`publish`, `images_upload`, `metadata_pull`, `metadata_push`) read and write on the machine where the server runs.
 
