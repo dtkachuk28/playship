@@ -5,7 +5,7 @@ description: Diagnose failed playship commands and stuck Google Play releases - 
 
 # When something fails
 
-Start from the exit code and Google's message. `playship` prints the API's own error and, for common cases, a `Hint:` line. Read both before trying anything.
+Start from the exit code and Google's message. `playship` prints the API's own error and, for the messages it recognises, a `Hint:` line with the real cause and the next step. Read both before trying anything, and trust the hint over the status: Google reports many unrelated refusals as `PERMISSION_DENIED`. The full list is in the repository's `docs/ERRORS.md`.
 
 ```bash
 playship <command> --debug      # adds each HTTP request and status code, on stderr

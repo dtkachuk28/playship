@@ -98,6 +98,15 @@ Then:
 
 Passing `nil` as the table function to `a.print` renders a field/value table. Pass a function to pick columns for lists.
 
+## Explaining a Google Play error
+
+When Google Play returns a message that does not say what is wrong, add an entry to `KnownErrors` in `internal/play/known_errors.go`: a fragment of the message to match, the message itself as the example, the real cause, the next step, and where the message was seen. Then run `make docs` to regenerate `docs/ERRORS.md`.
+
+- Quote the message exactly. Do not write one from memory; use one you received, or link the public report that quotes it.
+- Match on the most specific fragment that will not change, in lowercase.
+- Put specific entries before general ones; the first match wins.
+- Say what is wrong and what to do, in plain sentences. Do not blame permissions unless that is the cause: Google reports many unrelated refusals with the status `PERMISSION_DENIED`.
+
 ## Tests
 
 - Tests must never contact Google. Use `httptest` servers; `run` in `cli_test.go` points the client at one and refuses real network access otherwise.

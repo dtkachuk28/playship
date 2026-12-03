@@ -20,9 +20,9 @@ jobs:
       PLAYSHIP_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
       PLAYSHIP_PACKAGE: com.example.app
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 21
@@ -30,12 +30,7 @@ jobs:
       - name: Build the app bundle
         run: ./gradlew bundleRelease
 
-      - uses: actions/setup-go@v5
-        with:
-          go-version: stable
-
-      - name: Install playship
-        run: go install github.com/dtkachuk28/playship/cmd/playship@latest
+      - uses: dtkachuk28/playship@v0.6.0
 
       - name: Publish
         run: |
@@ -46,7 +41,19 @@ jobs:
             --confirm
 ```
 
-Pin `@latest` to a released version once you depend on it.
+The `dtkachuk28/playship` action downloads the release it is pinned to (here 0.6.0), verifies it against the release's published checksums, and puts `playship` on `PATH`. It works on Linux, macOS and Windows runners. To install a different version than the one the action is pinned to, pass `version`:
+
+```yaml
+      - uses: dtkachuk28/playship@v0.6.0
+        with:
+          version: latest
+```
+
+Outside GitHub Actions, the install script does the same job:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/dtkachuk28/playship/main/install.sh | sh
+```
 
 ## Checking a release on pull requests
 
