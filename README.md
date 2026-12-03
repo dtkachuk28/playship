@@ -12,6 +12,7 @@ playship publish --aab app-release.aab --track production --rollout 0.1 \
 - **One static binary.** No Ruby, JVM or Node runtime to install.
 - **Safe by default.** Anything that changes what is live needs `--confirm`. `--dry-run` asks Google Play to validate the change and then discards it.
 - **Scriptable.** JSON on stdout when piped, a table in a terminal, status messages on stderr, and meaningful exit codes.
+- **Works with AI assistants.** A built-in MCP server lets an assistant read your app's state and dry-run changes, without being able to ship unless you allow it.
 - **Faithful to the API.** JSON output is Google's response, unmodified, so the [API reference](https://developers.google.com/android-publisher/api-ref/rest) documents it.
 
 > **Status: early.** The command set below is implemented and covered by tests against a fake API server. It has not yet had wide use against real Play Console accounts, so try `--dry-run` first and please [report](https://github.com/dtkachuk28/playship/issues) anything that behaves differently from Play Console.
@@ -91,6 +92,16 @@ Track names come from your app, so run `playship tracks list` to see them. The e
 | Call any other API method | `playship api GET applications/{package}/subscriptions` |
 
 The full reference is in [docs/COMMANDS.md](docs/COMMANDS.md), generated from the built-in help. `playship <command> --help` is always current.
+
+## Use it from an AI assistant
+
+`playship mcp` runs an MCP server, so assistants such as Claude, ChatGPT and coding agents can use playship as a tool:
+
+```bash
+claude mcp add playship -- playship mcp
+```
+
+By default the assistant can read everything and dry-run changes, and cannot apply anything. Applying needs you to start the server with `--allow-apply`. See [docs/MCP.md](docs/MCP.md).
 
 ## How changes are applied
 

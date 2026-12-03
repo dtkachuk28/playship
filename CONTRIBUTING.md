@@ -91,6 +91,7 @@ Then:
 2. Add a test in `internal/cli/cli_test.go`. `newFakePlay` gives you a fake API; assert the exact requests with `assertCalls` and request bodies with `assertBody`. For a command that changes something, add it to `TestMutationsNeedConfirmation`.
 3. Run `make docs` and commit the updated `docs/COMMANDS.md`.
 4. Add a line to the README if it is a headline feature.
+5. To offer it to AI assistants, add a row to the table in `internal/cli/mcp_tools.go` and list it in `docs/MCP.md`. `TestMCPToolTableMatchesCommands` checks the row against the command.
 
 Passing `nil` as the table function to `a.print` renders a field/value table. Pass a function to pick columns for lists.
 

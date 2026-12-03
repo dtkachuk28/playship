@@ -170,6 +170,19 @@ func runPkg(t *testing.T, srv *httptest.Server, pkg string, args ...string) resu
 // runStreams is runPkg with extra injected dependencies, such as Sleep.
 func runStreams(t *testing.T, srv *httptest.Server, pkg string, streams Streams, args ...string) result {
 	t.Helper()
+	setTestEnv(t, srv, pkg)
+	var out, errOut bytes.Buffer
+	streams.In, streams.Out, streams.Err = strings.NewReader(""), &out, &errOut
+	// An in-memory keychain: no test may touch the real one.
+	streams.Keychain = keychain.NewMemory()
+	code := Run(context.Background(), "test", streams, args)
+	return result{code, out.String(), errOut.String()}
+}
+
+// setTestEnv isolates a test from the machine: its own config file, a fixed
+// access token, and the fake server as the only API.
+func setTestEnv(t *testing.T, srv *httptest.Server, pkg string) {
+	t.Helper()
 	t.Setenv(config.EnvPath, filepath.Join(t.TempDir(), "config.json"))
 	t.Setenv(auth.EnvAccessToken, "test-token")
 	t.Setenv(auth.EnvServiceAccountJSON, "")
@@ -185,12 +198,6 @@ func runStreams(t *testing.T, srv *httptest.Server, pkg string, streams Streams,
 		// No test may reach the real API.
 		t.Setenv(EnvBaseURL, "http://127.0.0.1:1")
 	}
-	var out, errOut bytes.Buffer
-	streams.In, streams.Out, streams.Err = strings.NewReader(""), &out, &errOut
-	// An in-memory keychain: no test may touch the real one.
-	streams.Keychain = keychain.NewMemory()
-	code := Run(context.Background(), "test", streams, args)
-	return result{code, out.String(), errOut.String()}
 }
 
 func writeFile(t *testing.T, name, content string) string {
