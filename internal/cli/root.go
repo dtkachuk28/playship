@@ -35,6 +35,9 @@ const (
 	// EnvReportingBaseURL does the same for the Play Developer Reporting
 	// API, which serves Android vitals.
 	EnvReportingBaseURL = "PLAYSHIP_REPORTING_API_BASE_URL"
+	// EnvStorageBaseURL does the same for the Cloud Storage API, where
+	// Play Console's bulk reports are.
+	EnvStorageBaseURL = "PLAYSHIP_STORAGE_API_BASE_URL"
 	// EnvPolicy limits what playship may do: full, dry-run or read-only.
 	EnvPolicy = "PLAYSHIP_POLICY"
 )
@@ -87,6 +90,7 @@ type app struct {
 	cfg       *config.Config
 	client    *play.Client
 	reporting *play.Client
+	storage   *play.Client
 	tokens    oauth2.TokenSource
 	source    auth.Source
 }
@@ -229,6 +233,7 @@ Get started:
 		newProductsCmd(a),
 		newPricingCmd(a),
 		newOrdersCmd(a),
+		newReportsCmd(a),
 		newPurchasesCmd(a),
 		newVitalsCmd(a),
 		newUsersCmd(a),
@@ -342,6 +347,23 @@ func (a *app) reportingAPI(ctx context.Context) (*play.Client, error) {
 	}
 	a.reporting = a.newClient(ctx, a.tokens, base)
 	return a.reporting, nil
+}
+
+// storageAPI returns an authenticated client for the Cloud Storage API. It
+// uses the same credentials and policy as api.
+func (a *app) storageAPI(ctx context.Context) (*play.Client, error) {
+	if a.storage != nil {
+		return a.storage, nil
+	}
+	if _, err := a.api(ctx); err != nil {
+		return nil, err
+	}
+	base := os.Getenv(EnvStorageBaseURL)
+	if base == "" {
+		base = play.DefaultStorageBaseURL
+	}
+	a.storage = a.newClient(ctx, a.tokens, base)
+	return a.storage, nil
 }
 
 // keychain returns the credential store for --keychain profiles.

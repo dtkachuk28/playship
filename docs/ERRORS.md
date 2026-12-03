@@ -42,6 +42,8 @@ If you hit an error that is not here, please [open an issue](https://github.com/
 - [Account has no access](#account-has-no-access)
 - [Account lacks a permission](#account-lacks-a-permission)
 - [Package not found](#package-not-found)
+- [Reports bucket not found](#reports-bucket-not-found)
+- [No access to the reports bucket](#no-access-to-the-reports-bucket)
 - [Vitals metric limited to games](#vitals-metric-limited-to-games)
 - [Vitals metrics that cannot be combined](#vitals-metrics-that-cannot-be-combined)
 - [Precondition check failed](#precondition-check-failed)
@@ -455,6 +457,30 @@ Package not found: x.y.z.
 **Fix.** Check the package name. The app must already exist in Play Console, and its first build must be uploaded there before the API can manage it.
 
 Source: [public report](https://github.com/Triple-T/gradle-play-publisher/issues/979).
+
+## Reports bucket not found
+
+```
+The specified bucket does not exist.
+```
+
+**Cause.** There is no Cloud Storage bucket with the name given to --bucket. Each developer account has its own reports bucket, named pubsite_prod_ or pubsite_prod_rev_ followed by a number.
+
+**Fix.** In Play Console open Download reports, pick any report and click "Copy Cloud Storage URI", then pass that to --bucket.
+
+Source: seen live.
+
+## No access to the reports bucket
+
+```
+ci@project.iam.gserviceaccount.com does not have storage.objects.list access to the Google Cloud Storage bucket. Permission 'storage.objects.list' denied on resource '//storage.googleapis.com/projects/_/buckets/pubsite_prod_1234567890123456789' (or it may not exist).
+```
+
+**Cause.** The account may not read the reports bucket. Access to it follows Play Console's permissions: "View app information and download bulk reports" for statistics and reviews, and "View financial data" for sales, earnings and subscription reports. Google gives the same answer for a bucket that does not exist. The account and bucket in the example are placeholders.
+
+**Fix.** In Play Console open Users and permissions and give the account those permissions for the developer account, then check the bucket name against the Cloud Storage URI that Download reports shows.
+
+Source: seen live.
 
 ## Vitals metric limited to games
 

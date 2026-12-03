@@ -196,10 +196,12 @@ func setTestEnv(t *testing.T, srv *httptest.Server, pkg string) {
 	if srv != nil {
 		t.Setenv(EnvBaseURL, srv.URL)
 		t.Setenv(EnvReportingBaseURL, srv.URL)
+		t.Setenv(EnvStorageBaseURL, srv.URL)
 	} else {
 		// No test may reach the real API.
 		t.Setenv(EnvBaseURL, "http://127.0.0.1:1")
 		t.Setenv(EnvReportingBaseURL, "http://127.0.0.1:1")
+		t.Setenv(EnvStorageBaseURL, "http://127.0.0.1:1")
 	}
 }
 

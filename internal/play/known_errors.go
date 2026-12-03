@@ -335,6 +335,25 @@ var KnownErrors = []KnownError{
 		Source:  "https://github.com/Triple-T/gradle-play-publisher/issues/979",
 	},
 
+	// Reports in Cloud Storage.
+	{
+		Title:   "Reports bucket not found",
+		Match:   []string{"specified bucket does not exist"},
+		Example: "The specified bucket does not exist.",
+		Cause:   "There is no Cloud Storage bucket with the name given to --bucket. Each developer account has its own reports bucket, named pubsite_prod_ or pubsite_prod_rev_ followed by a number.",
+		Fix:     "In Play Console open Download reports, pick any report and click \"Copy Cloud Storage URI\", then pass that to --bucket.",
+		Source:  sourceLive,
+	},
+	{
+		Title:   "No access to the reports bucket",
+		Match:   []string{"access to the google cloud storage"},
+		Example: "ci@project.iam.gserviceaccount.com does not have storage.objects.list access to the Google Cloud Storage bucket. Permission 'storage.objects.list' denied on resource '//storage.googleapis.com/projects/_/buckets/pubsite_prod_1234567890123456789' (or it may not exist).",
+		Cause:   "The account may not read the reports bucket. Access to it follows Play Console's permissions: \"View app information and download bulk reports\" for statistics and reviews, and \"View financial data\" for sales, earnings and subscription reports. Google gives the same answer for a bucket that does not exist. The account and bucket in the example are placeholders.",
+		Fix:     "In Play Console open Users and permissions and give the account those permissions for the developer account, then check the bucket name against the Cloud Storage URI that Download reports shows.",
+		Source:  sourceLive,
+		Access:  true,
+	},
+
 	// Android vitals.
 	{
 		Title:   "Vitals metric limited to games",

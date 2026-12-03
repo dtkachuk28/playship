@@ -27,10 +27,14 @@ const Scope = "https://www.googleapis.com/auth/androidpublisher"
 // serves Android vitals.
 const ReportingScope = "https://www.googleapis.com/auth/playdeveloperreporting"
 
-// scopes are requested together, so one token works for both services. A
+// StorageScope reads Cloud Storage, where Play Console keeps its bulk
+// reports. It is the read-only scope: playship never writes to a bucket.
+const StorageScope = "https://www.googleapis.com/auth/devstorage.read_only"
+
+// scopes are requested together, so one token works for every service. A
 // scope grants nothing by itself: what the account can do is still decided
 // by its permissions in Play Console.
-var scopes = []string{Scope, ReportingScope}
+var scopes = []string{Scope, ReportingScope, StorageScope}
 
 // Environment variables consulted by Resolve.
 const (

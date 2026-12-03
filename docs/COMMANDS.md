@@ -87,6 +87,9 @@ Every command also documents itself: `playship <command> --help`.
   - [`playship releases rollout`](#playship-releases-rollout): Change the fraction of a staged rollout
   - [`playship releases status`](#playship-releases-status): Show the review and publishing state of a track's releases
   - [`playship releases wait`](#playship-releases-wait): Wait until a release is approved or published
+- [`playship reports`](#playship-reports): List and download Play Console's bulk reports
+  - [`playship reports download`](#playship-reports-download): Download report files
+  - [`playship reports list`](#playship-reports-list): List the report files in the bucket
 - [`playship reviews`](#playship-reviews): Read and reply to user reviews
   - [`playship reviews get`](#playship-reviews-get): Show one review
   - [`playship reviews list`](#playship-reviews-list): List recent reviews
@@ -1565,6 +1568,99 @@ playship releases wait --track production --version-code 42 --until approved
 | `--track string` | track identifier |
 | `--until string` | state to wait for: published or approved |
 | `--version-code string` | watch the release containing this version code (default: the highest on the track) |
+
+### playship reports
+
+List and download the monthly reports Play Console exports: installs,
+ratings, crashes, reviews, subscriptions, sales, earnings and others.
+
+The reports are files in a private Google Cloud Storage bucket that belongs
+to your developer account. Find its name in Play Console: open Download
+reports, pick any report, and click "Copy Cloud Storage URI". It looks like
+gs://pubsite_prod_rev_01234567890987654321. Pass the name or the whole URI
+with --bucket, or set PLAYSHIP_REPORTS_BUCKET.
+
+Access follows Play Console's permissions: the account needs "View app
+information and download bulk reports", and "View financial data" for
+sales, earnings and subscription reports. Google adds each day's data
+three to seven days later, into one file per month.
+
+Report types:
+  installs             installs and uninstalls, by app version, carrier, country, device, language and Android version
+  ratings              ratings, by the same dimensions
+  crashes              crashes and ANRs, by app version, device and Android version
+  store-performance    store listing visitors and acquisitions, by country and traffic source
+  reviews              every review, with its text and rating
+  subscriptions        subscription counts per product, by country and device
+  cancellations        what subscribers wrote when they cancelled
+  retained-installers  installers who kept the app, by channel and country
+  buyers               installers who bought within seven days, by channel and country
+  sales                estimated sales, for the whole account
+  earnings             earnings, for the whole account
+  invoices             invoice billing, for the whole account
+  play-balance-krw     Play balance funded in Korean won, for the whole account
+
+### playship reports download
+
+Download report files into a directory, each under its own file name.
+Choose them with --type and --month, as for `playship reports list`, or name
+them with --object.
+
+Play Console's CSV reports are encoded as UTF-16, which many tools do not
+read. --utf8 converts them to UTF-8 on the way; other files, such as the
+zipped sales and earnings reports, are saved as they are.
+
+```
+playship reports download [flags]
+```
+
+Examples:
+
+```bash
+playship reports download --type installs --month 2026-11 --dir reports --utf8
+playship reports download --object earnings/earnings_202611_1234567890-1.zip
+```
+
+| Flag | Description |
+| --- | --- |
+| `--all-apps` | with --type, reports of every app in the account, not only the selected package |
+| `--bucket string` | reports bucket, as a name or a gs:// URI (env PLAYSHIP_REPORTS_BUCKET) |
+| `--dir string` | directory to save into |
+| `--month string` | only reports for this month, YYYY-MM |
+| `--object stringSlice` | object to download, by its full name in the bucket (repeatable) |
+| `--prefix string` | only objects whose name starts with this, instead of --type |
+| `--type string` | report type, e.g. installs, ratings, reviews, earnings (see `playship reports --help`) |
+| `--utf8` | convert UTF-16 CSV reports to UTF-8 |
+
+### playship reports list
+
+List report files. --type selects one kind of report, for the selected
+package unless it is an account-wide report or --all-apps is given, and
+--month one month of it. With neither --type nor --prefix, everything in
+the bucket is listed.
+
+```
+playship reports list [flags]
+```
+
+Examples:
+
+```bash
+playship reports list --type installs --month 2026-11
+playship reports list --type earnings --paginate
+playship reports list --prefix stats/ --max-results 50
+```
+
+| Flag | Description |
+| --- | --- |
+| `--all-apps` | with --type, reports of every app in the account, not only the selected package |
+| `--bucket string` | reports bucket, as a name or a gs:// URI (env PLAYSHIP_REPORTS_BUCKET) |
+| `--max-results int` | files per page (API default: 1000) |
+| `--month string` | only reports for this month, YYYY-MM |
+| `--page-token string` | page token from a previous response's nextPageToken |
+| `--paginate` | fetch all pages and merge them |
+| `--prefix string` | only objects whose name starts with this, instead of --type |
+| `--type string` | report type, e.g. installs, ratings, reviews, earnings (see `playship reports --help`) |
 
 ### playship reviews
 

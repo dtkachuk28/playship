@@ -17,7 +17,8 @@
    - releasing to testing tracks and to production
    - managing store presence, for listings and screenshots
    - replying to reviews
-   - viewing app information and downloading bulk reports, for Android vitals
+   - viewing app information and downloading bulk reports, for Android vitals and `playship reports`
+   - viewing financial data, for orders, purchases and the sales and earnings reports
 4. Click **Invite user**.
 
 Grant only what you use. A CI job that uploads to internal testing does not need production release rights.
