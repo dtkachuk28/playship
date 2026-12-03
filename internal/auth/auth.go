@@ -23,6 +23,15 @@ import (
 // Scope is the only OAuth scope the Play Developer API defines.
 const Scope = "https://www.googleapis.com/auth/androidpublisher"
 
+// ReportingScope is the scope of the Play Developer Reporting API, which
+// serves Android vitals.
+const ReportingScope = "https://www.googleapis.com/auth/playdeveloperreporting"
+
+// scopes are requested together, so one token works for both services. A
+// scope grants nothing by itself: what the account can do is still decided
+// by its permissions in Play Console.
+var scopes = []string{Scope, ReportingScope}
+
 // Environment variables consulted by Resolve.
 const (
 	EnvAccessToken        = "PLAYSHIP_ACCESS_TOKEN"
@@ -119,7 +128,7 @@ func Resolve(ctx context.Context, opts Options) (oauth2.TokenSource, Source, err
 	if ts, src, ok, err := fromProfile(ctx, opts); ok {
 		return ts, src, err
 	}
-	creds, err := google.FindDefaultCredentials(ctx, Scope)
+	creds, err := google.FindDefaultCredentials(ctx, scopes...)
 	if err != nil {
 		// If the user pointed at a credential file, say why it failed
 		// instead of claiming there is nothing configured.
@@ -286,7 +295,7 @@ func fromJSON(ctx context.Context, data []byte) (oauth2.TokenSource, Source, err
 	default:
 		return nil, src, fmt.Errorf("unsupported credential type %q (expected a service account key)", src.Type)
 	}
-	creds, err := google.CredentialsFromJSONWithType(ctx, data, credType, Scope)
+	creds, err := google.CredentialsFromJSONWithType(ctx, data, credType, scopes...)
 	if err != nil {
 		return nil, src, fmt.Errorf("load credentials: %w", err)
 	}

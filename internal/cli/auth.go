@@ -211,7 +211,7 @@ func (a *app) validate(ctx context.Context, opts auth.Options, pkg string) (auth
 	if pkg == "" {
 		return src, nil
 	}
-	return src, a.newClient(ctx, ts).CheckAppAccess(ctx, pkg)
+	return src, a.newClient(ctx, ts, os.Getenv(EnvBaseURL)).CheckAppAccess(ctx, pkg)
 }
 
 // forgetKeychainItem removes a profile's key from the keychain. A missing

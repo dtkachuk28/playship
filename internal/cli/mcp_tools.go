@@ -68,6 +68,25 @@ var (
 	paramName     = str("name", "name", "Release name. Google Play generates one from the version name if omitted.")
 	paramImages   = toolParam{Name: "images", Flag: "images", Type: typeBoolean, Desc: "Include screenshots and graphics, not just listing text."}
 	paramImgType  = str("type", "type", "Image type: phoneScreenshots, sevenInchScreenshots, tenInchScreenshots, tvScreenshots, wearScreenshots, icon, featureGraphic or tvBanner.")
+
+	paramVersions  = toolParam{Name: "version_codes", Flag: "version-code", Type: typeArray, Desc: "Only count these version codes, as strings."}
+	paramErrorType = str("type", "type", "Only this kind of error: crash, anr or non-fatal.")
+	paramLookBack  = toolParam{Name: "days", Flag: "days", Type: typeInteger, Desc: "Look back this many days. Without it Google looks at the last 24 hours."}
+	paramPerceived = toolParam{Name: "user_perceived", Flag: "user-perceived", Type: typeBoolean, Desc: "Only errors the user is likely to have noticed."}
+
+	// vitalsRateParams are the arguments of the crash and ANR rate tools.
+	vitalsRateParams = []toolParam{
+		{Name: "days", Flag: "days", Type: typeInteger, Desc: "Days of data to read, ending at the newest day Google Play has. Default 7."},
+		str("from", "from", "First day of the window, YYYY-MM-DD, in Pacific time."),
+		str("to", "to", "Last day of the window, YYYY-MM-DD. Defaults to the newest day with data."),
+		{Name: "hourly", Flag: "hourly", Type: typeBoolean, Desc: "Read hourly data in UTC, which arrives sooner than daily data. Use with hours, not days."},
+		{Name: "hours", Flag: "hours", Type: typeInteger, Desc: "With hourly, hours of data to read. Default 24."},
+		paramVersions,
+		{Name: "dimensions", Flag: "dimension", Type: typeArray, Desc: "Break the numbers down, e.g. versionCode, countryCode, apiLevel, deviceModel."},
+		{Name: "metrics", Flag: "metric", Type: typeArray, Desc: "Metrics to read, by Google's names. Defaults to the user-perceived rate, its 28-day average, the plain rate and distinctUsers."},
+		str("filter", "filter", "Extra filter on dimensions, e.g. countryCode = US OR countryCode = CA."),
+		str("user_cohort", "user-cohort", "Whose data to read: OS_PUBLIC (default), APP_TESTERS or OS_BETA."),
+	}
 )
 
 // mcpTools is every tool the server can offer.
@@ -113,6 +132,25 @@ var mcpTools = []toolSpec{
 		Desc: "List the app's one-time products (in-app purchases that are not subscriptions) with their purchase options.", Params: []toolParam{paramPaginate}},
 	{Name: "products_get", Title: "Show one one-time product", Mode: toolRead, Command: []string{"products", "get"},
 		Desc: "Show one one-time product in full.", Params: []toolParam{req(str("product_id", "product-id", "One-time product ID."))}},
+	{Name: "vitals_crashes", Title: "Show the crash rate", Mode: toolRead, Command: []string{"vitals", "crashes"},
+		Desc:   "Show the app's crash rate per day (or hour) from Android vitals. Rates are fractions of users: 0.0109 is 1.09%. Daily data arrives a day or two late, and Google Play leaves out rows with too few users, so an empty answer does not mean zero crashes.",
+		Params: vitalsRateParams},
+	{Name: "vitals_anrs", Title: "Show the ANR rate", Mode: toolRead, Command: []string{"vitals", "anrs"},
+		Desc:   "Show the app's ANR (Application Not Responding) rate per day (or hour) from Android vitals. Rates are fractions of users: 0.0047 is 0.47%. An empty answer does not mean zero ANRs.",
+		Params: vitalsRateParams},
+	{Name: "vitals_issues", Title: "List crash and ANR issues", Mode: toolRead, Command: []string{"vitals", "issues"},
+		Desc: "List the issues Google Play has grouped crashes and ANRs into, with the cause, location, report and user counts, and the version codes each was seen in.",
+		Params: []toolParam{paramErrorType, paramVersions, paramPerceived, paramLookBack,
+			str("order_by", "order-by", `Sort order: "errorReportCount desc" or "distinctUsers desc".`),
+			str("filter", "filter", `Extra filter, e.g. apiLevel = 34.`),
+			paramPaginate}},
+	{Name: "vitals_reports", Title: "List error reports with stack traces", Mode: toolRead, Command: []string{"vitals", "reports"},
+		Desc: "List individual crash, ANR and non-fatal error reports, each with its stack trace, device, Android version and version code.",
+		Params: []toolParam{
+			str("issue_id", "issue-id", "Only reports of this issue, from vitals_issues."),
+			paramErrorType, paramVersions, paramPerceived, paramLookBack,
+			{Name: "page_size", Flag: "page-size", Type: typeInteger, Desc: "Reports to return, at most 100. Stack traces are long; ask for a few."},
+			str("filter", "filter", `Extra filter, e.g. apiLevel = 34.`)}},
 	{Name: "users_list", Title: "List Play Console users", Mode: toolRead, Command: []string{"users", "list"},
 		Desc:   "List who has access to the Play Console developer account, with each user's account-wide permissions and per-app grants. Needs the Admin permission. Changing users is not offered as a tool.",
 		Params: []toolParam{req(str("developer", "developer", "Developer account ID: the number after developers/ in the Play Console address."))}},

@@ -93,6 +93,18 @@ Every command also documents itself: `playship <command> --help`.
   - [`playship users list`](#playship-users-list): List the users of the developer account
   - [`playship users update`](#playship-users-update): Change a user's account-wide permissions or expiry
 - [`playship version`](#playship-version): Print version information
+- [`playship vitals`](#playship-vitals): Read Android vitals: crash and ANR rates, error clusters
+  - [`playship vitals anomalies`](#playship-vitals-anomalies): List anomalies Google Play detected in the app's vitals
+  - [`playship vitals anrs`](#playship-vitals-anrs): Show the ANR rate over time
+  - [`playship vitals crashes`](#playship-vitals-crashes): Show the crash rate over time
+  - [`playship vitals error-counts`](#playship-vitals-error-counts): Count error reports over time
+  - [`playship vitals issues`](#playship-vitals-issues): List crashes and ANRs grouped into issues
+  - [`playship vitals low-memory-kills`](#playship-vitals-low-memory-kills): Show the low-memory kill rate over time
+  - [`playship vitals reports`](#playship-vitals-reports): List individual error reports, with stack traces
+  - [`playship vitals slow-rendering`](#playship-vitals-slow-rendering): Show the slow rendering rate over time
+  - [`playship vitals slow-starts`](#playship-vitals-slow-starts): Show the slow start rate over time
+  - [`playship vitals wakelocks`](#playship-vitals-wakelocks): Show the stuck background wake lock rate over time
+  - [`playship vitals wakeups`](#playship-vitals-wakeups): Show the excessive wakeup rate over time
 
 ### playship api
 
@@ -103,7 +115,13 @@ The path is relative to /androidpublisher/v3/. The placeholder {package}
 is replaced with the selected package name. Requests other than GET
 require --confirm.
 
-API reference: https://developers.google.com/android-publisher/api-ref/rest
+A path that starts with v1beta1/ goes to the Google Play Developer
+Reporting API (Android vitals) instead. Its metric queries are POSTs that
+only read, so they need no --confirm.
+
+API references:
+  https://developers.google.com/android-publisher/api-ref/rest
+  https://developers.google.com/play/developer/reporting/reference/rest
 
 ```
 playship api <method> <path> [flags]
@@ -115,6 +133,7 @@ Examples:
 playship api GET applications/{package}/subscriptions
 playship api GET applications/{package}/reviews --query maxResults=5
 playship api POST applications/{package}/edits --confirm
+playship api GET v1beta1/apps/{package}/crashRateMetricSet
 ```
 
 | Flag | Description |
@@ -1592,4 +1611,517 @@ Print version information
 ```
 playship version
 ```
+
+### playship vitals
+
+Read Android vitals from the Google Play Developer Reporting API: crash
+and ANR rates, startup and rendering performance, battery behaviour, and
+the crashes and ANRs Google Play has grouped into issues.
+
+These commands only read. They use a second Google API, so two things have
+to be in place beyond the usual setup:
+
+  - the Google Play Developer Reporting API is enabled in the Google Cloud
+    project the service account belongs to, and
+  - the account has "View app information and download bulk reports" for
+    the app in Play Console.
+
+What to know about the numbers:
+
+  - Rates are fractions of users, exactly as Google sends them: 0.0109 is
+    1.09%. Each command names the metrics it asks for; Play Console shows
+    different ones on different pages (often a 28-day average), so compare
+    like with like.
+  - Daily data is counted in Pacific time (America/Los_Angeles) and arrives
+    a day or two late. Each command reads how fresh the data is and ends
+    its window there.
+  - Google Play leaves out rows with too few users, so a small app or a
+    release at a low rollout fraction may return nothing.
+  - Which metrics are asked for can change whether there is an answer. On
+    one small app, a query for the plain crash rate alone returned no rows
+    while the same days with a user-perceived metric returned them. If a
+    result is unexpectedly empty, keep a user-perceived metric in the list.
+
+API reference: https://developers.google.com/play/developer/reporting/reference/rest
+
+### playship vitals anomalies
+
+List anomalies: metrics that Google Play found to be unusually high for
+some version, device or Android release, compared with the app's history.
+
+--filter takes Google's activeBetween function to pick a time range.
+
+```
+playship vitals anomalies [flags]
+```
+
+Examples:
+
+```bash
+playship vitals anomalies
+playship vitals anomalies --filter 'activeBetween("2026-11-01T00:00:00Z", UNBOUNDED)'
+```
+
+| Flag | Description |
+| --- | --- |
+| `--filter string` | filter, e.g. 'activeBetween("2026-11-01T00:00:00Z", UNBOUNDED)' |
+| `--page-size int` | items per page (API default: 50) |
+| `--page-token string` | page token from a previous response's nextPageToken |
+| `--paginate` | fetch all pages and merge them |
+
+### playship vitals anrs
+
+The ANR rate is the share of users, in each day or hour, who had at least
+one "Application Not Responding" error. The user-perceived rate counts only
+the kind users notice, which Google currently defines as "Input
+dispatching" ANRs. Play Console's bad behaviour threshold is on the
+user-perceived rate: 0.47% overall.
+
+Metrics shown by default: userPerceivedAnrRate, userPerceivedAnrRate28dUserWeighted, anrRate, distinctUsers.
+All metrics: anrRate, anrRate7dUserWeighted, anrRate28dUserWeighted, userPerceivedAnrRate, userPerceivedAnrRate7dUserWeighted, userPerceivedAnrRate28dUserWeighted, distinctUsers.
+
+Without date flags the window is the last 7 days of data, ending at the
+newest day Google Play has. --from and --to are inclusive dates in Pacific
+time; a --to later than the newest data is moved back to it.
+
+--hourly reads hourly data in UTC, which arrives sooner than daily data
+and is what to watch during a rollout. The 7-day and 28-day averages do
+not exist hourly.
+
+--fail-above sets a limit on the first metric, checked on the newest day
+or hour returned. Give it as the metric's own value (0.0109) or with a
+percent sign (1.09%). If any row is above the limit the command still
+prints the data and then exits with code 7. No data is not a pass: the
+command fails with exit code 1, because nothing could be checked.
+
+```
+playship vitals anrs [flags]
+```
+
+Examples:
+
+```bash
+playship vitals anrs
+playship vitals anrs --version-code 42 --dimension versionCode
+playship vitals anrs --from 2026-11-01 --to 2026-11-14 --dimension countryCode
+```
+
+| Flag | Description |
+| --- | --- |
+| `--days int` | days of data to read, ending at --to or at the newest data |
+| `--dimension stringSlice` | break the numbers down by a dimension, e.g. versionCode, countryCode, apiLevel, deviceModel (repeatable) |
+| `--fail-above string` | exit with code 7 if the first metric's newest value is above this, e.g. 1.09% or 0.0109 |
+| `--filter string` | extra filter on dimensions, e.g. 'countryCode = US OR countryCode = CA' |
+| `--from string` | first day of the window, YYYY-MM-DD (Pacific time) |
+| `--hourly` | read hourly data in UTC instead of daily data |
+| `--hours int` | with --hourly, hours of data to read, ending at the newest data |
+| `--metric stringSlice` | metric to read (repeatable or comma-separated; default: see above) |
+| `--page-size int` | rows per page (API default: 1000, maximum 10000) |
+| `--page-token string` | page token from a previous response's nextPageToken |
+| `--paginate` | fetch all pages and merge them |
+| `--to string` | last day of the window, YYYY-MM-DD (default: the newest day with data) |
+| `--user-cohort string` | whose data to read: OS_PUBLIC (default), APP_TESTERS or OS_BETA |
+| `--version-code stringSlice` | only count these version codes (repeatable) |
+
+### playship vitals crashes
+
+The crash rate is the share of users, in each day or hour, who had at least
+one crash. The user-perceived rate counts only crashes while the app was in
+use (showing an activity or running a foreground service). Play Console's
+bad behaviour threshold is on the user-perceived rate: 1.09% overall.
+
+Metrics shown by default: userPerceivedCrashRate, userPerceivedCrashRate28dUserWeighted, crashRate, distinctUsers.
+All metrics: crashRate, crashRate7dUserWeighted, crashRate28dUserWeighted, userPerceivedCrashRate, userPerceivedCrashRate7dUserWeighted, userPerceivedCrashRate28dUserWeighted, distinctUsers.
+
+Without date flags the window is the last 7 days of data, ending at the
+newest day Google Play has. --from and --to are inclusive dates in Pacific
+time; a --to later than the newest data is moved back to it.
+
+--hourly reads hourly data in UTC, which arrives sooner than daily data
+and is what to watch during a rollout. The 7-day and 28-day averages do
+not exist hourly.
+
+--fail-above sets a limit on the first metric, checked on the newest day
+or hour returned. Give it as the metric's own value (0.0109) or with a
+percent sign (1.09%). If any row is above the limit the command still
+prints the data and then exits with code 7. No data is not a pass: the
+command fails with exit code 1, because nothing could be checked.
+
+```
+playship vitals crashes [flags]
+```
+
+Examples:
+
+```bash
+playship vitals crashes
+playship vitals crashes --version-code 42 --dimension versionCode
+playship vitals crashes --from 2026-11-01 --to 2026-11-14 --dimension countryCode
+```
+
+| Flag | Description |
+| --- | --- |
+| `--days int` | days of data to read, ending at --to or at the newest data |
+| `--dimension stringSlice` | break the numbers down by a dimension, e.g. versionCode, countryCode, apiLevel, deviceModel (repeatable) |
+| `--fail-above string` | exit with code 7 if the first metric's newest value is above this, e.g. 1.09% or 0.0109 |
+| `--filter string` | extra filter on dimensions, e.g. 'countryCode = US OR countryCode = CA' |
+| `--from string` | first day of the window, YYYY-MM-DD (Pacific time) |
+| `--hourly` | read hourly data in UTC instead of daily data |
+| `--hours int` | with --hourly, hours of data to read, ending at the newest data |
+| `--metric stringSlice` | metric to read (repeatable or comma-separated; default: see above) |
+| `--page-size int` | rows per page (API default: 1000, maximum 10000) |
+| `--page-token string` | page token from a previous response's nextPageToken |
+| `--paginate` | fetch all pages and merge them |
+| `--to string` | last day of the window, YYYY-MM-DD (default: the newest day with data) |
+| `--user-cohort string` | whose data to read: OS_PUBLIC (default), APP_TESTERS or OS_BETA |
+| `--version-code stringSlice` | only count these version codes (repeatable) |
+
+### playship vitals error-counts
+
+Counts the error reports Google Play received, and the users they came
+from. These are absolute numbers, not rates. Google requires the reportType
+dimension (CRASH, APPLICATION_NOT_RESPONDING or NON_FATAL), so it is always
+included.
+
+Metrics shown by default: errorReportCount, distinctUsers.
+All metrics: errorReportCount, distinctUsers.
+
+Without date flags the window is the last 7 days of data, ending at the
+newest day Google Play has. --from and --to are inclusive dates in Pacific
+time; a --to later than the newest data is moved back to it.
+
+--hourly reads hourly data in UTC, which arrives sooner than daily data
+and is what to watch during a rollout. The 7-day and 28-day averages do
+not exist hourly.
+
+--fail-above sets a limit on the first metric, checked on the newest day
+or hour returned. Give it as the metric's own value (0.0109) or with a
+percent sign (1.09%). If any row is above the limit the command still
+prints the data and then exits with code 7. No data is not a pass: the
+command fails with exit code 1, because nothing could be checked.
+
+```
+playship vitals error-counts [flags]
+```
+
+Examples:
+
+```bash
+playship vitals error-counts
+playship vitals error-counts --version-code 42 --dimension versionCode
+playship vitals error-counts --from 2026-11-01 --to 2026-11-14 --dimension countryCode
+```
+
+| Flag | Description |
+| --- | --- |
+| `--days int` | days of data to read, ending at --to or at the newest data |
+| `--dimension stringSlice` | break the numbers down by a dimension, e.g. versionCode, countryCode, apiLevel, deviceModel (repeatable) |
+| `--fail-above string` | exit with code 7 if the first metric's newest value is above this, e.g. 1.09% or 0.0109 |
+| `--filter string` | extra filter on dimensions, e.g. 'countryCode = US OR countryCode = CA' |
+| `--from string` | first day of the window, YYYY-MM-DD (Pacific time) |
+| `--hourly` | read hourly data in UTC instead of daily data |
+| `--hours int` | with --hourly, hours of data to read, ending at the newest data |
+| `--metric stringSlice` | metric to read (repeatable or comma-separated; default: see above) |
+| `--page-size int` | rows per page (API default: 1000, maximum 10000) |
+| `--page-token string` | page token from a previous response's nextPageToken |
+| `--paginate` | fetch all pages and merge them |
+| `--to string` | last day of the window, YYYY-MM-DD (default: the newest day with data) |
+| `--user-cohort string` | whose data to read: OS_PUBLIC (default), APP_TESTERS or OS_BETA |
+| `--version-code stringSlice` | only count these version codes (repeatable) |
+
+### playship vitals issues
+
+List the issues Google Play has grouped error reports into: each issue is
+one cause (an exception type or ANR kind) at one location, with how many
+reports and users it has in the window and the version codes it was seen
+in. This is the list behind "Crashes and ANRs" in Play Console.
+
+Without --days Google looks at the last 24 hours. Counts only include
+reports that match the filters.
+
+```
+playship vitals issues [flags]
+```
+
+Examples:
+
+```bash
+playship vitals issues --type crash --days 7 --order-by "errorReportCount desc"
+playship vitals issues --version-code 42 --user-perceived
+playship vitals issues --days 28 --paginate
+```
+
+| Flag | Description |
+| --- | --- |
+| `--days int` | look back this many days (default: Google's own default, the last 24 hours) |
+| `--filter string` | extra filter, e.g. 'apiLevel = 34' or 'deviceBrand = "Google"' |
+| `--order-by string` | sort order: "errorReportCount desc" or "distinctUsers desc" (or asc) |
+| `--page-size int` | items per page (API default: 50) |
+| `--page-token string` | page token from a previous response's nextPageToken |
+| `--paginate` | fetch all pages and merge them |
+| `--sample` | include the name of one sample report per issue; read it with `vitals reports --report-id` |
+| `--type string` | only this kind of error: crash, anr or non-fatal |
+| `--user-perceived` | only errors the user is likely to have noticed |
+| `--version-code stringSlice` | only errors in these version codes (repeatable) |
+
+### playship vitals low-memory-kills
+
+The low-memory kill rate is the share of users who had the app killed by
+the system for lack of memory at least once while they were using it.
+
+Metrics shown by default: userPerceivedLmkRate, userPerceivedLmkRate28dUserWeighted, distinctUsers.
+All metrics: userPerceivedLmkRate, userPerceivedLmkRate7dUserWeighted, userPerceivedLmkRate28dUserWeighted, distinctUsers.
+
+Without date flags the window is the last 7 days of data, ending at the
+newest day Google Play has. --from and --to are inclusive dates in Pacific
+time; a --to later than the newest data is moved back to it.
+
+--fail-above sets a limit on the first metric, checked on the newest day
+or hour returned. Give it as the metric's own value (0.0109) or with a
+percent sign (1.09%). If any row is above the limit the command still
+prints the data and then exits with code 7. No data is not a pass: the
+command fails with exit code 1, because nothing could be checked.
+
+```
+playship vitals low-memory-kills [flags]
+```
+
+Examples:
+
+```bash
+playship vitals low-memory-kills
+playship vitals low-memory-kills --version-code 42 --dimension versionCode
+playship vitals low-memory-kills --from 2026-11-01 --to 2026-11-14 --dimension countryCode
+```
+
+| Flag | Description |
+| --- | --- |
+| `--days int` | days of data to read, ending at --to or at the newest data |
+| `--dimension stringSlice` | break the numbers down by a dimension, e.g. versionCode, countryCode, apiLevel, deviceModel (repeatable) |
+| `--fail-above string` | exit with code 7 if the first metric's newest value is above this, e.g. 1.09% or 0.0109 |
+| `--filter string` | extra filter on dimensions, e.g. 'countryCode = US OR countryCode = CA' |
+| `--from string` | first day of the window, YYYY-MM-DD (Pacific time) |
+| `--metric stringSlice` | metric to read (repeatable or comma-separated; default: see above) |
+| `--page-size int` | rows per page (API default: 1000, maximum 10000) |
+| `--page-token string` | page token from a previous response's nextPageToken |
+| `--paginate` | fetch all pages and merge them |
+| `--to string` | last day of the window, YYYY-MM-DD (default: the newest day with data) |
+| `--user-cohort string` | whose data to read: OS_PUBLIC (default), APP_TESTERS or OS_BETA |
+| `--version-code stringSlice` | only count these version codes (repeatable) |
+
+### playship vitals reports
+
+List the error reports Google Play received: one report is one crash, ANR
+or non-fatal error on one device, with the stack trace in reportText, the
+device, the Android version and the version code.
+
+Without --days Google looks at the last 24 hours. Use --issue-id with an
+ID from `playship vitals issues` to read the reports behind one issue.
+
+```
+playship vitals reports [flags]
+```
+
+Examples:
+
+```bash
+playship vitals reports --issue-id 4c5d6e7f --days 7
+playship vitals reports --type crash --version-code 42 --page-size 5
+```
+
+| Flag | Description |
+| --- | --- |
+| `--days int` | look back this many days (default: Google's own default, the last 24 hours) |
+| `--filter string` | extra filter, e.g. 'apiLevel = 34' or 'deviceBrand = "Google"' |
+| `--issue-id string` | only reports of this issue |
+| `--page-size int` | items per page (API default: 50) |
+| `--page-token string` | page token from a previous response's nextPageToken |
+| `--paginate` | fetch all pages and merge them |
+| `--report-id string` | only the report with this ID |
+| `--type string` | only this kind of error: crash, anr or non-fatal |
+| `--user-perceived` | only errors the user is likely to have noticed |
+| `--version-code stringSlice` | only errors in these version codes (repeatable) |
+
+### playship vitals slow-rendering
+
+The slow rendering rate is the share of users who had a slow session: one
+in which more than a quarter of the frames missed 20, or 30, frames per
+second. Google Play only has this metric for games, and refuses the query
+for other apps.
+
+Metrics shown by default: slowRenderingRate20Fps, slowRenderingRate30Fps, distinctUsers.
+All metrics: slowRenderingRate20Fps, slowRenderingRate20Fps7dUserWeighted, slowRenderingRate20Fps28dUserWeighted, slowRenderingRate30Fps, slowRenderingRate30Fps7dUserWeighted, slowRenderingRate30Fps28dUserWeighted, distinctUsers.
+
+Without date flags the window is the last 7 days of data, ending at the
+newest day Google Play has. --from and --to are inclusive dates in Pacific
+time; a --to later than the newest data is moved back to it.
+
+--fail-above sets a limit on the first metric, checked on the newest day
+or hour returned. Give it as the metric's own value (0.0109) or with a
+percent sign (1.09%). If any row is above the limit the command still
+prints the data and then exits with code 7. No data is not a pass: the
+command fails with exit code 1, because nothing could be checked.
+
+```
+playship vitals slow-rendering [flags]
+```
+
+Examples:
+
+```bash
+playship vitals slow-rendering
+playship vitals slow-rendering --version-code 42 --dimension versionCode
+playship vitals slow-rendering --from 2026-11-01 --to 2026-11-14 --dimension countryCode
+```
+
+| Flag | Description |
+| --- | --- |
+| `--days int` | days of data to read, ending at --to or at the newest data |
+| `--dimension stringSlice` | break the numbers down by a dimension, e.g. versionCode, countryCode, apiLevel, deviceModel (repeatable) |
+| `--fail-above string` | exit with code 7 if the first metric's newest value is above this, e.g. 1.09% or 0.0109 |
+| `--filter string` | extra filter on dimensions, e.g. 'countryCode = US OR countryCode = CA' |
+| `--from string` | first day of the window, YYYY-MM-DD (Pacific time) |
+| `--metric stringSlice` | metric to read (repeatable or comma-separated; default: see above) |
+| `--page-size int` | rows per page (API default: 1000, maximum 10000) |
+| `--page-token string` | page token from a previous response's nextPageToken |
+| `--paginate` | fetch all pages and merge them |
+| `--to string` | last day of the window, YYYY-MM-DD (default: the newest day with data) |
+| `--user-cohort string` | whose data to read: OS_PUBLIC (default), APP_TESTERS or OS_BETA |
+| `--version-code stringSlice` | only count these version codes (repeatable) |
+
+### playship vitals slow-starts
+
+The slow start rate is the share of users who had a slow start. Google
+requires the startType dimension (HOT, WARM or COLD), so it is always
+included; add --filter 'startType = COLD' to keep one kind.
+
+Metrics shown by default: slowStartRate, slowStartRate28dUserWeighted, distinctUsers.
+All metrics: slowStartRate, slowStartRate7dUserWeighted, slowStartRate28dUserWeighted, distinctUsers.
+
+Without date flags the window is the last 7 days of data, ending at the
+newest day Google Play has. --from and --to are inclusive dates in Pacific
+time; a --to later than the newest data is moved back to it.
+
+--fail-above sets a limit on the first metric, checked on the newest day
+or hour returned. Give it as the metric's own value (0.0109) or with a
+percent sign (1.09%). If any row is above the limit the command still
+prints the data and then exits with code 7. No data is not a pass: the
+command fails with exit code 1, because nothing could be checked.
+
+```
+playship vitals slow-starts [flags]
+```
+
+Examples:
+
+```bash
+playship vitals slow-starts
+playship vitals slow-starts --version-code 42 --dimension versionCode
+playship vitals slow-starts --from 2026-11-01 --to 2026-11-14 --dimension countryCode
+```
+
+| Flag | Description |
+| --- | --- |
+| `--days int` | days of data to read, ending at --to or at the newest data |
+| `--dimension stringSlice` | break the numbers down by a dimension, e.g. versionCode, countryCode, apiLevel, deviceModel (repeatable) |
+| `--fail-above string` | exit with code 7 if the first metric's newest value is above this, e.g. 1.09% or 0.0109 |
+| `--filter string` | extra filter on dimensions, e.g. 'countryCode = US OR countryCode = CA' |
+| `--from string` | first day of the window, YYYY-MM-DD (Pacific time) |
+| `--metric stringSlice` | metric to read (repeatable or comma-separated; default: see above) |
+| `--page-size int` | rows per page (API default: 1000, maximum 10000) |
+| `--page-token string` | page token from a previous response's nextPageToken |
+| `--paginate` | fetch all pages and merge them |
+| `--to string` | last day of the window, YYYY-MM-DD (default: the newest day with data) |
+| `--user-cohort string` | whose data to read: OS_PUBLIC (default), APP_TESTERS or OS_BETA |
+| `--version-code stringSlice` | only count these version codes (repeatable) |
+
+### playship vitals wakelocks
+
+The stuck wake lock rate is the share of users who had a wake lock held in
+the background for longer than 1 hour.
+
+Metrics shown by default: stuckBgWakelockRate, stuckBgWakelockRate28dUserWeighted, distinctUsers.
+All metrics: stuckBgWakelockRate, stuckBgWakelockRate7dUserWeighted, stuckBgWakelockRate28dUserWeighted, distinctUsers.
+
+Without date flags the window is the last 7 days of data, ending at the
+newest day Google Play has. --from and --to are inclusive dates in Pacific
+time; a --to later than the newest data is moved back to it.
+
+--fail-above sets a limit on the first metric, checked on the newest day
+or hour returned. Give it as the metric's own value (0.0109) or with a
+percent sign (1.09%). If any row is above the limit the command still
+prints the data and then exits with code 7. No data is not a pass: the
+command fails with exit code 1, because nothing could be checked.
+
+```
+playship vitals wakelocks [flags]
+```
+
+Examples:
+
+```bash
+playship vitals wakelocks
+playship vitals wakelocks --version-code 42 --dimension versionCode
+playship vitals wakelocks --from 2026-11-01 --to 2026-11-14 --dimension countryCode
+```
+
+| Flag | Description |
+| --- | --- |
+| `--days int` | days of data to read, ending at --to or at the newest data |
+| `--dimension stringSlice` | break the numbers down by a dimension, e.g. versionCode, countryCode, apiLevel, deviceModel (repeatable) |
+| `--fail-above string` | exit with code 7 if the first metric's newest value is above this, e.g. 1.09% or 0.0109 |
+| `--filter string` | extra filter on dimensions, e.g. 'countryCode = US OR countryCode = CA' |
+| `--from string` | first day of the window, YYYY-MM-DD (Pacific time) |
+| `--metric stringSlice` | metric to read (repeatable or comma-separated; default: see above) |
+| `--page-size int` | rows per page (API default: 1000, maximum 10000) |
+| `--page-token string` | page token from a previous response's nextPageToken |
+| `--paginate` | fetch all pages and merge them |
+| `--to string` | last day of the window, YYYY-MM-DD (default: the newest day with data) |
+| `--user-cohort string` | whose data to read: OS_PUBLIC (default), APP_TESTERS or OS_BETA |
+| `--version-code stringSlice` | only count these version codes (repeatable) |
+
+### playship vitals wakeups
+
+The excessive wakeup rate is the share of users who had more than 10
+wakeups per hour from the app's alarms (AlarmManager).
+
+Metrics shown by default: excessiveWakeupRate, excessiveWakeupRate28dUserWeighted, distinctUsers.
+All metrics: excessiveWakeupRate, excessiveWakeupRate7dUserWeighted, excessiveWakeupRate28dUserWeighted, distinctUsers.
+
+Without date flags the window is the last 7 days of data, ending at the
+newest day Google Play has. --from and --to are inclusive dates in Pacific
+time; a --to later than the newest data is moved back to it.
+
+--fail-above sets a limit on the first metric, checked on the newest day
+or hour returned. Give it as the metric's own value (0.0109) or with a
+percent sign (1.09%). If any row is above the limit the command still
+prints the data and then exits with code 7. No data is not a pass: the
+command fails with exit code 1, because nothing could be checked.
+
+```
+playship vitals wakeups [flags]
+```
+
+Examples:
+
+```bash
+playship vitals wakeups
+playship vitals wakeups --version-code 42 --dimension versionCode
+playship vitals wakeups --from 2026-11-01 --to 2026-11-14 --dimension countryCode
+```
+
+| Flag | Description |
+| --- | --- |
+| `--days int` | days of data to read, ending at --to or at the newest data |
+| `--dimension stringSlice` | break the numbers down by a dimension, e.g. versionCode, countryCode, apiLevel, deviceModel (repeatable) |
+| `--fail-above string` | exit with code 7 if the first metric's newest value is above this, e.g. 1.09% or 0.0109 |
+| `--filter string` | extra filter on dimensions, e.g. 'countryCode = US OR countryCode = CA' |
+| `--from string` | first day of the window, YYYY-MM-DD (Pacific time) |
+| `--metric stringSlice` | metric to read (repeatable or comma-separated; default: see above) |
+| `--page-size int` | rows per page (API default: 1000, maximum 10000) |
+| `--page-token string` | page token from a previous response's nextPageToken |
+| `--paginate` | fetch all pages and merge them |
+| `--to string` | last day of the window, YYYY-MM-DD (default: the newest day with data) |
+| `--user-cohort string` | whose data to read: OS_PUBLIC (default), APP_TESTERS or OS_BETA |
+| `--version-code stringSlice` | only count these version codes (repeatable) |
 

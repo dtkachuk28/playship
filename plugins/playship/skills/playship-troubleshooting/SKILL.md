@@ -5,7 +5,7 @@ description: Diagnose failed playship commands and stuck Google Play releases - 
 
 # When something fails
 
-Start from the exit code and Google's message. `playship` prints the API's own error and, for common cases, a `Hint:` line. Read both before trying anything.
+Start from the exit code and Google's message. `playship` prints the API's own error and, for the messages it recognises, a `Hint:` line with the real cause and the next step. Read both before trying anything, and trust the hint over the status: Google reports many unrelated refusals as `PERMISSION_DENIED`. The full list is in the repository's `docs/ERRORS.md`.
 
 ```bash
 playship <command> --debug      # adds each HTTP request and status code, on stderr
@@ -22,6 +22,7 @@ Do not retry a failed change with `--confirm` instead of `--dry-run`, and do not
 | 4 | Google Play rejected the request | Read Google's message; find it below |
 | 5 | `releases wait` timed out | Not a failure; the release is still in review |
 | 6 | Refused by a policy | Not a failure; see "Refused by the policy" below |
+| 7 | A vitals metric is above its `--fail-above` limit | Not a failure of the command; the data was printed, report it |
 | 1 | Anything else | Read the message |
 
 ## Refused by the policy (exit 6)

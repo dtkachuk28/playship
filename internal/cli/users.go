@@ -243,17 +243,10 @@ func checkExpiry(a *app, expires string) error {
 	if err != nil {
 		return usagef("--expires %q is not a time; want RFC 3339, e.g. 2027-01-31T00:00:00Z", expires)
 	}
-	if !t.After(a.clock()) {
+	if !t.After(a.now()) {
 		return usagef("--expires %s is in the past; Google Play only accepts a time in the future", expires)
 	}
 	return nil
-}
-
-func (a *app) clock() time.Time {
-	if a.Now != nil {
-		return a.Now()
-	}
-	return time.Now()
 }
 
 func newUsersCreateCmd(a *app, dev *developerFlag) *cobra.Command {

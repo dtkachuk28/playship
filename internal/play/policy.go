@@ -79,6 +79,10 @@ var (
 	editRoot = regexp.MustCompile(`^` + regexp.QuoteMeta(APIPrefix) + `/applications/[^/]+/edits$`)
 	// editItem matches one edit and anything inside it.
 	editItem = regexp.MustCompile(`^` + regexp.QuoteMeta(APIPrefix) + `/applications/[^/]+/edits/[^/:]+`)
+	// metricQuery matches a vitals metric set's query method. The
+	// Reporting API has no method that changes anything; its queries are
+	// POSTs only because they carry a body.
+	metricQuery = regexp.MustCompile(`^` + regexp.QuoteMeta(ReportingPrefix) + `/apps/[^/]+/[A-Za-z]+MetricSet:query$`)
 )
 
 // Check decides whether a request may be sent. path is the API path, as
@@ -97,6 +101,8 @@ func (p Policy) Check(method, path string) error {
 	switch {
 	case method == http.MethodPost && editRoot.MatchString(path):
 		return nil // open an edit
+	case IsMetricQuery(method, path):
+		return nil // read vitals
 	case method == http.MethodDelete && inEdit && rest == "":
 		return nil // discard an edit
 	case method == http.MethodPost && inEdit && rest == ":commit":

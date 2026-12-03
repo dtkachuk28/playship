@@ -13,13 +13,28 @@ playship publish --aab app-release.aab --track production --rollout 0.1 \
 - **Safe by default.** Anything that changes what is live needs `--confirm`. `--dry-run` asks Google Play to validate the change and then discards it.
 - **Scriptable.** JSON on stdout when piped, a table in a terminal, status messages on stderr, and meaningful exit codes.
 - **Works with AI assistants.** A built-in MCP server lets an assistant read your app's state and dry-run changes, without being able to ship unless you allow it.
+- **Errors that say what is wrong.** Google Play often answers with a terse message and a misleading status. playship recognises the common ones and prints the real cause and the next step; see [docs/ERRORS.md](docs/ERRORS.md).
 - **Faithful to the API.** JSON output is Google's response, unmodified, so the [API reference](https://developers.google.com/android-publisher/api-ref/rest) documents it.
 
 > **Status: early.** The command set below is implemented and covered by tests against a fake API server. It has not yet had wide use against real Play Console accounts, so try `--dry-run` first and please [report](https://github.com/dtkachuk28/playship/issues) anything that behaves differently from Play Console.
 
 ## Install
 
-**Prebuilt binary.** Download the archive for your system from the [latest release](https://github.com/dtkachuk28/playship/releases/latest), extract it, and put `playship` somewhere on your `PATH`. Archives are published for macOS, Linux and Windows, each for `amd64` and `arm64`, along with a `checksums.txt` of SHA-256 sums.
+**Install script** (macOS, Linux, and Git Bash on Windows). Downloads the latest release for your machine, checks it against the release's published SHA-256 sums, and installs it to `~/.local/bin`. Nothing is installed if the check fails, and no `sudo` is used:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/dtkachuk28/playship/main/install.sh | sh
+```
+
+Set `PLAYSHIP_VERSION` to pin a version and `PLAYSHIP_INSTALL_DIR` to choose the directory.
+
+**GitHub Actions.** One step installs it in a workflow; see [docs/CI.md](docs/CI.md):
+
+```yaml
+- uses: dtkachuk28/playship@v0.6.0
+```
+
+**Prebuilt binary, by hand.** Download the archive for your system from the [latest release](https://github.com/dtkachuk28/playship/releases/latest), extract it, and put `playship` somewhere on your `PATH`. Archives are published for macOS, Linux and Windows, each for `amd64` and `arm64`, along with a `checksums.txt` of SHA-256 sums.
 
 For example, on an Apple Silicon Mac. The first line looks up the latest version, so this always installs the current release:
 
@@ -88,6 +103,8 @@ Track names come from your app, so run `playship tracks list` to see them. The e
 | Keep the store listing in git, text and screenshots | `playship metadata pull --dir metadata --images`, then `playship metadata push --dir metadata --images --confirm` |
 | Replace screenshots | `playship images upload --language en-US --type phoneScreenshots --file 1.png --file 2.png --replace --confirm` |
 | Reply to a review | `playship reviews reply --review-id <id> --text "Thanks!" --confirm` |
+| Check crash and ANR rates, and stop a pipeline when they are too high | `playship vitals crashes --version-code 42 --fail-above 1.09%` |
+| See the top crashes of a release, with stack traces | `playship vitals issues --type crash --version-code 42 --days 7`, then `playship vitals reports --issue-id <id>` |
 | See who has access, invite a user, give them one app | `playship users list`, `playship users create --email dev@example.com --confirm`, `playship grants create --email dev@example.com --permission CAN_MANAGE_TRACK_APKS --confirm` |
 | See subscriptions, base plans, offers and one-time products | `playship subscriptions list`, `playship subscriptions offers`, `playship products list` |
 | Call any other API method | `playship api GET applications/{package}/subscriptions` |
@@ -157,6 +174,27 @@ Two rules from Google are worth knowing:
 - An account can have one open edit per app. Opening another one, which any `playship` command without `--edit` does (reads included), invalidates the first. `playship releases status` is the exception: it reads live state without an edit.
 - Changing the app in Play Console discards open edits.
 
+## Android vitals
+
+`playship vitals` reads crash and ANR rates, startup and battery metrics, and the crashes Google Play has grouped into issues. It only reads.
+
+```bash
+playship vitals crashes                                    # the last 7 days of data
+playship vitals crashes --version-code 42 --dimension versionCode
+playship vitals anrs --hourly                              # hourly data arrives sooner than daily
+playship vitals issues --type crash --days 7 --order-by "errorReportCount desc"
+```
+
+Vitals come from a second Google API, so two things have to be in place: the **Google Play Developer Reporting API** is enabled in the service account's Google Cloud project, and the account has **View app information and download bulk reports** for the app in Play Console.
+
+What to know about the numbers:
+
+- **Rates are fractions of users, as Google sends them:** `0.0109` is 1.09%. Each command's `--help` names the metrics it asks for. Play Console shows different metrics on different pages, often a 28-day average, so compare like with like.
+- **The window always ends where the data does.** Google Play rejects a query with no dates, and one that ends after the newest data. `playship` asks how fresh the data is first and ends the window there; daily data is counted in Pacific time and arrives a day or two late.
+- **Empty is not zero.** Google Play leaves out rows with too few users, so a small app, or a release at a low rollout fraction, may return nothing.
+
+`--fail-above` turns a rate into a gate: the command prints the data and exits with code 7 when the newest value is above the limit, and with code 1 when there was no data to judge. See [docs/CI.md](docs/CI.md#checking-vitals-before-widening-a-rollout).
+
 ## Output and scripting
 
 - **Format:** JSON when stdout is piped, a table in a terminal. Override with `--output json|table` or `PLAYSHIP_OUTPUT`. Add `--pretty` to indent JSON.
@@ -172,6 +210,7 @@ Two rules from Google are worth knowing:
   | 4 | Google Play API rejected the request |
   | 5 | `releases wait` timed out before the release reached the target |
   | 6 | Refused by the policy in force (`PLAYSHIP_POLICY` or the profile) |
+  | 7 | A vitals metric was above the limit given with `--fail-above` |
 
 ```bash
 # Version codes on the production track
@@ -217,9 +256,8 @@ Not built yet, and good places to contribute:
 
 - Creating and changing subscriptions, base plans, offers and one-time products (reading them is supported)
 - Orders, purchases and voided purchases
-- Android vitals through the Play Developer Reporting API
 - Generated APK downloads, device tier configs, app recovery, data safety forms
-- A Homebrew formula and an install script
+- A Homebrew formula
 - Keychain storage on Windows and Linux (macOS is supported; elsewhere use `--key-command`)
 
 Until a command exists, `playship api` can call any method directly.

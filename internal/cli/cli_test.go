@@ -195,9 +195,11 @@ func setTestEnv(t *testing.T, srv *httptest.Server, pkg string) {
 	t.Setenv(EnvDebug, "")
 	if srv != nil {
 		t.Setenv(EnvBaseURL, srv.URL)
+		t.Setenv(EnvReportingBaseURL, srv.URL)
 	} else {
 		// No test may reach the real API.
 		t.Setenv(EnvBaseURL, "http://127.0.0.1:1")
+		t.Setenv(EnvReportingBaseURL, "http://127.0.0.1:1")
 	}
 }
 
@@ -776,6 +778,28 @@ func TestMetadataPullRejectsUnsafeLanguage(t *testing.T) {
 	}
 }
 
+// A missing declaration in Play Console is answered with 403, and its
+// message mentions permissions. Other tools reported it as a problem with
+// the service account, which cost their users hours. It is a rejected
+// change: exit code 4, and a hint that points at the declaration.
+func TestMissingDeclarationIsNotReportedAsAPermissionProblem(t *testing.T) {
+	f, srv := newFakePlay(t)
+	f.on("POST "+editPath+":validate", 403, `{"error":{"code":403,"message":"You must let us know whether your app uses any Foreground Service permissions.","status":"PERMISSION_DENIED"}}`)
+	f.on("GET "+editPath+"/tracks/production", 200, `{"track":"production","releases":[]}`)
+	f.on("PUT "+editPath+"/tracks/production", 200, `{"track":"production"}`)
+
+	res := run(t, srv, "releases", "create", "--track", "production", "--version-code", "9", "--dry-run")
+	if res.code != ExitAPI {
+		t.Errorf("exit = %d, want %d", res.code, ExitAPI)
+	}
+	if !strings.Contains(res.stderr, "Foreground Service permissions") || !strings.Contains(res.stderr, "Policy > App content") {
+		t.Errorf("stderr = %q", res.stderr)
+	}
+	if strings.Contains(res.stderr, "Users and permissions") {
+		t.Errorf("stderr blames the account: %q", res.stderr)
+	}
+}
+
 // Seen against the real API: re-uploading a build is answered with 403
 // PERMISSION_DENIED. That is a rejected upload, not an access problem.
 func TestRejectedUploadIsNotReportedAsAPermissionProblem(t *testing.T) {
@@ -821,6 +845,7 @@ func (s *session) run(args ...string) result {
 	}
 	s.t.Setenv(config.EnvPath, s.cfg)
 	s.t.Setenv(EnvBaseURL, s.srv.URL)
+	s.t.Setenv(EnvReportingBaseURL, s.srv.URL)
 	for name, value := range s.extraEnv {
 		s.t.Setenv(name, value)
 	}
@@ -1550,7 +1575,7 @@ func TestListingQuotaIsNotAPermissionError(t *testing.T) {
 	if res.code != ExitAPI {
 		t.Errorf("exit = %d, want %d", res.code, ExitAPI)
 	}
-	if !strings.Contains(res.stderr, "limits how often") || strings.Contains(res.stderr, "Users and permissions") {
+	if !strings.Contains(res.stderr, "small quota of its own") || strings.Contains(res.stderr, "Users and permissions") {
 		t.Errorf("stderr = %q", res.stderr)
 	}
 }

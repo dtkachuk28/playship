@@ -94,7 +94,7 @@ func TestPermissionDeniedDependsOnTheMessage(t *testing.T) {
 		{"unauthenticated", 401, `{"error":{"code":401,"message":"Invalid Credentials","status":"UNAUTHENTICATED"}}`, true, "auth status --validate"},
 		{"server error", 500, `{"error":{"code":500,"message":"Internal error encountered.","status":"INTERNAL"}}`, false, "server error"},
 		{"bad request", 400, `{"error":{"code":400,"message":"Invalid value","status":"INVALID_ARGUMENT"}}`, false, ""},
-		{"listing quota", 403, `{"error":{"code":403,"message":"Listing releases quota exceeded.","status":"PERMISSION_DENIED"}}`, false, "limits how often"},
+		{"listing quota", 403, `{"error":{"code":403,"message":"Listing releases quota exceeded.","status":"PERMISSION_DENIED"}}`, false, "small quota of its own"},
 		{"rate limited", 429, `{"error":{"code":429,"message":"Quota exceeded","status":"RESOURCE_EXHAUSTED"}}`, false, "limits how often"},
 		{"unknown track", 404, `{"error":{"code":404,"message":"Track not found: nonexistent.","status":"NOT_FOUND"}}`, false, "tracks list"},
 	}

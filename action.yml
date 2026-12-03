@@ -1,0 +1,44 @@
+name: Set up playship
+description: Install the playship CLI for Google Play, verified against the release's checksums, and add it to PATH.
+author: Dmytro Tkachuk
+branding:
+  icon: upload-cloud
+  color: green
+
+inputs:
+  version:
+    description: >-
+      Version to install, for example 0.5.0 or v0.5.0, or "latest". By default
+      the action installs the version it was referenced by (for example
+      dtkachuk28/playship@v0.5.0 installs 0.5.0), and the latest release when
+      it was referenced by a branch or a commit.
+    required: false
+    default: ""
+
+outputs:
+  version:
+    description: The version that was installed.
+    value: ${{ steps.install.outputs.version }}
+
+runs:
+  using: composite
+  steps:
+    - id: install
+      shell: bash
+      env:
+        REQUESTED_VERSION: ${{ inputs.version }}
+        ACTION_REF: ${{ github.action_ref }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: |
+        version="$REQUESTED_VERSION"
+        if [ -z "$version" ]; then
+          case "$ACTION_REF" in
+            v[0-9]*.[0-9]*.[0-9]*) version="$ACTION_REF" ;;
+            *) version="latest" ;;
+          esac
+        fi
+        dir="${RUNNER_TEMP:-/tmp}/playship-bin"
+        PLAYSHIP_VERSION="$version" PLAYSHIP_INSTALL_DIR="$dir" sh "$ACTION_PATH/install.sh"
+        echo "$dir" >> "$GITHUB_PATH"
+        installed=$("$dir/playship" --version | awk '{print $2}')
+        echo "version=$installed" >> "$GITHUB_OUTPUT"

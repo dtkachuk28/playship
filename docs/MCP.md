@@ -57,7 +57,7 @@ To pin the app or the profile, add flags: `"args": ["mcp", "--package", "com.exa
 
 ## Tools
 
-Every tool takes an optional `package`. Results are the Play Developer API's JSON responses.
+Every tool takes an optional `package`. Results are Google's JSON responses: the Play Developer API's, and for vitals the Play Developer Reporting API's.
 
 | Area | Tools |
 | --- | --- |
@@ -68,6 +68,7 @@ Every tool takes an optional `package`. Results are the Play Developer API's JSO
 | Store listing, change | `listings_update`, `images_upload`, `metadata_push` |
 | Store listing to files | `metadata_pull` (writes files on your machine, changes nothing on Google Play) |
 | Reviews | `reviews_list`, `reviews_reply` |
+| Android vitals, read | `vitals_crashes`, `vitals_anrs`, `vitals_issues`, `vitals_reports` |
 | Monetization, read | `subscriptions_list`, `subscriptions_get`, `subscriptions_offers`, `products_list`, `products_get` |
 
 Tools that take file paths (`publish`, `images_upload`, `metadata_pull`, `metadata_push`) read and write on the machine where the server runs.
@@ -78,6 +79,7 @@ Tools that take file paths (`publish`, `images_upload`, `metadata_pull`, `metada
 - "Dry-run publishing `app-release.aab` to internal testing with these release notes."
 - "Compare the store listing in `metadata/` with what is on Google Play."
 - "Show me this week's one-star reviews and draft replies." (Posting them needs `--allow-apply`.)
+- "Is the new version crashing more than the last one? Show me its top crashes."
 
 ## Status
 
