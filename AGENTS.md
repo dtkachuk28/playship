@@ -9,11 +9,13 @@ This file orients AI coding agents working in this repository. Humans should sta
 ## Commands to run
 
 ```bash
-make check    # gofmt check, go vet, tests with -race, docs up to date. Run before finishing.
+make check    # gofmt check, go vet, go.mod tidy, tests with -race, docs up to date. Run before finishing.
 make test     # tests only
 make docs     # regenerate docs/COMMANDS.md after changing any command, flag or help text
 make build    # ./bin/playship
 ```
+
+A clone may have the hooks in `.githooks` enabled (`make hooks`): pre-commit checks staged changes for private keys, formatting and stale docs, and pre-push runs `make check`. Fix what a hook reports; do not bypass it with `--no-verify`.
 
 ## Where things live
 

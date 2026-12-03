@@ -1,0 +1,46 @@
+#!/bin/sh
+# Fast checks on what is staged. Enable with `make hooks`.
+# Skip once with `git commit --no-verify`.
+set -eu
+
+fail=0
+staged() { git diff --cached --no-ext-diff --name-only --diff-filter=ACMR "$@"; }
+
+# 1. Key material. A service account key can publish apps, so stop one before
+#    it reaches local history. Tests generate their keys at run time, so a real
+#    key block or key id never belongs in a commit.
+key_pattern='-----BEGIN [A-Z ]*PRIVATE KEY-----|"private_key_id"[[:space:]]*:[[:space:]]*"[0-9a-f]{40}"'
+added() { git diff --cached --no-ext-diff --no-color -U0 --diff-filter=ACMR "$@" | grep -E '^\+' || true; }
+
+if added | grep -Eq -e "$key_pattern"; then
+	echo "pre-commit: staged changes contain what looks like a private key:" >&2
+	staged | while IFS= read -r f; do
+		if added -- "$f" | grep -Eq -e "$key_pattern"; then echo "  $f" >&2; fi
+	done
+	echo "Unstage it. If the key is real, delete it in Google Cloud Console; see SECURITY.md." >&2
+	fail=1
+fi
+
+# 2. Formatting, checked on the staged content rather than the working tree.
+unformatted=$(staged -- '*.go' | while IFS= read -r f; do
+	if [ -n "$(git show ":$f" | gofmt -l 2>&1)" ]; then echo "  $f"; fi
+done)
+if [ -n "$unformatted" ]; then
+	echo "pre-commit: run 'make fmt' and stage the result:" >&2
+	echo "$unformatted" >&2
+	fail=1
+fi
+
+# 3. Command reference. The generator reads the working tree, so with a
+#    partly staged change this can disagree with CI; `make check` settles it.
+if git diff --cached --no-ext-diff --name-only | grep -Eq '\.go$|^go\.(mod|sum)$|^docs/COMMANDS\.md$'; then
+	tmp=$(mktemp)
+	trap 'rm -f "$tmp"' EXIT
+	go run ./internal/tools/gendocs "$tmp"
+	if ! git show :docs/COMMANDS.md | cmp -s - "$tmp"; then
+		echo "pre-commit: docs/COMMANDS.md is out of date; run 'make docs' and stage the result." >&2
+		fail=1
+	fi
+fi
+
+exit "$fail"

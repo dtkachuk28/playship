@@ -1,7 +1,7 @@
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X main.version=$(VERSION)
 
-.PHONY: build install test lint fmt fmt-check vet docs docs-check check clean help
+.PHONY: build install test lint fmt fmt-check vet tidy-check docs docs-check check hooks clean help
 
 ## build: compile ./bin/playship
 build:
@@ -31,6 +31,10 @@ fmt:
 fmt-check:
 	@unformatted="$$(gofmt -l .)"; if [ -n "$$unformatted" ]; then echo "Run 'make fmt' on:"; echo "$$unformatted"; exit 1; fi
 
+## tidy-check: fail if go.mod or go.sum is not tidy
+tidy-check:
+	@go mod tidy -diff || (echo "go.mod or go.sum is not tidy; run 'go mod tidy' and commit the result"; exit 1)
+
 ## docs: regenerate docs/COMMANDS.md from the built-in help
 docs:
 	go run ./internal/tools/gendocs docs/COMMANDS.md
@@ -40,7 +44,11 @@ docs-check: docs
 	@git diff --exit-code -- docs/COMMANDS.md || (echo "docs/COMMANDS.md is out of date; run 'make docs' and commit the result"; exit 1)
 
 ## check: everything CI runs
-check: fmt-check vet test docs-check
+check: fmt-check vet tidy-check test docs-check
+
+## hooks: enable the git hooks in .githooks for this clone
+hooks:
+	git config core.hooksPath .githooks
 
 ## clean: remove build output
 clean:
