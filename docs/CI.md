@@ -35,7 +35,7 @@ jobs:
           go-version: stable
 
       - name: Install playship
-        run: go install github.com/dtkachuk28/Google-Play-Console-CLI/cmd/playship@latest
+        run: go install github.com/dtkachuk28/playship/cmd/playship@latest
 
       - name: Publish
         run: |
@@ -61,7 +61,7 @@ Pin `@latest` to a released version once you depend on it.
 
 `playship` reads Application Default Credentials, so it is designed to work with workload identity federation and no long-lived key. With [`google-github-actions/auth`](https://github.com/google-github-actions/auth), authenticate as a service account that is invited in Play Console; the action sets `GOOGLE_APPLICATION_CREDENTIALS`, which `playship` reads.
 
-This path has not been tested end to end yet. If you try it, please [open an issue](https://github.com/dtkachuk28/Google-Play-Console-CLI/issues) with what you find, whether it worked or not.
+This path has not been tested end to end yet. If you try it, please [open an issue](https://github.com/dtkachuk28/playship/issues) with what you find, whether it worked or not.
 
 ## Tips
 

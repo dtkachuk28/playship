@@ -4,7 +4,7 @@ This file orients AI coding agents working in this repository. Humans should sta
 
 ## What this is
 
-`playship` is a Go CLI for the Google Play Developer API (androidpublisher v3). Module path: `github.com/dtkachuk28/Google-Play-Console-CLI`. Entry point: `cmd/playship`.
+`playship` is a Go CLI for the Google Play Developer API (androidpublisher v3). Module path: `github.com/dtkachuk28/playship`. Entry point: `cmd/playship`.
 
 ## Commands to run
 

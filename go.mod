@@ -1,4 +1,4 @@
-module github.com/dtkachuk28/Google-Play-Console-CLI
+module github.com/dtkachuk28/playship
 
 go 1.26.0
 

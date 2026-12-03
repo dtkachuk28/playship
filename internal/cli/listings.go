@@ -9,9 +9,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/dtkachuk28/Google-Play-Console-CLI/internal/metadata"
-	"github.com/dtkachuk28/Google-Play-Console-CLI/internal/output"
-	"github.com/dtkachuk28/Google-Play-Console-CLI/internal/play"
+	"github.com/dtkachuk28/playship/internal/metadata"
+	"github.com/dtkachuk28/playship/internal/output"
+	"github.com/dtkachuk28/playship/internal/play"
 )
 
 func requireLanguage(lang string) error {

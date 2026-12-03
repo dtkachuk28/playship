@@ -12,7 +12,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 
-	"github.com/dtkachuk28/Google-Play-Console-CLI/internal/cli"
+	"github.com/dtkachuk28/playship/internal/cli"
 )
 
 func main() {

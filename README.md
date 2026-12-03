@@ -14,21 +14,21 @@ playship publish --aab app-release.aab --track production --rollout 0.1 \
 - **Scriptable.** JSON on stdout when piped, a table in a terminal, status messages on stderr, and meaningful exit codes.
 - **Faithful to the API.** JSON output is Google's response, unmodified, so the [API reference](https://developers.google.com/android-publisher/api-ref/rest) documents it.
 
-> **Status: early.** The command set below is implemented and covered by tests against a fake API server. It has not yet had wide use against real Play Console accounts, so try `--dry-run` first and please [report](https://github.com/dtkachuk28/Google-Play-Console-CLI/issues) anything that behaves differently from Play Console.
+> **Status: early.** The command set below is implemented and covered by tests against a fake API server. It has not yet had wide use against real Play Console accounts, so try `--dry-run` first and please [report](https://github.com/dtkachuk28/playship/issues) anything that behaves differently from Play Console.
 
 ## Install
 
 Releases with prebuilt binaries are not published yet. For now, install with Go 1.26 or newer:
 
 ```bash
-go install github.com/dtkachuk28/Google-Play-Console-CLI/cmd/playship@latest
+go install github.com/dtkachuk28/playship/cmd/playship@latest
 ```
 
 Or build from source:
 
 ```bash
-git clone https://github.com/dtkachuk28/Google-Play-Console-CLI.git
-cd Google-Play-Console-CLI
+git clone https://github.com/dtkachuk28/playship.git
+cd playship
 make build        # writes ./bin/playship
 ```
 

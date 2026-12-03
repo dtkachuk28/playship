@@ -5,7 +5,7 @@ import (
 	"os"
 	"runtime/debug"
 
-	"github.com/dtkachuk28/Google-Play-Console-CLI/internal/cli"
+	"github.com/dtkachuk28/playship/internal/cli"
 )
 
 // version is set at build time with -ldflags "-X main.version=...".

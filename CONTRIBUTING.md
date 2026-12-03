@@ -7,8 +7,8 @@ Thanks for helping. Bug reports, documentation fixes and new commands are all we
 You need Go 1.26 or newer.
 
 ```bash
-git clone https://github.com/dtkachuk28/Google-Play-Console-CLI.git
-cd Google-Play-Console-CLI
+git clone https://github.com/dtkachuk28/playship.git
+cd playship
 make build     # ./bin/playship
 make check     # formatting, vet, tests and docs: everything CI runs
 ```
@@ -102,6 +102,6 @@ By contributing you agree that your contribution is licensed under the [MIT Lice
 
 ## Reporting bugs and asking for features
 
-Open an [issue](https://github.com/dtkachuk28/Google-Play-Console-CLI/issues). For bugs, include the command you ran, the output with `--debug`, the `playship version` output, and what you expected. Remove package names or other details you would rather keep private.
+Open an [issue](https://github.com/dtkachuk28/playship/issues). For bugs, include the command you ran, the output with `--debug`, the `playship version` output, and what you expected. Remove package names or other details you would rather keep private.
 
 Report security problems privately; see [SECURITY.md](SECURITY.md).

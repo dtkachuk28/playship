@@ -6,7 +6,7 @@
 
 Please do not open a public issue for security problems.
 
-Report privately through GitHub: open the repository's **Security** tab and choose **Report a vulnerability**, or use [this link](https://github.com/dtkachuk28/Google-Play-Console-CLI/security/advisories/new).
+Report privately through GitHub: open the repository's **Security** tab and choose **Report a vulnerability**, or use [this link](https://github.com/dtkachuk28/playship/security/advisories/new).
 
 Include what you found, how to reproduce it, and the version (`playship version`). You should get a response within a week. Once a fix is released, the report is disclosed and you are credited unless you prefer otherwise.
 

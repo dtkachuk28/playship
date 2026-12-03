@@ -14,8 +14,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/dtkachuk28/Google-Play-Console-CLI/internal/auth"
-	"github.com/dtkachuk28/Google-Play-Console-CLI/internal/config"
+	"github.com/dtkachuk28/playship/internal/auth"
+	"github.com/dtkachuk28/playship/internal/config"
 )
 
 const (
