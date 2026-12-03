@@ -202,6 +202,8 @@ Get started:
 		newDetailsCmd(a),
 		newTestersCmd(a),
 		newReviewsCmd(a),
+		newSubscriptionsCmd(a),
+		newProductsCmd(a),
 		newAPICmd(a),
 		newVersionCmd(a),
 	)

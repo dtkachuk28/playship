@@ -1399,3 +1399,97 @@ func TestMetadataPushImages(t *testing.T) {
 		}
 	})
 }
+
+func TestSubscriptionsAndProductsRead(t *testing.T) {
+	subs := "GET " + appPrefix + "/subscriptions"
+	tests := []struct {
+		name  string
+		args  []string
+		route string
+		body  string
+		call  string
+		table []string
+	}{
+		{"subscriptions list", []string{"subscriptions", "list", "--page-size", "5"}, subs,
+			`{"subscriptions":[{"productId":"premium","basePlans":[{"basePlanId":"monthly","state":"ACTIVE"},{"basePlanId":"yearly","state":"DRAFT"}],"listings":[{"languageCode":"en-US","title":"Premium"}]}]}`,
+			subs + "?pageSize=5", []string{"premium", "monthly (active), yearly (draft)", "en-US"}},
+		{"subscriptions get", []string{"subscriptions", "get", "--product-id", "premium"}, subs + "/premium",
+			`{"productId":"premium","packageName":"com.example.app"}`, subs + "/premium", []string{"productId", "premium"}},
+		{"every offer in the app", []string{"subscriptions", "offers"}, subs + "/-/basePlans/-/offers",
+			`{"subscriptionOffers":[{"productId":"premium","basePlanId":"monthly","offerId":"trial","state":"ACTIVE"}]}`,
+			subs + "/-/basePlans/-/offers", []string{"premium", "monthly", "trial", "active"}},
+		{"offers of one base plan", []string{"subscriptions", "offers", "--product-id", "premium", "--base-plan-id", "monthly"}, subs + "/premium/basePlans/monthly/offers",
+			`{"subscriptionOffers":[]}`, subs + "/premium/basePlans/monthly/offers", []string{"OFFER ID"}},
+		{"products list", []string{"products", "list"}, "GET " + appPrefix + "/oneTimeProducts",
+			`{"oneTimeProducts":[{"productId":"coins","purchaseOptions":[{"purchaseOptionId":"buy","state":"ACTIVE"}],"listings":[{"languageCode":"en-US"},{"languageCode":"de-DE"}]}]}`,
+			"GET " + appPrefix + "/oneTimeProducts", []string{"coins", "buy (active)", "en-US, de-DE"}},
+		{"products get", []string{"products", "get", "--product-id", "coins"}, "GET " + appPrefix + "/oneTimeProducts/coins",
+			`{"productId":"coins"}`, "GET " + appPrefix + "/oneTimeProducts/coins", []string{"coins"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f, srv := newFakePlay(t)
+			f.on(tt.route, 200, tt.body)
+
+			res := run(t, srv, tt.args...)
+			if res.code != ExitOK {
+				t.Fatalf("exit %d: %s", res.code, res.stderr)
+			}
+			// JSON is the API response, unmodified; reading never opens an edit.
+			if res.stdout != tt.body+"\n" {
+				t.Errorf("stdout = %q\nwant     %q", res.stdout, tt.body+"\n")
+			}
+			f.assertCalls(tt.call)
+
+			table := run(t, srv, append(tt.args, "--output", "table")...)
+			for _, want := range tt.table {
+				if !strings.Contains(table.stdout, want) {
+					t.Errorf("table output missing %q:\n%s", want, table.stdout)
+				}
+			}
+		})
+	}
+}
+
+func TestMonetizationPaginate(t *testing.T) {
+	f, srv := newFakePlay(t)
+	route := "GET " + appPrefix + "/subscriptions"
+	f.on(route, 200, `{"subscriptions":[{"productId":"a","z":1}],"nextPageToken":"p2"}`)
+	f.on(route+"?pageToken=p2", 200, `{"subscriptions":[{"productId":"b","z":2}],"nextPageToken":"p3"}`)
+	f.on(route+"?pageToken=p3", 200, `{"subscriptions":[{"productId":"c","z":3}]}`)
+
+	res := run(t, srv, "subscriptions", "list", "--paginate")
+	if res.code != ExitOK {
+		t.Fatalf("exit %d: %s", res.code, res.stderr)
+	}
+	// Items from every page, each exactly as the API sent it.
+	if want := `{"subscriptions":[{"productId":"a","z":1},{"productId":"b","z":2},{"productId":"c","z":3}]}` + "\n"; res.stdout != want {
+		t.Errorf("stdout = %q\nwant     %q", res.stdout, want)
+	}
+	f.assertCalls(route, route+"?pageToken=p2", route+"?pageToken=p3")
+}
+
+func TestMonetizationUsageErrors(t *testing.T) {
+	tests := []struct {
+		args []string
+		want string
+	}{
+		{[]string{"subscriptions", "get"}, "--product-id is required"},
+		{[]string{"products", "get"}, "--product-id is required"},
+		{[]string{"subscriptions", "offers", "--base-plan-id", "monthly"}, "--base-plan-id needs --product-id"},
+		{[]string{"subscriptions", "list", "--page-size", "0"}, "--page-size must be at least 1"},
+		{[]string{"products", "list", "--paginate", "--page-token", "p2"}, "cannot be combined"},
+	}
+	for _, tt := range tests {
+		t.Run(strings.Join(tt.args, " "), func(t *testing.T) {
+			f, srv := newFakePlay(t)
+			res := run(t, srv, tt.args...)
+			if res.code != ExitUsage || !strings.Contains(res.stderr, tt.want) {
+				t.Errorf("exit %d, stderr %q", res.code, res.stderr)
+			}
+			if len(f.calls) != 0 {
+				t.Errorf("made API calls: %v", f.calls)
+			}
+		})
+	}
+}
