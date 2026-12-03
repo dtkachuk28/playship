@@ -24,6 +24,7 @@ A clone may have the hooks in `.githooks` enabled (`make hooks`): pre-commit che
 | `internal/cli/root.go` | Global flags, exit codes, `withEdit`, `editFlags`, output helpers |
 | `internal/cli/*.go` | One file per command group |
 | `internal/cli/cli_test.go` | End-to-end command tests against `fakePlay` |
+| `internal/cli/mcp.go`, `mcp_tools.go` | MCP server: a table mapping tools to commands; add a row to expose a command |
 | `internal/play/client.go` | HTTP, retries, `APIError` and its hints |
 | `internal/play/upload.go` | Simple and resumable uploads |
 | `internal/play/release.go` | Release validation and staged-rollout transitions |

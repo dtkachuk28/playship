@@ -50,6 +50,7 @@ Every command also documents itself: `playship <command> --help`.
   - [`playship listings get`](#playship-listings-get): Show the store listing for one language
   - [`playship listings list`](#playship-listings-list): List store listings for all languages
   - [`playship listings update`](#playship-listings-update): Update fields of one language's store listing
+- [`playship mcp`](#playship-mcp): Run as an MCP server, so AI assistants can use playship
 - [`playship metadata`](#playship-metadata): Sync store listings with files in your repository
   - [`playship metadata pull`](#playship-metadata-pull): Download all store listings into a directory
   - [`playship metadata push`](#playship-metadata-push): Upload store listings from a directory
@@ -603,6 +604,45 @@ playship listings update --language de-DE --full-description-file de.txt --confi
 | `--short-description string` | short description |
 | `--title string` | app title |
 | `--video string` | promo YouTube video URL |
+
+### playship mcp
+
+Run a Model Context Protocol (MCP) server on standard input and output.
+MCP is how assistants such as Claude, ChatGPT and other agents connect to
+tools; this exposes playship's commands to them.
+
+By default the assistant can read everything and DRY-RUN changes: Google
+Play validates a change and discards it. It cannot apply anything.
+
+  --allow-apply   let the assistant apply changes when it passes
+                  "apply": true on a tool call, and offer the tools that
+                  have no dry run (replying to reviews)
+  --read-only     offer only tools that read from Google Play
+
+The server uses the same credentials and package as the command line: the
+active profile, or the PLAYSHIP_* environment variables.
+
+To add it to an assistant, register this command as a local (stdio) MCP
+server. For Claude Code:
+
+  claude mcp add playship -- playship mcp
+
+```
+playship mcp [flags]
+```
+
+Examples:
+
+```bash
+playship mcp
+playship mcp --read-only --package com.example.app
+playship mcp --allow-apply
+```
+
+| Flag | Description |
+| --- | --- |
+| `--allow-apply` | let the assistant apply changes to Google Play |
+| `--read-only` | offer only tools that read from Google Play |
 
 ### playship metadata
 

@@ -1,0 +1,173 @@
+package cli
+
+// The MCP tools are a declarative table over the command tree: each tool
+// names a playship command and maps its arguments to that command's flags.
+// A tool call runs the command in-process, so flag validation, the edit
+// lifecycle and the safety gates are exactly those of the CLI.
+
+// toolMode says what a tool can change.
+type toolMode int
+
+const (
+	// toolRead only reads from Google Play.
+	toolRead toolMode = iota
+	// toolLocal reads from Google Play and writes files on this machine.
+	toolLocal
+	// toolEdit changes Google Play through an edit. It runs with --dry-run
+	// unless the caller passes apply and the server allows applying.
+	toolEdit
+	// toolImmediate changes Google Play at once, with no dry run. It is
+	// only offered when the server allows applying.
+	toolImmediate
+)
+
+// Parameter types, as JSON Schema type names. An "array" is of strings.
+const (
+	typeString  = "string"
+	typeNumber  = "number"
+	typeInteger = "integer"
+	typeBoolean = "boolean"
+	typeArray   = "array"
+)
+
+// toolParam maps one tool argument to one command flag.
+type toolParam struct {
+	Name     string // argument name, snake_case
+	Flag     string // command flag, without the leading dashes
+	Type     string
+	Desc     string
+	Required bool
+}
+
+type toolSpec struct {
+	Name    string
+	Title   string
+	Desc    string
+	Command []string
+	Mode    toolMode
+	Params  []toolParam
+}
+
+func str(name, flag, desc string) toolParam {
+	return toolParam{Name: name, Flag: flag, Type: typeString, Desc: desc}
+}
+
+func req(p toolParam) toolParam {
+	p.Required = true
+	return p
+}
+
+var (
+	paramTrack    = str("track", "track", "Track identifier, e.g. production or internal. Use tracks_list to see the app's tracks.")
+	paramLanguage = str("language", "language", "Language tag, e.g. en-US.")
+	paramPaginate = toolParam{Name: "paginate", Flag: "paginate", Type: typeBoolean, Desc: "Fetch every page and merge the results."}
+	paramVersion  = str("version_code", "version-code", "Select the release that contains this version code.")
+	paramStatus   = str("status", "status", "Release status: draft, inProgress, halted or completed. Defaults to completed, or inProgress when rollout is set.")
+	paramRollout  = toolParam{Name: "rollout", Flag: "rollout", Type: typeNumber, Desc: "Staged rollout fraction, greater than 0 and less than 1, e.g. 0.1 for 10%."}
+	paramNotes    = toolParam{Name: "notes", Flag: "notes", Type: typeArray, Desc: `Release notes, one entry per language, each as "language=text", e.g. "en-US=Bug fixes".`}
+	paramName     = str("name", "name", "Release name. Google Play generates one from the version name if omitted.")
+	paramImages   = toolParam{Name: "images", Flag: "images", Type: typeBoolean, Desc: "Include screenshots and graphics, not just listing text."}
+	paramImgType  = str("type", "type", "Image type: phoneScreenshots, sevenInchScreenshots, tenInchScreenshots, tvScreenshots, wearScreenshots, icon, featureGraphic or tvBanner.")
+)
+
+// mcpTools is every tool the server can offer.
+var mcpTools = []toolSpec{
+	// Reading.
+	{Name: "auth_status", Title: "Show credentials in use", Mode: toolRead, Command: []string{"auth", "status"},
+		Desc:   "Show which Google Play credentials and package playship is using. Never returns key material.",
+		Params: []toolParam{{Name: "validate", Flag: "validate", Type: typeBoolean, Desc: "Contact Google to confirm the credentials work and can read the app."}}},
+	{Name: "tracks_list", Title: "List tracks and releases", Mode: toolRead, Command: []string{"tracks", "list"},
+		Desc: "List every release track of the app with the releases on it: status, version codes, rollout fraction and release notes."},
+	{Name: "releases_status", Title: "Show review state of releases", Mode: toolRead, Command: []string{"releases", "status"},
+		Desc:   "Show each release on a track with its lifecycle state: draft, not sent for review, in review, approved, rejected or published.",
+		Params: []toolParam{paramTrack}},
+	{Name: "bundles_list", Title: "List uploaded app bundles", Mode: toolRead, Command: []string{"bundles", "list"},
+		Desc: "List the Android App Bundles uploaded for the app, with version codes and hashes."},
+	{Name: "listings_list", Title: "List store listings", Mode: toolRead, Command: []string{"listings", "list"},
+		Desc: "List the store listing text (title, short and full description, video) for every language."},
+	{Name: "listings_get", Title: "Show one store listing", Mode: toolRead, Command: []string{"listings", "get"},
+		Desc: "Show the store listing text for one language.", Params: []toolParam{req(paramLanguage)}},
+	{Name: "details_get", Title: "Show app contact details", Mode: toolRead, Command: []string{"details", "get"},
+		Desc: "Show the app's user-visible contact email, phone, website and default language."},
+	{Name: "images_list", Title: "List store images", Mode: toolRead, Command: []string{"images", "list"},
+		Desc: "List the images of one type for one language, with IDs, hashes and preview URLs.", Params: []toolParam{req(paramLanguage), req(paramImgType)}},
+	{Name: "reviews_list", Title: "List recent reviews", Mode: toolRead, Command: []string{"reviews", "list"},
+		Desc: "List user reviews from the last week that have a comment. Google Play does not return older reviews.",
+		Params: []toolParam{
+			{Name: "max_results", Flag: "max-results", Type: typeInteger, Desc: "Reviews per page, 1 to 100."},
+			str("translation_language", "translation-language", "Translate review text into this language, e.g. en."),
+			paramPaginate,
+		}},
+	{Name: "subscriptions_list", Title: "List subscriptions", Mode: toolRead, Command: []string{"subscriptions", "list"},
+		Desc: "List the app's subscriptions with their base plans and listings.", Params: []toolParam{paramPaginate}},
+	{Name: "subscriptions_get", Title: "Show one subscription", Mode: toolRead, Command: []string{"subscriptions", "get"},
+		Desc: "Show one subscription in full.", Params: []toolParam{req(str("product_id", "product-id", "Subscription product ID."))}},
+	{Name: "subscriptions_offers", Title: "List subscription offers", Mode: toolRead, Command: []string{"subscriptions", "offers"},
+		Desc: "List subscription offers: all of them, or those of one subscription or one base plan.",
+		Params: []toolParam{
+			str("product_id", "product-id", "Only offers of this subscription."),
+			str("base_plan_id", "base-plan-id", "Only offers of this base plan. Needs product_id."),
+			paramPaginate,
+		}},
+	{Name: "products_list", Title: "List one-time products", Mode: toolRead, Command: []string{"products", "list"},
+		Desc: "List the app's one-time products (in-app purchases that are not subscriptions) with their purchase options.", Params: []toolParam{paramPaginate}},
+	{Name: "products_get", Title: "Show one one-time product", Mode: toolRead, Command: []string{"products", "get"},
+		Desc: "Show one one-time product in full.", Params: []toolParam{req(str("product_id", "product-id", "One-time product ID."))}},
+
+	// Reads Google Play, writes local files.
+	{Name: "metadata_pull", Title: "Download the store listing to files", Mode: toolLocal, Command: []string{"metadata", "pull"},
+		Desc:   "Download the store listing for every language into a directory on this machine, one folder per language. With images, existing image files for each language and type are replaced so the directory mirrors Google Play.",
+		Params: []toolParam{req(str("dir", "dir", "Directory to write, e.g. metadata.")), paramImages}},
+
+	// Changing Google Play through an edit: dry run unless apply is set.
+	{Name: "publish", Title: "Upload a build and release it", Mode: toolEdit, Command: []string{"publish"},
+		Desc: "Upload an app bundle (or APK) and release it on a track, in one atomic change.",
+		Params: []toolParam{
+			str("aab", "aab", "Path on this machine to the .aab file."),
+			str("apk", "apk", "Path on this machine to an .apk file, instead of aab."),
+			req(paramTrack), paramStatus, paramRollout, paramName, paramNotes,
+			str("notes_dir", "notes-dir", "Directory of release notes: <language>.txt files, or <language>/changelogs/<versionCode>.txt."),
+			str("mapping", "mapping", "Path to the R8/ProGuard mapping.txt for this build."),
+			str("native_symbols", "native-symbols", "Path to the native debug symbols .zip for this build."),
+			{Name: "priority", Flag: "priority", Type: typeInteger, Desc: "In-app update priority, 0 to 5."},
+		}},
+	{Name: "releases_create", Title: "Release an uploaded build", Mode: toolEdit, Command: []string{"releases", "create"},
+		Desc: "Create a release on a track from version codes Google Play already has.",
+		Params: []toolParam{req(paramTrack),
+			req(toolParam{Name: "version_codes", Flag: "version-code", Type: typeArray, Desc: "Version codes to include, as strings."}),
+			paramStatus, paramRollout, paramName, paramNotes}},
+	{Name: "releases_promote", Title: "Promote a release to another track", Mode: toolEdit, Command: []string{"releases", "promote"},
+		Desc:   "Take a release from one track and create it on another, for example from internal to production. The source track is unchanged.",
+		Params: []toolParam{req(str("from", "from", "Source track.")), req(str("to", "to", "Destination track.")), paramVersion, paramStatus, paramRollout, paramName, paramNotes}},
+	{Name: "releases_rollout", Title: "Change a staged rollout", Mode: toolEdit, Command: []string{"releases", "rollout"},
+		Desc:   "Change the user fraction of the track's in-progress staged rollout.",
+		Params: []toolParam{req(paramTrack), req(toolParam{Name: "fraction", Flag: "fraction", Type: typeNumber, Desc: "New rollout fraction, greater than 0 and less than 1."}), paramVersion}},
+	{Name: "releases_halt", Title: "Halt a release", Mode: toolEdit, Command: []string{"releases", "halt"},
+		Desc: "Stop serving a release to new users. Users who already have the build keep it.", Params: []toolParam{req(paramTrack), paramVersion}},
+	{Name: "releases_resume", Title: "Resume a halted release", Mode: toolEdit, Command: []string{"releases", "resume"},
+		Desc:   "Resume the track's halted release, at its previous rollout fraction unless fraction is given.",
+		Params: []toolParam{req(paramTrack), {Name: "fraction", Flag: "fraction", Type: typeNumber, Desc: "Resume at this rollout fraction."}, paramVersion}},
+	{Name: "releases_complete", Title: "Roll a release out to everyone", Mode: toolEdit, Command: []string{"releases", "complete"},
+		Desc: "Complete the track's staged rollout, or roll out a draft or halted release, to all users.", Params: []toolParam{req(paramTrack), paramVersion}},
+	{Name: "listings_update", Title: "Update a store listing", Mode: toolEdit, Command: []string{"listings", "update"},
+		Desc: "Update fields of one language's store listing. Fields that are not passed keep their current value.",
+		Params: []toolParam{req(paramLanguage),
+			str("title", "title", "App title."),
+			str("short_description", "short-description", "Short description."),
+			str("full_description", "full-description", "Full description."),
+			str("video", "video", "Promo YouTube video URL.")}},
+	{Name: "metadata_push", Title: "Upload the store listing from files", Mode: toolEdit, Command: []string{"metadata", "push"},
+		Desc: "Upload the store listing found in a directory on this machine. Only fields and image types that have files are changed; with images, files are compared with Google Play by hash and only changed image types are replaced.",
+		Params: []toolParam{req(str("dir", "dir", "Directory to read, e.g. metadata.")), paramImages,
+			{Name: "languages", Flag: "language", Type: typeArray, Desc: "Only push these languages."}}},
+	{Name: "images_upload", Title: "Upload store images", Mode: toolEdit, Command: []string{"images", "upload"},
+		Desc: "Upload images of one type for one language, in the order given.",
+		Params: []toolParam{req(paramLanguage), req(paramImgType),
+			req(toolParam{Name: "files", Flag: "file", Type: typeArray, Desc: "Paths on this machine to the image files, in upload order."}),
+			{Name: "replace", Flag: "replace", Type: typeBoolean, Desc: "Delete the existing images of this type first, so the listing ends up with exactly these files."}}},
+
+	// Changing Google Play immediately; there is no dry run for these.
+	{Name: "reviews_reply", Title: "Reply to a review", Mode: toolImmediate, Command: []string{"reviews", "reply"},
+		Desc:   "Post a public reply to a user review, or replace the existing reply. The reply is visible on Google Play at once.",
+		Params: []toolParam{req(str("review_id", "review-id", "Review ID, from reviews_list.")), req(str("text", "text", "Reply text, at most about 350 characters."))}},
+}

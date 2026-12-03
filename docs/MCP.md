@@ -1,0 +1,75 @@
+# Using playship from an AI assistant
+
+`playship mcp` runs a [Model Context Protocol](https://modelcontextprotocol.io) server, the standard way assistants such as Claude, ChatGPT and coding agents connect to tools. With it an assistant can look at your releases, listings and products, and prepare changes for you.
+
+## What the assistant can do
+
+The server starts in its safest useful mode. You choose how much to allow when you start it.
+
+| Started with | Reads | Changes to Google Play |
+| --- | --- | --- |
+| `playship mcp --read-only` | Yes | None. The tools are not offered. |
+| `playship mcp` (default) | Yes | **Dry runs only.** Google Play validates the change and discards it. |
+| `playship mcp --allow-apply` | Yes | Dry run by default. Applied only when the assistant passes `apply: true`. |
+
+Two more things hold in every mode:
+
+- **A dry run is a real check.** The change is made in a temporary edit, validated by Google Play, and the edit is deleted. Nothing reaches users.
+- **Replying to reviews has no dry run**, because a reply is public at once. That tool is only offered with `--allow-apply`, and each call needs `confirm: true`.
+
+Most assistants also ask you before running a tool that can change something. `playship` marks which tools are read-only so they can tell the difference. Treat `--allow-apply` as handing over the keys: use it when you intend to ship through the assistant, and start the server without it otherwise.
+
+## Set it up
+
+First set `playship` up on the command line: [install it](../README.md#install), then save your credentials and default package with `playship auth login` ([Authentication](AUTHENTICATION.md)). The server uses the same profile, so the assistant never sees your key.
+
+Then register `playship mcp` as a local (stdio) MCP server in your assistant.
+
+**Claude Code:**
+
+```bash
+claude mcp add playship -- playship mcp
+```
+
+**Assistants configured with a JSON file** (Claude Desktop, Cursor and others use this shape; check your assistant's documentation for where the file lives):
+
+```json
+{
+  "mcpServers": {
+    "playship": {
+      "command": "playship",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+To pin the app or the profile, add flags: `"args": ["mcp", "--package", "com.example.app", "--profile", "work"]`. If the assistant cannot find `playship`, use the full path from `which playship` as the command.
+
+## Tools
+
+Every tool takes an optional `package`. Results are the Play Developer API's JSON responses.
+
+| Area | Tools |
+| --- | --- |
+| Account | `auth_status` |
+| Releases, read | `tracks_list`, `releases_status`, `bundles_list` |
+| Releases, change | `publish`, `releases_create`, `releases_promote`, `releases_rollout`, `releases_halt`, `releases_resume`, `releases_complete` |
+| Store listing, read | `listings_list`, `listings_get`, `details_get`, `images_list` |
+| Store listing, change | `listings_update`, `images_upload`, `metadata_push` |
+| Store listing to files | `metadata_pull` (writes files on your machine, changes nothing on Google Play) |
+| Reviews | `reviews_list`, `reviews_reply` |
+| Monetization, read | `subscriptions_list`, `subscriptions_get`, `subscriptions_offers`, `products_list`, `products_get` |
+
+Tools that take file paths (`publish`, `images_upload`, `metadata_pull`, `metadata_push`) read and write on the machine where the server runs.
+
+## Things to try
+
+- "Which version is live on production, and is anything in review?"
+- "Dry-run publishing `app-release.aab` to internal testing with these release notes."
+- "Compare the store listing in `metadata/` with what is on Google Play."
+- "Show me this week's one-star reviews and draft replies." (Posting them needs `--allow-apply`.)
+
+## Status
+
+The server has been exercised with an MCP client over standard input and output against a live app: listing tools, reads, dry runs, and the refusal to apply. It has not yet been used from inside each assistant app. If something does not work in yours, please [open an issue](https://github.com/dtkachuk28/playship/issues) and say which assistant and version.
