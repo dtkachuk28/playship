@@ -1001,7 +1001,7 @@ func TestKeychainLoginUsageErrors(t *testing.T) {
 		want string
 	}{
 		{"unsafe profile name", keychain.NewMemory(), []string{"auth", "login", "--service-account", key, "--keychain", "--name", "my profile", "--skip-validation"}, "cannot be used with the keychain"},
-		{"platform without a keychain", unsupportedKeychain{}, []string{"auth", "login", "--service-account", key, "--keychain", "--skip-validation"}, "only available on macOS"},
+		{"platform without a keychain", unsupportedKeychain{}, []string{"auth", "login", "--service-account", key, "--keychain", "--skip-validation"}, "--keychain cannot be used here"},
 		{"key command with a file", keychain.NewMemory(), []string{"auth", "login", "--service-account", key, "--key-command", "cat x"}, "cannot be combined"},
 		{"key command with keychain", keychain.NewMemory(), []string{"auth", "login", "--keychain", "--key-command", "cat x"}, "cannot be combined"},
 		{"nothing given", keychain.NewMemory(), []string{"auth", "login"}, "--service-account is required"},

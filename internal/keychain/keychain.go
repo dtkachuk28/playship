@@ -1,8 +1,16 @@
 // Package keychain stores service account keys in the operating system's
 // credential store, so they do not have to live in a file on disk.
 //
-// Only macOS is supported today. On other systems System returns a store
-// whose methods fail with ErrUnsupported; use a key command instead (see
+// Three stores are supported, each through an interface that needs no cgo,
+// so playship stays one static binary:
+//
+//   - macOS: the login Keychain, through /usr/bin/security
+//   - Windows: Credential Manager, through the Win32 credential functions
+//   - Linux: the Secret Service (GNOME Keyring, KWallet), through
+//     secret-tool
+//
+// Where there is no store, or it cannot be reached (a server, a container),
+// the methods fail with ErrUnsupported; use a key command instead (see
 // "playship auth login --key-command").
 package keychain
 
@@ -17,8 +25,10 @@ import (
 const Service = "playship"
 
 var (
-	// ErrUnsupported means this platform has no supported credential store.
-	ErrUnsupported = errors.New("the system keychain is not supported on this platform")
+	// ErrUnsupported means there is no credential store to use: the
+	// platform has none that playship supports, or it is not available
+	// here.
+	ErrUnsupported = errors.New("the system keychain is not available")
 	// ErrNotFound means there is no item for the account.
 	ErrNotFound = errors.New("no such keychain item")
 )

@@ -266,7 +266,7 @@ playship auth login --name client-a --service-account ./client-a.json
 | Flag | Description |
 | --- | --- |
 | `--key-command string` | shell command that prints the key file's content, raw or base64 |
-| `--keychain` | store the key in the system keychain instead of recording the file path (macOS) |
+| `--keychain` | store the key in the system keychain instead of recording the file path (macOS Keychain, Windows Credential Manager, or the Linux Secret Service) |
 | `--name string` | profile name |
 | `--policy string` | limit what this profile may do: full (default), dry-run or read-only |
 | `--skip-validation` | save the profile without contacting Google |

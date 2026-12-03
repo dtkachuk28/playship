@@ -31,7 +31,33 @@ jobs:
       - name: Vet
         run: go vet ./...
       - name: Test
+        # On Windows the tests also store and read a key in the runner's
+        # real Credential Manager. The macOS Keychain is exercised by hand
+        # and the Linux Secret Service in a job of its own.
+        env:
+          PLAYSHIP_TEST_KEYCHAIN: ${{ runner.os == 'Windows' && '1' || '' }}
         run: go test -race -count=1 ./...
+
+  keychain-linux:
+    # A hosted runner has no keyring, so start one: a D-Bus session with
+    # GNOME Keyring unlocked, then store and read a key through it.
+    name: Keychain (Linux Secret Service)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Install a Secret Service
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gnome-keyring libsecret-tools dbus-x11
+      - name: Store and read a key in a real keyring
+        run: |
+          dbus-run-session -- sh -c '
+            echo "ci-keyring-password" | gnome-keyring-daemon --unlock --components=secrets
+            PLAYSHIP_TEST_KEYCHAIN=1 go test -count=1 -run TestSystemStore -v ./internal/keychain/
+          '
 
   checks:
     name: Format and docs

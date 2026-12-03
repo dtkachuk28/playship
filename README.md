@@ -232,7 +232,7 @@ playship tracks get --track production | jq -r '.releases[].versionCodes[]'
 6. The active profile, saved with `playship auth login`
 7. [Application Default Credentials](https://cloud.google.com/docs/authentication/application-default-credentials), including workload identity federation
 
-Profiles are stored in `~/.config/playship/config.json` and record where the key is, never the key itself. A profile can point at a key file, at the macOS Keychain, or at a command that prints the key:
+Profiles are stored in `~/.config/playship/config.json` and record where the key is, never the key itself. A profile can point at a key file, at the system keychain (macOS Keychain, Windows Credential Manager, or the Linux Secret Service), or at a command that prints the key:
 
 ```bash
 playship auth login --service-account key.json --package com.example.app              # remember the file's path
@@ -263,7 +263,6 @@ Not built yet, and good places to contribute:
 - Orders, purchases and voided purchases
 - Generated APK downloads, device tier configs, app recovery, data safety forms
 - A Homebrew formula
-- Keychain storage on Windows and Linux (macOS is supported; elsewhere use `--key-command`)
 
 Until a command exists, `playship api` can call any method directly.
 

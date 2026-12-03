@@ -28,14 +28,11 @@ const commandTimeout = 30 * time.Second
 // Items are created by, and readable by, /usr/bin/security. They are
 // encrypted at rest and locked with the keychain, but any program running
 // as the same user can ask the security tool for them without a prompt.
-func System() Store { return securityStore{service: Service} }
+func System() Store { return splitStore{items: securityStore{service: Service}} }
 
 type securityStore struct{ service string }
 
-func (s securityStore) Set(account string, secret []byte) error {
-	if err := CheckAccount(account); err != nil {
-		return err
-	}
+func (s securityStore) setItem(account string, secret []byte) error {
 	// The secret is base64-encoded so it is a single token, and it is sent
 	// on stdin through interactive mode so it never appears in the process
 	// list, which a command-line argument would.
@@ -48,9 +45,10 @@ func (s securityStore) Set(account string, secret []byte) error {
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("store key in the keychain: %w", err)
 	}
-	// Interactive mode does not report a failed command through its exit
-	// status, so read the item back to be sure it was stored intact.
-	got, err := s.Get(account)
+	// Interactive mode does not reliably report a failed command, and it
+	// cuts a line that is too long, so read the item back to be sure it
+	// was stored intact.
+	got, err := s.getItem(account)
 	if err != nil {
 		return fmt.Errorf("store key in the keychain: %w", err)
 	}
@@ -60,10 +58,7 @@ func (s securityStore) Set(account string, secret []byte) error {
 	return nil
 }
 
-func (s securityStore) Get(account string) ([]byte, error) {
-	if err := CheckAccount(account); err != nil {
-		return nil, err
-	}
+func (s securityStore) getItem(account string) ([]byte, error) {
 	out, err := s.run("find-generic-password", "-s", s.service, "-a", account, "-w")
 	if err != nil {
 		return nil, err
@@ -75,10 +70,7 @@ func (s securityStore) Get(account string) ([]byte, error) {
 	return secret, nil
 }
 
-func (s securityStore) Delete(account string) error {
-	if err := CheckAccount(account); err != nil {
-		return err
-	}
+func (s securityStore) deleteItem(account string) error {
 	_, err := s.run("delete-generic-password", "-s", s.service, "-a", account)
 	return err
 }
