@@ -19,7 +19,21 @@ playship publish --aab app-release.aab --track production --rollout 0.1 \
 
 ## Install
 
-**Prebuilt binary.** Download the archive for your system from the [latest release](https://github.com/dtkachuk28/playship/releases/latest), extract it, and put `playship` somewhere on your `PATH`. Archives are published for macOS, Linux and Windows, each for `amd64` and `arm64`, along with a `checksums.txt` of SHA-256 sums.
+**Install script** (macOS, Linux, and Git Bash on Windows). Downloads the latest release for your machine, checks it against the release's published SHA-256 sums, and installs it to `~/.local/bin`. Nothing is installed if the check fails, and no `sudo` is used:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/dtkachuk28/playship/main/install.sh | sh
+```
+
+Set `PLAYSHIP_VERSION` to pin a version and `PLAYSHIP_INSTALL_DIR` to choose the directory.
+
+**GitHub Actions.** One step installs it in a workflow; see [docs/CI.md](docs/CI.md):
+
+```yaml
+- uses: dtkachuk28/playship@v0.6.0
+```
+
+**Prebuilt binary, by hand.** Download the archive for your system from the [latest release](https://github.com/dtkachuk28/playship/releases/latest), extract it, and put `playship` somewhere on your `PATH`. Archives are published for macOS, Linux and Windows, each for `amd64` and `arm64`, along with a `checksums.txt` of SHA-256 sums.
 
 For example, on an Apple Silicon Mac. The first line looks up the latest version, so this always installs the current release:
 
@@ -219,7 +233,7 @@ Not built yet, and good places to contribute:
 - Play Console users and permission grants
 - Android vitals through the Play Developer Reporting API
 - Generated APK downloads, device tier configs, app recovery, data safety forms
-- A Homebrew formula and an install script
+- A Homebrew formula
 - Keychain storage on Windows and Linux (macOS is supported; elsewhere use `--key-command`)
 
 Until a command exists, `playship api` can call any method directly.
