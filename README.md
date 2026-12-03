@@ -18,13 +18,26 @@ playship publish --aab app-release.aab --track production --rollout 0.1 \
 
 ## Install
 
-Releases with prebuilt binaries are not published yet. For now, install with Go 1.26 or newer:
+**Prebuilt binary.** Download the archive for your system from the [latest release](https://github.com/dtkachuk28/playship/releases/latest), extract it, and put `playship` somewhere on your `PATH`. Archives are published for macOS, Linux and Windows, each for `amd64` and `arm64`, along with a `checksums.txt` of SHA-256 sums.
+
+For example, on an Apple Silicon Mac:
+
+```bash
+VERSION=0.1.0
+curl -fsSL "https://github.com/dtkachuk28/playship/releases/download/v${VERSION}/playship_${VERSION}_darwin_arm64.tar.gz" | tar -xz playship
+sudo mv playship /usr/local/bin/
+playship version
+```
+
+If you download the archive with a browser on macOS instead, clear the quarantine flag before the first run: `xattr -d com.apple.quarantine playship`.
+
+**With Go** 1.26 or newer:
 
 ```bash
 go install github.com/dtkachuk28/playship/cmd/playship@latest
 ```
 
-Or build from source:
+**From source:**
 
 ```bash
 git clone https://github.com/dtkachuk28/playship.git
@@ -165,7 +178,7 @@ Not built yet, and good places to contribute:
 - Play Console users and permission grants
 - Android vitals through the Play Developer Reporting API
 - Generated APK downloads, device tier configs, app recovery, data safety forms
-- Prebuilt releases, a Homebrew formula and an install script
+- A Homebrew formula and an install script
 - Keychain storage on Windows and Linux (macOS is supported; elsewhere use `--key-command`)
 
 Until a command exists, `playship api` can call any method directly.
