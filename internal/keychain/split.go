@@ -19,10 +19,12 @@ type itemStore interface {
 }
 
 // Stores limit how much one item can hold: Windows allows 2560 bytes per
-// credential, and the macOS security tool reads a command line of about
-// 4096 characters, which fits roughly 3000 bytes once encoded. A service
-// account key is close to both limits, and other credential files are
-// larger, so a secret that does not fit in one item is split over several.
+// credential, the macOS security tool reads a command line of about 4096
+// characters, which fits roughly 3000 bytes once encoded, and secret-tool
+// on Linux was seen to store a 6400-byte secret incompletely. A service
+// account key is close to the first two limits, and other credential files
+// are larger, so a secret that does not fit in one item is split over
+// several.
 const (
 	// partSize is how much of a secret one item holds.
 	partSize = 2048

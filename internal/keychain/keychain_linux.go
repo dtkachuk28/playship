@@ -27,7 +27,10 @@ const commandTimeout = 2 * time.Minute
 // Items are encrypted at rest and locked with the keyring. While it is
 // unlocked, any program running as the same user can read them, as with
 // the macOS Keychain.
-func System() Store { return secretService{service: Service} }
+//
+// A large secret is split over several items, as on the other systems:
+// secret-tool was seen to store a long secret incompletely.
+func System() Store { return splitStore{items: secretService{service: Service}} }
 
 type secretService struct{ service string }
 
@@ -35,10 +38,7 @@ func (s secretService) attributes(account string) []string {
 	return []string{"service", s.service, "account", account}
 }
 
-func (s secretService) Set(account string, secret []byte) error {
-	if err := CheckAccount(account); err != nil {
-		return err
-	}
+func (s secretService) setItem(account string, secret []byte) error {
 	// The secret goes in on standard input, never as an argument, so it
 	// does not appear in the process list. It is base64-encoded so that
 	// it is a single line whatever bytes it holds.
@@ -46,7 +46,7 @@ func (s secretService) Set(account string, secret []byte) error {
 	if _, err := s.run([]byte(base64.StdEncoding.EncodeToString(secret)), args...); err != nil {
 		return fmt.Errorf("store key in the keyring: %w", err)
 	}
-	got, err := s.Get(account)
+	got, err := s.getItem(account)
 	if err != nil {
 		return fmt.Errorf("store key in the keyring: %w", err)
 	}
@@ -56,10 +56,7 @@ func (s secretService) Set(account string, secret []byte) error {
 	return nil
 }
 
-func (s secretService) Get(account string) ([]byte, error) {
-	if err := CheckAccount(account); err != nil {
-		return nil, err
-	}
+func (s secretService) getItem(account string) ([]byte, error) {
 	out, err := s.run(nil, append([]string{"lookup"}, s.attributes(account)...)...)
 	if err != nil {
 		return nil, err
@@ -71,10 +68,10 @@ func (s secretService) Get(account string) ([]byte, error) {
 	return secret, nil
 }
 
-func (s secretService) Delete(account string) error {
+func (s secretService) deleteItem(account string) error {
 	// secret-tool clear succeeds whether or not anything matched, so look
 	// first to be able to say that there was nothing to delete.
-	if _, err := s.Get(account); err != nil {
+	if _, err := s.getItem(account); err != nil {
 		return err
 	}
 	_, err := s.run(nil, append([]string{"clear"}, s.attributes(account)...)...)
