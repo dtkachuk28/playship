@@ -10,22 +10,15 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/dtkachuk28/playship/internal/metadata"
 	"github.com/dtkachuk28/playship/internal/output"
 	"github.com/dtkachuk28/playship/internal/play"
 )
 
 // imageTypes are the AppImageType values accepted by edits.images.
-var imageTypes = []string{
-	"phoneScreenshots", "sevenInchScreenshots", "tenInchScreenshots", "tvScreenshots",
-	"wearScreenshots", "icon", "featureGraphic", "tvBanner",
-}
+var imageTypes = metadata.ImageTypes()
 
-var imageContentTypes = map[string]string{
-	".png":  "image/png",
-	".jpg":  "image/jpeg",
-	".jpeg": "image/jpeg",
-	".webp": "image/webp",
-}
+var imageContentTypes = metadata.ImageContentTypes
 
 type imageTarget struct {
 	language string
