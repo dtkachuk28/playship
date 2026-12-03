@@ -82,6 +82,7 @@ Track names come from your app, so run `playship tracks list` to see them. The e
 | Widen a staged rollout | `playship releases rollout --track production --fraction 0.5 --confirm` |
 | Halt, resume or finish a rollout | `playship releases halt` / `resume` / `complete --track production --confirm` |
 | See whether a release is in review | `playship releases status --track production` |
+| Wait in CI until a release is live | `playship releases wait --track production --timeout 2h` |
 | Share a build with testers via a link | `playship internal-sharing upload --aab app.aab` |
 | Keep listing text in git | `playship metadata pull --dir metadata`, then `playship metadata push --dir metadata --confirm` |
 | Replace screenshots | `playship images upload --language en-US --type phoneScreenshots --file 1.png --file 2.png --replace --confirm` |
@@ -131,6 +132,7 @@ Two rules from Google are worth knowing:
   | 2 | Usage error: bad flags, or a missing `--confirm` |
   | 3 | Authentication or permission error |
   | 4 | Google Play API rejected the request |
+  | 5 | `releases wait` timed out before the release reached the target |
 
 ```bash
 # Version codes on the production track

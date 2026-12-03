@@ -66,7 +66,7 @@ This path has not been tested end to end yet. If you try it, please [open an iss
 ## Tips
 
 - **Release notes from files.** `--notes-dir` reads `<language>.txt` files, or a fastlane-style `<language>/changelogs/<versionCode>.txt` with `default.txt` as the fallback.
-- **Wait for review.** `playship releases status --track production` reads live state without opening an edit, so it is safe to poll.
+- **Wait for review.** `playship releases wait --track production --timeout 2h` blocks until the release is live. It exits 0 when it is, 5 if the timeout runs out first, and 1 if the release was rejected or needs an action from you. Use `--until approved` to stop as soon as review passes. It reads live state without opening an edit.
 - **One edit at a time.** Google Play allows one open edit per account and app. Do not run two `playship` jobs for the same app concurrently with the same service account.
-- **Exit codes.** 2 is a usage error, 3 is authentication or permissions, 4 is a rejection from Google Play. See the [README](../README.md#output-and-scripting).
+- **Exit codes.** 2 is a usage error, 3 is authentication or permissions, 4 is a rejection from Google Play, 5 is a `releases wait` timeout. See the [README](../README.md#output-and-scripting).
 - **Debugging.** Set `PLAYSHIP_DEBUG=1` to log each HTTP request and status code to stderr. Credentials are never logged.

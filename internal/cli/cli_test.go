@@ -19,6 +19,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/dtkachuk28/playship/internal/auth"
 	"github.com/dtkachuk28/playship/internal/config"
@@ -37,6 +38,9 @@ type fakePlay struct {
 	t      *testing.T
 	mu     sync.Mutex
 	routes map[string]fakeResponse
+	// queued holds responses served once each, in order, before the
+	// route's fixed response; the last one repeats if there is none.
+	queued map[string][]fakeResponse
 	calls  []string
 	bodies map[string]string
 }
@@ -64,6 +68,14 @@ func (f *fakePlay) on(route string, status int, body string) {
 	f.routes[route] = fakeResponse{status, body}
 }
 
+// then queues a response for route, to be served once before any later one.
+func (f *fakePlay) then(route string, status int, body string) {
+	if f.queued == nil {
+		f.queued = map[string][]fakeResponse{}
+	}
+	f.queued[route] = append(f.queued[route], fakeResponse{status, body})
+}
+
 func (f *fakePlay) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -83,6 +95,12 @@ func (f *fakePlay) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	resp, ok := f.routes[call]
 	if !ok {
 		resp, ok = f.routes[key]
+	}
+	if q := f.queued[key]; len(q) > 0 {
+		resp, ok = q[0], true
+		if len(q) > 1 || f.routes[key] != (fakeResponse{}) {
+			f.queued[key] = q[1:]
+		}
 	}
 	if !ok {
 		w.WriteHeader(http.StatusNotFound)
@@ -137,6 +155,12 @@ func run(t *testing.T, srv *httptest.Server, args ...string) result {
 // runPkg is run with a chosen default package ("" for none).
 func runPkg(t *testing.T, srv *httptest.Server, pkg string, args ...string) result {
 	t.Helper()
+	return runStreams(t, srv, pkg, Streams{}, args...)
+}
+
+// runStreams is runPkg with extra injected dependencies, such as Sleep.
+func runStreams(t *testing.T, srv *httptest.Server, pkg string, streams Streams, args ...string) result {
+	t.Helper()
 	t.Setenv(config.EnvPath, filepath.Join(t.TempDir(), "config.json"))
 	t.Setenv(auth.EnvAccessToken, "test-token")
 	t.Setenv(auth.EnvServiceAccountJSON, "")
@@ -153,8 +177,10 @@ func runPkg(t *testing.T, srv *httptest.Server, pkg string, args ...string) resu
 		t.Setenv(EnvBaseURL, "http://127.0.0.1:1")
 	}
 	var out, errOut bytes.Buffer
+	streams.In, streams.Out, streams.Err = strings.NewReader(""), &out, &errOut
 	// An in-memory keychain: no test may touch the real one.
-	code := Run(context.Background(), "test", Streams{In: strings.NewReader(""), Out: &out, Err: &errOut, Keychain: keychain.NewMemory()}, args)
+	streams.Keychain = keychain.NewMemory()
+	code := Run(context.Background(), "test", streams, args)
 	return result{code, out.String(), errOut.String()}
 }
 
@@ -974,5 +1000,175 @@ func TestKeyCommandProfile(t *testing.T) {
 	res = s.run("tracks", "list")
 	if res.code != ExitAuth || !strings.Contains(res.stderr, `profile "default"`) || !strings.Contains(res.stderr, "No such file") {
 		t.Errorf("exit %d, stderr %q", res.code, res.stderr)
+	}
+}
+
+// wait runs `releases wait` with a sleep that returns at once and records
+// how long the command asked to pause.
+func wait(t *testing.T, srv *httptest.Server, args ...string) (result, []time.Duration) {
+	t.Helper()
+	var sleeps []time.Duration
+	streams := Streams{Sleep: func(_ context.Context, d time.Duration) error {
+		sleeps = append(sleeps, d)
+		return nil
+	}}
+	res := runStreams(t, srv, testPkg, streams, append([]string{"releases", "wait"}, args...)...)
+	return res, sleeps
+}
+
+func summaries(releases ...string) string {
+	return `{"releases":[` + strings.Join(releases, ",") + `]}`
+}
+
+func summary(name, state string, versionCode int) string {
+	return fmt.Sprintf(`{"releaseName":%q,"track":"production","releaseLifecycleState":"RELEASE_LIFECYCLE_STATE_%s","activeArtifacts":[{"versionCode":%d}]}`, name, state, versionCode)
+}
+
+const releasesRoute = "GET " + appPrefix + "/tracks/production/releases"
+
+func TestReleasesWaitUntilPublished(t *testing.T) {
+	f, srv := newFakePlay(t)
+	f.then(releasesRoute, 200, summaries(summary("2.1", "IN_REVIEW", 42)))
+	f.then(releasesRoute, 200, summaries(summary("2.1", "IN_REVIEW", 42)))
+	f.then(releasesRoute, 200, summaries(summary("2.1", "PUBLISHED", 42)))
+
+	res, sleeps := wait(t, srv)
+	if res.code != ExitOK {
+		t.Fatalf("exit %d: %s", res.code, res.stderr)
+	}
+	if want := summary("2.1", "PUBLISHED", 42) + "\n"; res.stdout != want {
+		t.Errorf("stdout = %q\nwant     %q", res.stdout, want)
+	}
+	if len(f.calls) != 3 || len(sleeps) != 2 || sleeps[0] != time.Minute {
+		t.Errorf("calls = %d, sleeps = %v; want 3 checks a minute apart", len(f.calls), sleeps)
+	}
+	// The state is reported when it changes, not on every check.
+	if n := strings.Count(res.stderr, "IN_REVIEW"); n != 1 {
+		t.Errorf("IN_REVIEW was reported %d times: %q", n, res.stderr)
+	}
+	// It never opens an edit.
+	f.assertCalls(releasesRoute, releasesRoute, releasesRoute)
+}
+
+func TestReleasesWaitOutcomes(t *testing.T) {
+	tests := []struct {
+		name     string
+		releases string
+		args     []string
+		wantCode int
+		wantErr  string
+	}{
+		{"already published", summaries(summary("2.1", "PUBLISHED", 42)), nil, ExitOK, ""},
+		{"approved is enough when asked", summaries(summary("2.1", "APPROVED_NOT_PUBLISHED", 42)), []string{"--until", "approved"}, ExitOK, ""},
+		{"approved but not published", summaries(summary("2.1", "APPROVED_NOT_PUBLISHED", 42)), nil, ExitError, "published manually"},
+		{"rejected", summaries(summary("2.1", "NOT_APPROVED", 42)), nil, ExitError, "rejected in review"},
+		{"draft", summaries(summary("2.1", "DRAFT", 42)), nil, ExitError, "still a draft"},
+		{"not sent for review", summaries(summary("2.1", "NOT_SENT_FOR_REVIEW", 42)), nil, ExitError, "not been sent for review"},
+		{"watches the highest version code", summaries(summary("2.0", "PUBLISHED", 41), summary("2.1", "NOT_APPROVED", 42)), nil, ExitError, `release "2.1"`},
+		{"version code selects another release", summaries(summary("2.0", "PUBLISHED", 41), summary("2.1", "NOT_APPROVED", 42)), []string{"--version-code", "41"}, ExitOK, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f, srv := newFakePlay(t)
+			f.on(releasesRoute, 200, tt.releases)
+			res, sleeps := wait(t, srv, tt.args...)
+			if res.code != tt.wantCode {
+				t.Errorf("exit = %d, want %d (%s)", res.code, tt.wantCode, res.stderr)
+			}
+			if !strings.Contains(res.stderr, tt.wantErr) {
+				t.Errorf("stderr = %q, want it to contain %q", res.stderr, tt.wantErr)
+			}
+			if len(f.calls) != 1 || len(sleeps) != 0 {
+				t.Errorf("a decided state should end the wait at once: %d calls, sleeps %v", len(f.calls), sleeps)
+			}
+		})
+	}
+}
+
+func TestReleasesWaitTimesOut(t *testing.T) {
+	f, srv := newFakePlay(t)
+	f.on(releasesRoute, 200, summaries(summary("2.1", "IN_REVIEW", 42)))
+
+	res, sleeps := wait(t, srv, "--timeout", "3m", "--interval", "1m")
+	if res.code != ExitTimeout {
+		t.Errorf("exit = %d, want %d (%s)", res.code, ExitTimeout, res.stderr)
+	}
+	if !strings.Contains(res.stderr, "timed out after 3m0s") {
+		t.Errorf("stderr = %q", res.stderr)
+	}
+	// Checks at 0, 1, 2 and 3 minutes: the last one lands on the deadline.
+	if len(f.calls) != 4 || len(sleeps) != 3 {
+		t.Errorf("calls = %d, sleeps = %v", len(f.calls), sleeps)
+	}
+	if res.stdout != "" {
+		t.Errorf("stdout should be empty on timeout: %q", res.stdout)
+	}
+}
+
+func TestReleasesWaitForAReleaseThatAppearsLater(t *testing.T) {
+	f, srv := newFakePlay(t)
+	f.then(releasesRoute, 200, summaries(summary("2.0", "PUBLISHED", 41)))
+	f.then(releasesRoute, 200, summaries(summary("2.0", "PUBLISHED", 41), summary("2.1", "PUBLISHED", 42)))
+
+	res, _ := wait(t, srv, "--version-code", "42")
+	if res.code != ExitOK || !strings.Contains(res.stdout, `"releaseName":"2.1"`) {
+		t.Errorf("exit %d, stdout %q, stderr %q", res.code, res.stdout, res.stderr)
+	}
+	if !strings.Contains(res.stderr, "No release with version code 42 on production yet") {
+		t.Errorf("stderr = %q", res.stderr)
+	}
+}
+
+func TestReleasesWaitToleratesFailedChecks(t *testing.T) {
+	const conflict = `{"error":{"code":409,"message":"Try again.","status":"ABORTED"}}`
+	t.Run("a few failures do not end the wait", func(t *testing.T) {
+		f, srv := newFakePlay(t)
+		f.then(releasesRoute, 409, conflict)
+		f.then(releasesRoute, 409, conflict)
+		f.then(releasesRoute, 200, summaries(summary("2.1", "PUBLISHED", 42)))
+		res, _ := wait(t, srv)
+		if res.code != ExitOK || len(f.calls) != 3 {
+			t.Errorf("exit %d after %d calls: %s", res.code, len(f.calls), res.stderr)
+		}
+	})
+	t.Run("repeated failures do", func(t *testing.T) {
+		f, srv := newFakePlay(t)
+		f.on(releasesRoute, 409, conflict)
+		res, _ := wait(t, srv, "--timeout", "0")
+		if res.code != ExitAPI || len(f.calls) != maxWaitFailures || !strings.Contains(res.stderr, "failed checks in a row") {
+			t.Errorf("exit %d after %d calls: %s", res.code, len(f.calls), res.stderr)
+		}
+	})
+	t.Run("a missing track fails at once", func(t *testing.T) {
+		f, srv := newFakePlay(t)
+		f.on(releasesRoute, 404, `{"error":{"code":404,"message":"Track not found: production.","status":"NOT_FOUND"}}`)
+		res, sleeps := wait(t, srv)
+		if res.code != ExitAPI || len(f.calls) != 1 || len(sleeps) != 0 {
+			t.Errorf("exit %d after %d calls, sleeps %v: %s", res.code, len(f.calls), sleeps, res.stderr)
+		}
+	})
+}
+
+func TestReleasesWaitUsageErrors(t *testing.T) {
+	tests := []struct {
+		args []string
+		want string
+	}{
+		{[]string{"--until", "live"}, "--until must be one of"},
+		{[]string{"--interval", "1s"}, "--interval must be at least"},
+		{[]string{"--timeout", "-5m"}, "cannot be negative"},
+		{[]string{"--timeout", "soon"}, "invalid argument"},
+	}
+	for _, tt := range tests {
+		t.Run(strings.Join(tt.args, " "), func(t *testing.T) {
+			f, srv := newFakePlay(t)
+			res, _ := wait(t, srv, tt.args...)
+			if res.code != ExitUsage || !strings.Contains(res.stderr, tt.want) {
+				t.Errorf("exit %d, stderr %q", res.code, res.stderr)
+			}
+			if len(f.calls) != 0 {
+				t.Errorf("made API calls: %v", f.calls)
+			}
+		})
 	}
 }

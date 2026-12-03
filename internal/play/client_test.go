@@ -94,6 +94,7 @@ func TestPermissionDeniedDependsOnTheMessage(t *testing.T) {
 		{"unauthenticated", 401, `{"error":{"code":401,"message":"Invalid Credentials","status":"UNAUTHENTICATED"}}`, true, "auth status --validate"},
 		{"server error", 500, `{"error":{"code":500,"message":"Internal error encountered.","status":"INTERNAL"}}`, false, "server error"},
 		{"bad request", 400, `{"error":{"code":400,"message":"Invalid value","status":"INVALID_ARGUMENT"}}`, false, ""},
+		{"unknown track", 404, `{"error":{"code":404,"message":"Track not found: nonexistent.","status":"NOT_FOUND"}}`, false, "tracks list"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

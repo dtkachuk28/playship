@@ -41,6 +41,8 @@ const (
 	ExitUsage = 2
 	ExitAuth  = 3
 	ExitAPI   = 4
+	// ExitTimeout means a wait ran out of time before reaching its target.
+	ExitTimeout = 5
 )
 
 // Streams are the process's standard streams, injectable for tests.
@@ -53,6 +55,9 @@ type Streams struct {
 	// Keychain is the credential store for --keychain profiles. Nil means
 	// the system keychain; tests supply an in-memory one.
 	Keychain keychain.Store
+	// Sleep pauses between polls. Nil means a real, cancellable sleep;
+	// tests supply one that returns at once.
+	Sleep func(context.Context, time.Duration) error
 }
 
 // app carries global flags and lazily built dependencies.
@@ -125,10 +130,13 @@ func exitCode(err error) int {
 		authErr  *authError
 		apiErr   *play.APIError
 		tokenErr *oauth2.RetrieveError
+		timeout  *timeoutError
 	)
 	switch {
 	case errors.As(err, &usage):
 		return ExitUsage
+	case errors.As(err, &timeout):
+		return ExitTimeout
 	case errors.As(err, &authErr), errors.As(err, &tokenErr):
 		return ExitAuth
 	case errors.As(err, &apiErr):

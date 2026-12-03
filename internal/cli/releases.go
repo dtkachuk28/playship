@@ -28,6 +28,7 @@ A release has one of four statuses:
 `+trackHelp)
 	cmd.AddCommand(
 		newReleasesStatusCmd(a),
+		newReleasesWaitCmd(a),
 		newReleasesCreateCmd(a),
 		newReleasesPromoteCmd(a),
 		newReleasesRolloutCmd(a),
@@ -185,16 +186,7 @@ This reads live state and does not open an edit, so it is safe to poll.`,
 				return err
 			}
 			return a.print(raw, func(obj play.Object) *output.TableData {
-				t := &output.TableData{Headers: []string{"TRACK", "RELEASE", "STATE", "VERSION CODES"}}
-				for _, rel := range play.Objects(obj, "releases") {
-					var codes []string
-					for _, art := range play.Objects(rel, "activeArtifacts") {
-						codes = append(codes, play.String(art, "versionCode"))
-					}
-					state := strings.TrimPrefix(play.String(rel, "releaseLifecycleState"), "RELEASE_LIFECYCLE_STATE_")
-					t.Rows = append(t.Rows, []string{play.String(rel, "track"), play.String(rel, "releaseName"), state, strings.Join(codes, ", ")})
-				}
-				return t
+				return summaryTable(play.Objects(obj, "releases"))
 			})
 		},
 	}

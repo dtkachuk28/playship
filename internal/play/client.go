@@ -285,6 +285,9 @@ func (e *APIError) Hint() string {
 		}
 		return "The account lacks the permission this action needs. In Play Console open Users and permissions, find the service account's email, and check that it has access to this app and the permission for this kind of change (releases, store presence and reviews are granted separately). If the account was never invited, invite it there, and confirm the Google Play Android Developer API is enabled in its Google Cloud project."
 	case http.StatusNotFound:
+		if strings.Contains(e.Message, "Track not found") {
+			return "Run `playship tracks list` to see the track names this app has."
+		}
 		if strings.Contains(e.Path, "/edits/") {
 			return "Check the track, language or ID in the command. If those are right, the edit may have expired or been invalidated: creating another edit, committing one, or changing the app in Play Console discards open edits."
 		}
