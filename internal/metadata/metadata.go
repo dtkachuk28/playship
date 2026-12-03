@@ -31,6 +31,10 @@ var ListingFiles = map[string]string{
 	"video.txt":             "video",
 }
 
+// whatsNewPrefix starts the release notes file names of the
+// r0adkll/upload-google-play action, e.g. whatsnew-en-US.
+const whatsNewPrefix = "whatsnew-"
+
 // languageDir matches BCP-47 style directory names such as en-US or sr-Latn.
 var languageDir = regexp.MustCompile(`^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$`)
 
@@ -97,13 +101,15 @@ type Note struct {
 }
 
 // ReadReleaseNotes loads release notes for a release from dir. It accepts
-// two layouts:
+// three layouts:
 //
 //	<dir>/<language>.txt
 //	<dir>/<language>/changelogs/<versionCode>.txt (or default.txt)
+//	<dir>/whatsnew-<language>
 //
-// For the second layout the highest matching version code wins, falling
-// back to default.txt.
+// The second is fastlane supply's: the highest matching version code wins,
+// falling back to default.txt. The third is the one the
+// r0adkll/upload-google-play action reads from its whatsNewDirectory.
 func ReadReleaseNotes(dir string, versionCodes []string) ([]Note, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -121,6 +127,14 @@ func ReadReleaseNotes(dir string, versionCodes []string) ([]Note, error) {
 			if ok {
 				notes = append(notes, Note{Language: strings.TrimSuffix(name, ".txt"), Text: text})
 			}
+		case !e.IsDir() && strings.HasPrefix(name, whatsNewPrefix) && languageDir.MatchString(strings.TrimPrefix(name, whatsNewPrefix)):
+			text, ok, err := readText(filepath.Join(dir, name))
+			if err != nil {
+				return nil, err
+			}
+			if ok {
+				notes = append(notes, Note{Language: strings.TrimPrefix(name, whatsNewPrefix), Text: text})
+			}
 		case e.IsDir() && languageDir.MatchString(name):
 			candidates := append(append([]string{}, versionCodes...), "default")
 			for _, c := range candidates {
@@ -136,7 +150,7 @@ func ReadReleaseNotes(dir string, versionCodes []string) ([]Note, error) {
 		}
 	}
 	if len(notes) == 0 {
-		return nil, fmt.Errorf("no release notes found in %s (expected <language>.txt or <language>/changelogs/<versionCode>.txt)", dir)
+		return nil, fmt.Errorf("no release notes found in %s (expected <language>.txt, <language>/changelogs/<versionCode>.txt or whatsnew-<language>)", dir)
 	}
 	sort.Slice(notes, func(i, j int) bool { return notes[i].Language < notes[j].Language })
 	return notes, nil

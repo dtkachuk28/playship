@@ -65,7 +65,7 @@ notes/
 playship publish --aab app-release.aab --track production --notes-dir notes --dry-run
 ```
 
-`--notes-dir` also reads fastlane's layout, `<language>/changelogs/<versionCode>.txt` with `default.txt` as the fallback, so it can point at `fastlane/metadata/android`. An inline `--notes` entry overrides a file for the same language.
+`--notes-dir` also reads fastlane's layout, `<language>/changelogs/<versionCode>.txt` with `default.txt` as the fallback, so it can point at `fastlane/metadata/android`, and the `whatsnew-<language>` files of the `r0adkll/upload-google-play` action. An inline `--notes` entry overrides a file for the same language.
 
 The same flags work on `playship releases create` and `playship releases promote`. Promoting carries the source release's notes over unless new ones are given.
 
