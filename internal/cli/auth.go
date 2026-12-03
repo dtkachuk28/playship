@@ -57,7 +57,7 @@ func profileStorage(p config.Profile) string {
 }
 
 func newAuthLoginCmd(a *app) *cobra.Command {
-	var name, keyCommand string
+	var name, keyCommand, policyName string
 	var skipValidation, useKeychain bool
 	cmd := &cobra.Command{
 		Use:   "login",
@@ -77,7 +77,16 @@ There are three ways to keep the key:
 
 Unless --skip-validation is passed, playship requests an access token to
 confirm the key works, and when --package is given it also confirms the
-account can read that app.`,
+account can read that app.
+
+--policy limits what the profile may do, whatever flags a command is given:
+
+  read-only   reading only
+  dry-run     reading, and rehearsing changes with --dry-run
+  full        everything (the default)
+
+The PLAYSHIP_POLICY environment variable sets the same limit for a shell or
+a CI job. The stricter of the two applies, and no flag can loosen either.`,
 		Example: `  playship auth login --service-account ~/keys/play.json --package com.example.app
   playship auth login --service-account ~/Downloads/key.json --keychain --package com.example.app
   playship auth login --key-command "op read op://Private/play-key/key.json" --package com.example.app
@@ -95,8 +104,15 @@ account can read that app.`,
 					return &usageError{msg: err.Error()}
 				}
 			}
+			profilePolicy, err := play.ParsePolicy(policyName)
+			if err != nil {
+				return usagef("--policy: %v", err)
+			}
 
 			profile := config.Profile{Package: a.pkg}
+			if profilePolicy != play.PolicyFull {
+				profile.Policy = string(profilePolicy)
+			}
 			result := map[string]any{"profile": name, "package": a.pkg, "validated": !skipValidation}
 			var (
 				opts    auth.Options // how to reach the key, for validation
@@ -128,6 +144,7 @@ account can read that app.`,
 				}
 			}
 			result["storage"] = profileStorage(profile)
+			result["policy"] = string(profilePolicy)
 
 			if !skipValidation {
 				src, err := a.validate(cmd.Context(), opts, a.pkg)
@@ -175,6 +192,7 @@ account can read that app.`,
 	cmd.Flags().BoolVar(&useKeychain, "keychain", false, "store the key in the system keychain instead of recording the file path (macOS)")
 	cmd.Flags().StringVar(&keyCommand, "key-command", "", "shell command that prints the key file's content, raw or base64")
 	cmd.Flags().BoolVar(&skipValidation, "skip-validation", false, "save the profile without contacting Google")
+	cmd.Flags().StringVar(&policyName, "policy", "", "limit what this profile may do: full (default), dry-run or read-only")
 	return cmd
 }
 
@@ -237,6 +255,11 @@ is selected, confirms the account can read that app.`,
 			setIf(status, "client_email", a.source.ClientEmail)
 			setIf(status, "project_id", a.source.ProjectID)
 			setIf(status, "package", pkg)
+			policy, err := a.policy()
+			if err != nil {
+				return err
+			}
+			status["policy"] = string(policy)
 			if validate {
 				// A token from the environment is only a string until an API
 				// call accepts it, so it needs an app to be checked against.
@@ -289,6 +312,9 @@ func newAuthListCmd(a *app) *cobra.Command {
 					"default": name == cfg.DefaultProfile,
 					"storage": profileStorage(p),
 					"package": p.Package,
+				}
+				if p.Policy != "" {
+					entry["policy"] = p.Policy
 				}
 				setIf(entry, "service_account", p.ServiceAccount)
 				setIf(entry, "key_command", p.KeyCommand)

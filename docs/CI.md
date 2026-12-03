@@ -57,6 +57,17 @@ Pin `@latest` to a released version once you depend on it.
         run: playship publish --aab app-release.aab --track production --dry-run
 ```
 
+## Jobs that must never ship
+
+Set a policy on jobs that should only check, such as pull request builds. With it, no command in the job can apply a change, whatever flags it is given:
+
+```yaml
+    env:
+      PLAYSHIP_POLICY: dry-run
+```
+
+`dry-run` allows reads and `--dry-run`; `read-only` allows reads only. A refused command exits with code 6. Leave the variable unset in the job that releases.
+
 ## Keyless authentication
 
 `playship` reads Application Default Credentials, so it is designed to work with workload identity federation and no long-lived key. With [`google-github-actions/auth`](https://github.com/google-github-actions/auth), authenticate as a service account that is invited in Play Console; the action sets `GOOGLE_APPLICATION_CREDENTIALS`, which `playship` reads.
@@ -68,5 +79,5 @@ This path has not been tested end to end yet. If you try it, please [open an iss
 - **Release notes from files.** `--notes-dir` reads `<language>.txt` files, or a fastlane-style `<language>/changelogs/<versionCode>.txt` with `default.txt` as the fallback.
 - **Wait for review.** `playship releases wait --track production --timeout 2h` blocks until the release is live. It exits 0 when it is, 5 if the timeout runs out first, and 1 if the release was rejected or needs an action from you. Use `--until approved` to stop as soon as review passes. It reads live state without opening an edit. It checks every five minutes, because Google Play only allows a small number of release listings in a short time; avoid running `releases status` in a tight loop for the same reason.
 - **One edit at a time.** Google Play allows one open edit per account and app. Do not run two `playship` jobs for the same app concurrently with the same service account.
-- **Exit codes.** 2 is a usage error, 3 is authentication or permissions, 4 is a rejection from Google Play, 5 is a `releases wait` timeout. See the [README](../README.md#output-and-scripting).
+- **Exit codes.** 2 is a usage error, 3 is authentication or permissions, 4 is a rejection from Google Play, 5 is a `releases wait` timeout, 6 is a refusal by `PLAYSHIP_POLICY`. See the [README](../README.md#output-and-scripting).
 - **Debugging.** Set `PLAYSHIP_DEBUG=1` to log each HTTP request and status code to stderr. Credentials are never logged.

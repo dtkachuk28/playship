@@ -51,6 +51,8 @@ type Client struct {
 	// ChunkSize is the resumable upload chunk size. It must be a multiple of
 	// 256 KiB. Zero means DefaultChunkSize.
 	ChunkSize int64
+	// Policy limits what may be sent. The zero value allows everything.
+	Policy Policy
 
 	// sleep waits between retries; tests replace it.
 	sleep func(context.Context, time.Duration) error
@@ -129,6 +131,9 @@ func EditPath(pkg, editID string, segs ...string) string {
 // that marshals to JSON. Idempotent requests (GET, PUT, DELETE) are retried
 // on 429 and 5xx responses.
 func (c *Client) Do(ctx context.Context, method, path string, query url.Values, body any) (json.RawMessage, error) {
+	if err := c.Policy.Check(method, path); err != nil {
+		return nil, err
+	}
 	var payload []byte
 	switch v := body.(type) {
 	case nil:

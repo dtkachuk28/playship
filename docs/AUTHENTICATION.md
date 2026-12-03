@@ -66,6 +66,23 @@ playship auth use --name client-a
 playship tracks list --profile client-a
 ```
 
+## Limit what a profile can do
+
+A profile can carry a policy that applies whatever flags a command is given:
+
+```bash
+playship auth login --name look --service-account key.json --package com.example.app --policy read-only
+playship auth login --name rehearse --service-account key.json --package com.example.app --policy dry-run
+```
+
+- `read-only`: reading only.
+- `dry-run`: reading, and rehearsing changes with `--dry-run`. Nothing can be applied.
+- `full`: everything, with `--confirm`. This is the default.
+
+`PLAYSHIP_POLICY` sets the same limit for a shell or a CI job. The stricter of the two applies, so neither can be used to loosen the other. `playship auth status` shows the policy in force, and a refused command exits with code 6 without sending anything.
+
+Use it for the profile you hand to an AI agent, or for a terminal where you only mean to look. It guards against mistakes and over-eager automation; it is not a security boundary, because anything running as you can change the environment or the config file. For a hard limit, give the service account only the Play Console permissions it should have.
+
 ## Other ways to supply credentials
 
 Credentials are resolved in this order; the first one found wins.

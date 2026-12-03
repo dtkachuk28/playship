@@ -32,6 +32,8 @@ const (
 	EnvDebug   = "PLAYSHIP_DEBUG"
 	// EnvBaseURL points the client at another API root (tests, proxies).
 	EnvBaseURL = "PLAYSHIP_API_BASE_URL"
+	// EnvPolicy limits what playship may do: full, dry-run or read-only.
+	EnvPolicy = "PLAYSHIP_POLICY"
 )
 
 // Exit codes.
@@ -43,6 +45,8 @@ const (
 	ExitAPI   = 4
 	// ExitTimeout means a wait ran out of time before reaching its target.
 	ExitTimeout = 5
+	// ExitPolicy means the policy in force refused the action.
+	ExitPolicy = 6
 )
 
 // Streams are the process's standard streams, injectable for tests.
@@ -115,6 +119,10 @@ func Run(ctx context.Context, version string, streams Streams, args []string) in
 		return ExitOK
 	}
 	fmt.Fprintf(streams.Err, "Error: %s\n", err)
+	var policyErr *play.PolicyError
+	if errors.As(err, &policyErr) {
+		fmt.Fprintf(streams.Err, "Hint: %s\n", policyHint)
+	}
 	var apiErr *play.APIError
 	if errors.As(err, &apiErr) {
 		if hint := apiErr.Hint(); hint != "" {
@@ -131,8 +139,11 @@ func exitCode(err error) int {
 		apiErr   *play.APIError
 		tokenErr *oauth2.RetrieveError
 		timeout  *timeoutError
+		policy   *play.PolicyError
 	)
 	switch {
+	case errors.As(err, &policy):
+		return ExitPolicy
 	case errors.As(err, &usage):
 		return ExitUsage
 	case errors.As(err, &timeout):
@@ -319,6 +330,11 @@ func (a *app) authOptions(name string, profile config.Profile) auth.Options {
 
 // connect resolves credentials and builds the API client from them.
 func (a *app) connect(ctx context.Context, opts auth.Options) (*play.Client, error) {
+	// A policy that cannot be read stops everything, with the reason, before
+	// any credentials are used.
+	if _, err := a.policy(); err != nil {
+		return nil, err
+	}
 	ts, src, err := auth.Resolve(ctx, opts)
 	if errors.Is(err, auth.ErrNoCredentials) {
 		return nil, &authError{err: errors.New("no credentials found; run `playship auth login --service-account <key.json>` or set " + auth.EnvServiceAccountPath)}
@@ -330,9 +346,35 @@ func (a *app) connect(ctx context.Context, opts auth.Options) (*play.Client, err
 	return a.client, nil
 }
 
+const policyHint = "The policy is set by " + EnvPolicy + " or by the profile (`playship auth status` shows which). It is there on purpose; if this action is really wanted, the person who set the policy has to lift it."
+
+// policy returns the policy in force: the stricter of the environment's and
+// the active profile's. Neither can loosen the other, and no flag can
+// loosen either. An unreadable policy is an error, never "allow".
+func (a *app) policy() (play.Policy, error) {
+	env, err := play.ParsePolicy(os.Getenv(EnvPolicy))
+	if err != nil {
+		return "", usagef("%s: %v", EnvPolicy, err)
+	}
+	profile, name, err := a.activeProfile()
+	if err != nil {
+		return "", err
+	}
+	fromProfile, err := play.ParsePolicy(profile.Policy)
+	if err != nil {
+		return "", usagef("profile %q: %v", name, err)
+	}
+	return play.Stricter(env, fromProfile), nil
+}
+
 // newClient builds an API client that authenticates with ts.
 func (a *app) newClient(ctx context.Context, ts oauth2.TokenSource) *play.Client {
 	client := play.New(oauth2.NewClient(ctx, ts), os.Getenv(EnvBaseURL), "playship/"+a.version)
+	// Fail closed: if the policy cannot be read, allow nothing but reads.
+	client.Policy = play.PolicyReadOnly
+	if p, err := a.policy(); err == nil {
+		client.Policy = p
+	}
 	if a.debug || envBool(EnvDebug) {
 		client.Debug = a.Err
 	}
@@ -478,6 +520,20 @@ type editFunc func(ctx context.Context, c *play.Client, pkg, editID string) (jso
 func (a *app) withEdit(ctx context.Context, f *editFlags, fn editFunc) (json.RawMessage, error) {
 	if err := f.check(); err != nil {
 		return nil, err
+	}
+	// Say no before opening an edit. The client would refuse the same
+	// request later; this is the clearer and cheaper place to stop.
+	policy, err := a.policy()
+	if err != nil {
+		return nil, err
+	}
+	if f.mutating {
+		switch {
+		case !policy.AllowsDryRun():
+			return nil, &play.PolicyError{Policy: policy, Action: "this command changes Google Play, and only reading is allowed"}
+		case !policy.AllowsApply() && !f.dryRun:
+			return nil, &play.PolicyError{Policy: policy, Action: "changes can only be rehearsed; run this command with --dry-run"}
+		}
 	}
 	pkg, err := a.packageName()
 	if err != nil {

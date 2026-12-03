@@ -189,6 +189,7 @@ func setTestEnv(t *testing.T, srv *httptest.Server, pkg string) {
 	t.Setenv(auth.EnvServiceAccountPath, "")
 	t.Setenv(auth.EnvKeyCommand, "")
 	t.Setenv(EnvPackage, pkg)
+	t.Setenv(EnvPolicy, "")
 	t.Setenv(EnvOutput, "")
 	t.Setenv(EnvProfile, "")
 	t.Setenv(EnvDebug, "")
@@ -799,6 +800,8 @@ type session struct {
 	srv *httptest.Server
 	cfg string
 	kc  keychain.Store
+	// extraEnv is set after the environment has been cleared.
+	extraEnv map[string]string
 }
 
 func newSession(t *testing.T, srv *httptest.Server) *session {
@@ -809,11 +812,14 @@ func newSession(t *testing.T, srv *httptest.Server) *session {
 func (s *session) run(args ...string) result {
 	s.t.Helper()
 	for _, name := range []string{auth.EnvAccessToken, auth.EnvServiceAccountJSON, auth.EnvServiceAccountPath, auth.EnvKeyCommand,
-		EnvPackage, EnvOutput, EnvProfile, EnvDebug, "GOOGLE_APPLICATION_CREDENTIALS"} {
+		EnvPackage, EnvOutput, EnvProfile, EnvDebug, EnvPolicy, "GOOGLE_APPLICATION_CREDENTIALS"} {
 		s.t.Setenv(name, "")
 	}
 	s.t.Setenv(config.EnvPath, s.cfg)
 	s.t.Setenv(EnvBaseURL, s.srv.URL)
+	for name, value := range s.extraEnv {
+		s.t.Setenv(name, value)
+	}
 	var out, errOut bytes.Buffer
 	code := Run(context.Background(), "test", Streams{In: strings.NewReader(""), Out: &out, Err: &errOut, Keychain: s.kc}, args)
 	return result{code, out.String(), errOut.String()}

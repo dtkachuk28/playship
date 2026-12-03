@@ -31,6 +31,9 @@ type Profile struct {
 	Keychain bool `json:"keychain,omitempty"`
 	// KeyCommand is a shell command that prints the key file's content.
 	KeyCommand string `json:"key_command,omitempty"`
+	// Policy limits what this profile may do: "", "full", "dry-run" or
+	// "read-only".
+	Policy string `json:"policy,omitempty"`
 	// Package is the default application package name.
 	Package string `json:"package,omitempty"`
 }
