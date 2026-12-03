@@ -738,16 +738,17 @@ func TestAuthStatusValidate(t *testing.T) {
 	})
 	t.Run("validity comes from a real API call", func(t *testing.T) {
 		f, srv := newFakePlay(t)
-		f.on("GET "+appPrefix+"/tracks/production/releases", 200, `{"releases":[]}`)
+		f.on("GET "+appPrefix+"/deviceTierConfigs", 200, `{}`)
 		res := run(t, srv, "auth", "status", "--validate")
 		if res.code != ExitOK || !strings.Contains(res.stdout, `"token_valid":true`) || !strings.Contains(res.stdout, `"app_access":true`) {
 			t.Errorf("exit %d, stdout %q, stderr %q", res.code, res.stdout, res.stderr)
 		}
-		f.assertCalls("GET " + appPrefix + "/tracks/production/releases")
+		// Validation must not spend the small quota for listing releases.
+		f.assertCalls("GET " + appPrefix + "/deviceTierConfigs?pageSize=1")
 	})
 	t.Run("a rejected token is an auth error", func(t *testing.T) {
 		f, srv := newFakePlay(t)
-		f.on("GET "+appPrefix+"/tracks/production/releases", 401, `{"error":{"code":401,"message":"Invalid Credentials","status":"UNAUTHENTICATED"}}`)
+		f.on("GET "+appPrefix+"/deviceTierConfigs", 401, `{"error":{"code":401,"message":"Invalid Credentials","status":"UNAUTHENTICATED"}}`)
 		res := run(t, srv, "auth", "status", "--validate")
 		if res.code != ExitAuth || strings.Contains(res.stdout, "token_valid") {
 			t.Errorf("exit %d, stdout %q", res.code, res.stdout)
@@ -845,7 +846,7 @@ func writeServiceAccountKey(t *testing.T, srv *httptest.Server) string {
 
 func TestKeychainProfile(t *testing.T) {
 	f, srv := newFakePlay(t)
-	f.on("GET "+appPrefix+"/tracks/production/releases", 200, `{"releases":[]}`)
+	f.on("GET "+appPrefix+"/deviceTierConfigs", 200, `{}`)
 	f.on("GET "+editPath+"/tracks", 200, `{"tracks":[]}`)
 	s := newSession(t, srv)
 	kc := s.kc.(*keychain.Memory)
@@ -987,7 +988,7 @@ func TestKeyCommandProfile(t *testing.T) {
 		t.Skip("the test command is written for a POSIX shell")
 	}
 	f, srv := newFakePlay(t)
-	f.on("GET "+appPrefix+"/tracks/production/releases", 200, `{"releases":[]}`)
+	f.on("GET "+appPrefix+"/deviceTierConfigs", 200, `{}`)
 	f.on("GET "+editPath+"/tracks", 200, `{"tracks":[]}`)
 	s := newSession(t, srv)
 	key := writeServiceAccountKey(t, srv)
@@ -1055,8 +1056,8 @@ func TestReleasesWaitUntilPublished(t *testing.T) {
 	if want := summary("2.1", "PUBLISHED", 42) + "\n"; res.stdout != want {
 		t.Errorf("stdout = %q\nwant     %q", res.stdout, want)
 	}
-	if len(f.calls) != 3 || len(sleeps) != 2 || sleeps[0] != time.Minute {
-		t.Errorf("calls = %d, sleeps = %v; want 3 checks a minute apart", len(f.calls), sleeps)
+	if len(f.calls) != 3 || len(sleeps) != 2 || sleeps[0] != 5*time.Minute {
+		t.Errorf("calls = %d, sleeps = %v; want 3 checks five minutes apart", len(f.calls), sleeps)
 	}
 	// The state is reported when it changes, not on every check.
 	if n := strings.Count(res.stderr, "IN_REVIEW"); n != 1 {
@@ -1171,7 +1172,7 @@ func TestReleasesWaitUsageErrors(t *testing.T) {
 		want string
 	}{
 		{[]string{"--until", "live"}, "--until must be one of"},
-		{[]string{"--interval", "1s"}, "--interval must be at least"},
+		{[]string{"--interval", "30s"}, "--interval must be at least 1m"},
 		{[]string{"--timeout", "-5m"}, "cannot be negative"},
 		{[]string{"--timeout", "soon"}, "invalid argument"},
 	}
@@ -1498,5 +1499,48 @@ func TestMonetizationUsageErrors(t *testing.T) {
 				t.Errorf("made API calls: %v", f.calls)
 			}
 		})
+	}
+}
+
+// Seen against the real API: listing releases has a small quota of its own,
+// reported as 403 PERMISSION_DENIED. It must not end a wait or be mistaken
+// for a permission problem.
+func TestReleasesWaitKeepsWaitingThroughTheListingQuota(t *testing.T) {
+	const quota = `{"error":{"code":403,"message":"Listing releases quota exceeded.","status":"PERMISSION_DENIED"}}`
+	f, srv := newFakePlay(t)
+	for i := 0; i < maxWaitFailures+2; i++ { // more than a real failure streak would survive
+		f.then(releasesRoute, 403, quota)
+	}
+	f.then(releasesRoute, 200, summaries(summary("2.1", "PUBLISHED", 42)))
+
+	res, sleeps := wait(t, srv, "--timeout", "0", "--interval", "2m")
+	if res.code != ExitOK {
+		t.Fatalf("exit %d: %s", res.code, res.stderr)
+	}
+	// Checks are spaced further apart each time, up to the cap.
+	want := []time.Duration{4 * time.Minute, 8 * time.Minute, 15 * time.Minute, 15 * time.Minute, 15 * time.Minute, 15 * time.Minute, 15 * time.Minute}
+	if len(sleeps) != len(want) {
+		t.Fatalf("sleeps = %v, want %v", sleeps, want)
+	}
+	for i := range want {
+		if sleeps[i] != want[i] {
+			t.Errorf("sleeps = %v, want %v", sleeps, want)
+			break
+		}
+	}
+	if !strings.Contains(res.stderr, "limit on listing releases was reached") {
+		t.Errorf("stderr = %q", res.stderr)
+	}
+}
+
+func TestListingQuotaIsNotAPermissionError(t *testing.T) {
+	f, srv := newFakePlay(t)
+	f.on(releasesRoute, 403, `{"error":{"code":403,"message":"Listing releases quota exceeded.","status":"PERMISSION_DENIED"}}`)
+	res := run(t, srv, "releases", "status")
+	if res.code != ExitAPI {
+		t.Errorf("exit = %d, want %d", res.code, ExitAPI)
+	}
+	if !strings.Contains(res.stderr, "limits how often") || strings.Contains(res.stderr, "Users and permissions") {
+		t.Errorf("stderr = %q", res.stderr)
 	}
 }

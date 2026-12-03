@@ -109,6 +109,15 @@ func AppPath(pkg string, segs ...string) string {
 	return b.String()
 }
 
+// CheckAppAccess confirms the credentials can read the app, without opening
+// an edit and without spending the small quota for listing releases. It
+// lists device tier configs, a read that returns an empty object for most
+// apps and counts against the general publishing quota.
+func (c *Client) CheckAppAccess(ctx context.Context, pkg string) error {
+	_, err := c.Do(ctx, http.MethodGet, AppPath(pkg, "deviceTierConfigs"), url.Values{"pageSize": {"1"}}, nil)
+	return err
+}
+
 // EditPath builds a path below an edit.
 func EditPath(pkg, editID string, segs ...string) string {
 	return AppPath(pkg, append([]string{"edits", editID}, segs...)...)
@@ -268,9 +277,22 @@ func (e *APIError) PermissionDenied() bool {
 	return false
 }
 
+// QuotaExceeded reports whether the request was refused because of a rate
+// or quota limit. Google Play reports its own limits, such as the one on
+// listing releases, as 403 PERMISSION_DENIED with a message naming the
+// quota, as well as with the usual 429.
+func (e *APIError) QuotaExceeded() bool {
+	if e.StatusCode == http.StatusTooManyRequests {
+		return true
+	}
+	return e.StatusCode == http.StatusForbidden && strings.Contains(strings.ToLower(e.Message), "quota")
+}
+
 // Hint suggests a likely cause for common failures, or returns "".
 func (e *APIError) Hint() string {
 	switch {
+	case e.QuotaExceeded():
+		return "Google Play limits how often this can be called. Wait a few minutes and try again. Listing a track's releases (`releases status`, `releases wait`) has a small quota of its own, shared by every track of the app."
 	case strings.Contains(e.Message, "has already been used"):
 		return "Every upload needs a version code higher than any used before. Raise versionCode in your build and upload again."
 	case e.StatusCode >= 500:
@@ -292,8 +314,6 @@ func (e *APIError) Hint() string {
 			return "Check the track, language or ID in the command. If those are right, the edit may have expired or been invalidated: creating another edit, committing one, or changing the app in Play Console discards open edits."
 		}
 		return "Check the package name. The app must already exist in Play Console, and its first build must be uploaded there before the API can manage it."
-	case http.StatusTooManyRequests:
-		return "The API quota was exceeded. Wait and retry."
 	}
 	return ""
 }
