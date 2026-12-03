@@ -16,7 +16,7 @@ playship publish --aab app-release.aab --track production --rollout 0.1 \
 - **Errors that say what is wrong.** Google Play often answers with a terse message and a misleading status. playship recognises the common ones and prints the real cause and the next step; see [docs/ERRORS.md](docs/ERRORS.md).
 - **Faithful to the API.** JSON output is Google's response, unmodified, so the [API reference](https://developers.google.com/android-publisher/api-ref/rest) documents it.
 
-> **Status: early.** The command set below is implemented and covered by tests against a fake API server. It has not yet had wide use against real Play Console accounts, so try `--dry-run` first and please [report](https://github.com/dtkachuk28/playship/issues) anything that behaves differently from Play Console.
+> **Status: early.** Every command is covered by tests against a fake API server. Against a live app, these have been verified: reads, dry runs, Android vitals, the price conversion, and a committed store listing change (new screenshots and feature graphic, staged in one edit and committed). Not yet verified live: a committed release of a new build, and the commands that change users, subscriptions and products. Try `--dry-run` first and please [report](https://github.com/dtkachuk28/playship/issues) anything that behaves differently from Play Console.
 
 ## Install
 
