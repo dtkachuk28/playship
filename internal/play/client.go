@@ -1,0 +1,296 @@
+// Package play is a thin client for the Google Play Developer API
+// (androidpublisher v3).
+//
+// It deliberately returns API responses as raw JSON so that callers can print
+// exactly what Google returned. Paths and parameters follow the API's
+// discovery document:
+// https://androidpublisher.googleapis.com/$discovery/rest?version=v3
+package play
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"math/rand/v2"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+)
+
+const (
+	// DefaultBaseURL is the API root from the discovery document.
+	DefaultBaseURL = "https://androidpublisher.googleapis.com"
+	// APIPrefix is the versioned service path.
+	APIPrefix = "/androidpublisher/v3"
+
+	// maxRetries follows Google's guidance: exponential backoff, stop at n=5.
+	maxRetries = 5
+
+	// requestTimeout bounds one ordinary API call, and uploadTimeout one
+	// upload request (a whole small file, or one chunk of a large one), so
+	// a stalled connection fails instead of hanging forever.
+	requestTimeout = 2 * time.Minute
+	uploadTimeout  = 10 * time.Minute
+)
+
+// Client talks to the Play Developer API.
+type Client struct {
+	// HTTP must attach credentials to outgoing requests.
+	HTTP *http.Client
+	// BaseURL is the API root, without a trailing slash.
+	BaseURL string
+	// UserAgent is sent with every request.
+	UserAgent string
+	// Debug, when set, receives one line per HTTP exchange. Credentials are
+	// never written to it.
+	Debug io.Writer
+	// ChunkSize is the resumable upload chunk size. It must be a multiple of
+	// 256 KiB. Zero means DefaultChunkSize.
+	ChunkSize int64
+
+	// sleep waits between retries; tests replace it.
+	sleep func(context.Context, time.Duration) error
+}
+
+// New returns a client. httpClient must authenticate requests.
+func New(httpClient *http.Client, baseURL, userAgent string) *Client {
+	if baseURL == "" {
+		baseURL = DefaultBaseURL
+	}
+	// Resumable uploads answer 308 "Resume Incomplete", which is not a
+	// redirect; never let net/http treat any response as one.
+	hc := *httpClient
+	hc.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	return &Client{
+		HTTP:      &hc,
+		BaseURL:   strings.TrimRight(baseURL, "/"),
+		UserAgent: userAgent,
+		sleep:     sleepContext,
+	}
+}
+
+func sleepContext(ctx context.Context, d time.Duration) error {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-t.C:
+		return nil
+	}
+}
+
+// backoff returns the wait before retry n (0-based): 2^n seconds plus up to
+// one second of jitter, as recommended by Google's upload guide.
+func backoff(n int) time.Duration {
+	return time.Duration(1<<n)*time.Second + time.Duration(rand.Int64N(int64(time.Second)))
+}
+
+func retryableStatus(code int) bool {
+	switch code {
+	case http.StatusTooManyRequests, http.StatusInternalServerError, http.StatusBadGateway,
+		http.StatusServiceUnavailable, http.StatusGatewayTimeout:
+		return true
+	}
+	return false
+}
+
+// AppPath builds /androidpublisher/v3/applications/{package}/seg/seg...
+func AppPath(pkg string, segs ...string) string {
+	var b strings.Builder
+	b.WriteString(APIPrefix + "/applications/" + url.PathEscape(pkg))
+	for _, s := range segs {
+		b.WriteString("/" + url.PathEscape(s))
+	}
+	return b.String()
+}
+
+// EditPath builds a path below an edit.
+func EditPath(pkg, editID string, segs ...string) string {
+	return AppPath(pkg, append([]string{"edits", editID}, segs...)...)
+}
+
+// Do performs a JSON request and returns the response body.
+//
+// body may be nil, a []byte or json.RawMessage (sent as-is), or any value
+// that marshals to JSON. Idempotent requests (GET, PUT, DELETE) are retried
+// on 429 and 5xx responses.
+func (c *Client) Do(ctx context.Context, method, path string, query url.Values, body any) (json.RawMessage, error) {
+	var payload []byte
+	switch v := body.(type) {
+	case nil:
+	case []byte:
+		payload = v
+	case json.RawMessage:
+		payload = v
+	default:
+		var err error
+		if payload, err = json.Marshal(v); err != nil {
+			return nil, fmt.Errorf("encode request body: %w", err)
+		}
+	}
+	target := c.BaseURL + path
+	if len(query) > 0 {
+		target += "?" + query.Encode()
+	}
+	idempotent := method == http.MethodGet || method == http.MethodPut || method == http.MethodDelete
+
+	for attempt := 0; ; attempt++ {
+		var reader io.Reader
+		if payload != nil {
+			reader = bytes.NewReader(payload)
+		}
+		req, err := http.NewRequestWithContext(ctx, method, target, reader)
+		if err != nil {
+			return nil, err
+		}
+		if payload != nil {
+			req.Header.Set("Content-Type", "application/json")
+		}
+		status, respBody, err := c.send(req)
+		if err != nil {
+			return nil, err
+		}
+		if status >= 200 && status < 300 {
+			return respBody, nil
+		}
+		if idempotent && retryableStatus(status) && attempt < maxRetries {
+			if err := c.sleep(ctx, backoff(attempt)); err != nil {
+				return nil, err
+			}
+			continue
+		}
+		return nil, newAPIError(method, path, status, respBody)
+	}
+}
+
+// send executes req and reads the whole response.
+func (c *Client) send(req *http.Request) (int, []byte, error) {
+	if c.UserAgent != "" {
+		req.Header.Set("User-Agent", c.UserAgent)
+	}
+	req.Header.Set("Accept", "application/json")
+	timeout := requestTimeout
+	if req.Body != nil && req.Body != http.NoBody && req.Header.Get("Content-Type") != "application/json" {
+		timeout = uploadTimeout // a simple media upload
+	}
+	ctx, cancel := context.WithTimeout(req.Context(), timeout)
+	defer cancel()
+	resp, err := c.HTTP.Do(req.WithContext(ctx))
+	if err != nil {
+		c.debugf("%s %s -> error: %v", req.Method, req.URL.Path, err)
+		return 0, nil, fmt.Errorf("%s %s: %w", req.Method, req.URL.Path, unwrapURLError(err))
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	c.debugf("%s %s -> %d (%d bytes)", req.Method, req.URL.Path, resp.StatusCode, len(body))
+	if err != nil {
+		return resp.StatusCode, nil, fmt.Errorf("read response: %w", err)
+	}
+	return resp.StatusCode, body, nil
+}
+
+func (c *Client) debugf(format string, args ...any) {
+	if c.Debug != nil {
+		fmt.Fprintf(c.Debug, "[debug] "+format+"\n", args...)
+	}
+}
+
+// unwrapURLError drops the *url.Error wrapper, which repeats the full URL
+// (and for upload sessions, the session identifier).
+func unwrapURLError(err error) error {
+	var ue *url.Error
+	if errors.As(err, &ue) {
+		return ue.Err
+	}
+	return err
+}
+
+// APIError is a non-2xx response from the API.
+type APIError struct {
+	Method     string
+	Path       string
+	StatusCode int
+	// Status is Google's canonical status, e.g. PERMISSION_DENIED.
+	Status string
+	// Message is Google's error message.
+	Message string
+	// Body is the raw response body.
+	Body []byte
+}
+
+func newAPIError(method, path string, status int, body []byte) *APIError {
+	e := &APIError{Method: method, Path: path, StatusCode: status, Body: body}
+	var envelope struct {
+		Error struct {
+			Message string `json:"message"`
+			Status  string `json:"status"`
+		} `json:"error"`
+	}
+	if json.Unmarshal(body, &envelope) == nil {
+		e.Message, e.Status = envelope.Error.Message, envelope.Error.Status
+	}
+	if e.Message == "" {
+		e.Message = strings.TrimSpace(string(body))
+	}
+	if e.Message == "" {
+		e.Message = http.StatusText(status)
+	}
+	return e
+}
+
+func (e *APIError) Error() string {
+	if e.Status != "" {
+		return fmt.Sprintf("Google Play API error %d %s: %s", e.StatusCode, e.Status, e.Message)
+	}
+	return fmt.Sprintf("Google Play API error %d: %s", e.StatusCode, e.Message)
+}
+
+// PermissionDenied reports whether the request failed because of who is
+// calling, as opposed to what was asked for.
+//
+// A 403 alone does not say that: Google Play also answers 403 with status
+// PERMISSION_DENIED for rejected content, for example "Version code 19 has
+// already been used." Only the message tells the two apart.
+func (e *APIError) PermissionDenied() bool {
+	switch e.StatusCode {
+	case http.StatusUnauthorized:
+		return true
+	case http.StatusForbidden:
+		msg := strings.ToLower(e.Message)
+		return strings.Contains(msg, "permission") || strings.Contains(msg, "not authorized") ||
+			strings.Contains(msg, "has not been used in project") || strings.Contains(msg, "is disabled")
+	}
+	return false
+}
+
+// Hint suggests a likely cause for common failures, or returns "".
+func (e *APIError) Hint() string {
+	switch {
+	case strings.Contains(e.Message, "has already been used"):
+		return "Every upload needs a version code higher than any used before. Raise versionCode in your build and upload again."
+	case e.StatusCode >= 500:
+		return "Google Play returned a server error. It may be temporary, but Google Play also answers this way for some changes it does not allow, such as halting a release when no earlier release can take over."
+	}
+	switch e.StatusCode {
+	case http.StatusUnauthorized:
+		return "The credentials were rejected. Run `playship auth status --validate` to check them."
+	case http.StatusForbidden:
+		if !e.PermissionDenied() {
+			return ""
+		}
+		return "The account lacks the permission this action needs. In Play Console open Users and permissions, find the service account's email, and check that it has access to this app and the permission for this kind of change (releases, store presence and reviews are granted separately). If the account was never invited, invite it there, and confirm the Google Play Android Developer API is enabled in its Google Cloud project."
+	case http.StatusNotFound:
+		if strings.Contains(e.Path, "/edits/") {
+			return "Check the track, language or ID in the command. If those are right, the edit may have expired or been invalidated: creating another edit, committing one, or changing the app in Play Console discards open edits."
+		}
+		return "Check the package name. The app must already exist in Play Console, and its first build must be uploaded there before the API can manage it."
+	case http.StatusTooManyRequests:
+		return "The API quota was exceeded. Wait and retry."
+	}
+	return ""
+}

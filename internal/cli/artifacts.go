@@ -1,0 +1,248 @@
+package cli
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/spf13/cobra"
+
+	"github.com/dtkachuk28/playship/internal/output"
+	"github.com/dtkachuk28/playship/internal/play"
+)
+
+const (
+	contentTypeBinary = "application/octet-stream"
+	contentTypeAPK    = "application/vnd.android.package-archive"
+)
+
+// uploadFile streams a local file to an upload-enabled API method, using a
+// resumable upload for anything larger than a few megabytes.
+func (a *app) uploadFile(ctx context.Context, c *play.Client, apiPath string, query url.Values, contentType, file string) (json.RawMessage, error) {
+	f, err := os.Open(file)
+	if err != nil {
+		return nil, usagef("cannot open file: %v", err)
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if info.IsDir() {
+		return nil, usagef("%s is a directory", file)
+	}
+	if info.Size() == 0 {
+		return nil, usagef("%s is empty", file)
+	}
+	name := filepath.Base(file)
+	a.notef("Uploading %s (%s)...", name, humanSize(info.Size()))
+	var progress play.ProgressFunc
+	if a.IsTerminal {
+		progress = func(sent, total int64) {
+			fmt.Fprintf(a.Err, "\r  %3d%%", sent*100/total)
+			if sent == total {
+				fmt.Fprintln(a.Err)
+			}
+		}
+	}
+	return c.Upload(ctx, apiPath, query, contentType, f, info.Size(), progress)
+}
+
+func humanSize(n int64) string {
+	const unit = 1024
+	if n < unit {
+		return fmt.Sprintf("%d B", n)
+	}
+	div, exp := int64(unit), 0
+	for m := n / unit; m >= unit; m /= unit {
+		div *= unit
+		exp++
+	}
+	return fmt.Sprintf("%.1f %ciB", float64(n)/float64(div), "KMGT"[exp])
+}
+
+// requireExt checks a file's extension before any network call.
+func requireExt(flag, file string, exts ...string) error {
+	if file == "" {
+		return usagef("--%s is required", flag)
+	}
+	ext := strings.ToLower(filepath.Ext(file))
+	for _, e := range exts {
+		if ext == e {
+			return nil
+		}
+	}
+	return usagef("--%s expects a %s file, got %q", flag, strings.Join(exts, " or "), filepath.Base(file))
+}
+
+func versionCodeTable(field string) tableFunc {
+	return func(obj play.Object) *output.TableData {
+		t := &output.TableData{Headers: []string{"VERSION CODE", "SHA256"}}
+		for _, item := range play.Objects(obj, field) {
+			sha := play.String(item, "sha256")
+			if bin, ok := item["binary"].(play.Object); ok {
+				sha = play.String(bin, "sha256")
+			}
+			t.Rows = append(t.Rows, []string{play.String(item, "versionCode"), sha})
+		}
+		return t
+	}
+}
+
+func newBundlesCmd(a *app) *cobra.Command {
+	cmd := group("bundles", "List and upload Android App Bundles",
+		`List and upload Android App Bundles (.aab).
+
+Uploading only adds the build to Google Play; it is not served to anyone
+until a release puts it on a track. To upload and release in one step, use
+"playship publish".`)
+
+	listFlags := &editFlags{}
+	list := &cobra.Command{
+		Use:   "list",
+		Short: "List uploaded app bundles",
+		Args:  noArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			raw, err := a.withEdit(cmd.Context(), listFlags, func(ctx context.Context, c *play.Client, pkg, editID string) (json.RawMessage, error) {
+				return c.Do(ctx, http.MethodGet, play.EditPath(pkg, editID, "bundles"), nil, nil)
+			})
+			if err != nil {
+				return err
+			}
+			return a.print(raw, versionCodeTable("bundles"))
+		},
+	}
+	listFlags.register(list, false)
+
+	var aab string
+	uploadFlags := &editFlags{}
+	upload := &cobra.Command{
+		Use:     "upload",
+		Short:   "Upload an app bundle without releasing it",
+		Example: "  playship bundles upload --aab app/build/outputs/bundle/release/app-release.aab --confirm",
+		Args:    noArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if err := requireExt("aab", aab, ".aab"); err != nil {
+				return err
+			}
+			raw, err := a.withEdit(cmd.Context(), uploadFlags, func(ctx context.Context, c *play.Client, pkg, editID string) (json.RawMessage, error) {
+				return a.uploadFile(ctx, c, play.EditPath(pkg, editID, "bundles"), nil, contentTypeBinary, aab)
+			})
+			if err != nil {
+				return err
+			}
+			return a.print(raw, nil)
+		},
+	}
+	upload.Flags().StringVar(&aab, "aab", "", "path to the .aab file")
+	uploadFlags.register(upload, true)
+
+	cmd.AddCommand(list, upload)
+	return cmd
+}
+
+func newApksCmd(a *app) *cobra.Command {
+	cmd := group("apks", "List and upload APKs",
+		`List and upload APKs. New apps on Google Play must publish with Android
+App Bundles; see "playship bundles".`)
+
+	listFlags := &editFlags{}
+	list := &cobra.Command{
+		Use:   "list",
+		Short: "List uploaded APKs",
+		Args:  noArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			raw, err := a.withEdit(cmd.Context(), listFlags, func(ctx context.Context, c *play.Client, pkg, editID string) (json.RawMessage, error) {
+				return c.Do(ctx, http.MethodGet, play.EditPath(pkg, editID, "apks"), nil, nil)
+			})
+			if err != nil {
+				return err
+			}
+			return a.print(raw, versionCodeTable("apks"))
+		},
+	}
+	listFlags.register(list, false)
+
+	var apk string
+	uploadFlags := &editFlags{}
+	upload := &cobra.Command{
+		Use:   "upload",
+		Short: "Upload an APK without releasing it",
+		Args:  noArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if err := requireExt("apk", apk, ".apk"); err != nil {
+				return err
+			}
+			raw, err := a.withEdit(cmd.Context(), uploadFlags, func(ctx context.Context, c *play.Client, pkg, editID string) (json.RawMessage, error) {
+				return a.uploadFile(ctx, c, play.EditPath(pkg, editID, "apks"), nil, contentTypeAPK, apk)
+			})
+			if err != nil {
+				return err
+			}
+			return a.print(raw, nil)
+		},
+	}
+	upload.Flags().StringVar(&apk, "apk", "", "path to the .apk file")
+	uploadFlags.register(upload, true)
+
+	cmd.AddCommand(list, upload)
+	return cmd
+}
+
+func newInternalSharingCmd(a *app) *cobra.Command {
+	cmd := group("internal-sharing", "Share builds through internal app sharing",
+		`Upload a build to internal app sharing and get a download link for
+testers. Shared builds skip review and do not need a new version code.`)
+
+	var aab, apk string
+	upload := &cobra.Command{
+		Use:     "upload",
+		Short:   "Upload a build and print its download URL",
+		Example: "  playship internal-sharing upload --aab app-release.aab | jq -r .downloadUrl",
+		Args:    noArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			kind, file, contentType, err := pickArtifact(aab, apk)
+			if err != nil {
+				return err
+			}
+			pkg, err := a.packageName()
+			if err != nil {
+				return err
+			}
+			c, err := a.api(cmd.Context())
+			if err != nil {
+				return err
+			}
+			// The method path is .../applications/internalappsharing/{package}/artifacts/{bundle|apk}.
+			apiPath := play.APIPrefix + "/applications/internalappsharing/" + url.PathEscape(pkg) + "/artifacts/" + kind
+			raw, err := a.uploadFile(cmd.Context(), c, apiPath, nil, contentType, file)
+			if err != nil {
+				return err
+			}
+			return a.print(raw, nil)
+		},
+	}
+	upload.Flags().StringVar(&aab, "aab", "", "path to an .aab file")
+	upload.Flags().StringVar(&apk, "apk", "", "path to an .apk file")
+	cmd.AddCommand(upload)
+	return cmd
+}
+
+// pickArtifact validates that exactly one of --aab / --apk was given. kind
+// is "bundle" or "apk".
+func pickArtifact(aab, apk string) (kind, file, contentType string, err error) {
+	switch {
+	case aab != "" && apk != "":
+		return "", "", "", usagef("pass either --aab or --apk, not both")
+	case aab != "":
+		return "bundle", aab, contentTypeBinary, requireExt("aab", aab, ".aab")
+	case apk != "":
+		return "apk", apk, contentTypeAPK, requireExt("apk", apk, ".apk")
+	}
+	return "", "", "", usagef("--aab or --apk is required")
+}

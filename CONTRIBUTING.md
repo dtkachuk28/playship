@@ -1,0 +1,108 @@
+# Contributing to playship
+
+Thanks for helping. Bug reports, documentation fixes and new commands are all welcome, and you do not need a Play Console account to contribute: the test suite runs against a fake API server.
+
+## Getting set up
+
+You need Go 1.26 or newer.
+
+```bash
+git clone https://github.com/dtkachuk28/playship.git
+cd playship
+make build     # ./bin/playship
+make check     # formatting, vet, tests and docs: everything CI runs
+```
+
+Other targets: `make test`, `make fmt`, `make lint`, `make docs`. Run `make help` for the list.
+
+## How the code is organised
+
+```
+cmd/playship/            main: wires the version and calls cli.Execute
+internal/cli/           one file per command group; flags, validation, output
+internal/play/          API client: requests, uploads, edits, release rules
+internal/auth/          credential resolution
+internal/config/        profiles on disk
+internal/keychain/      system keychain storage (macOS)
+internal/metadata/      listing and release-notes files
+internal/output/        JSON and table rendering
+internal/tools/gendocs/ generates docs/COMMANDS.md
+```
+
+`internal/play` knows nothing about flags or terminals. `internal/cli` holds no HTTP details beyond paths.
+
+## Design rules
+
+These keep the tool predictable. Please follow them in new code.
+
+1. **The Google API is the source of truth.** Take paths, parameters and field names from the [discovery document](https://androidpublisher.googleapis.com/$discovery/rest?version=v3) or the [API reference](https://developers.google.com/android-publisher/api-ref/rest), and behaviour from Google's guides. Link the page you relied on in a comment when a rule is not obvious.
+2. **JSON output is the API response, unmodified.** Do not rename or drop fields. Commands that combine several calls return an object that nests the raw responses.
+3. **Anything that changes Google Play is gated.** Commands that work inside an edit use `editFlags.register(cmd, true)` and `withEdit`, which gives them `--confirm`, `--dry-run` and `--edit` for free. Commands that act immediately, such as `reviews reply`, take their own `--confirm`.
+4. **Validate before the first network call.** A bad flag should fail with exit code 2 and make no requests. Return `usagef(...)` for these.
+5. **Never prompt.** The tool must work unattended. Every input is a flag or an environment variable.
+6. **stdout is for results, stderr for everything else.** Use `a.print` for results and `a.notef` for status lines.
+7. **Flags, not positional arguments,** with the same names everywhere: `--track`, `--language`, `--version-code`, `--file`.
+8. **Never log or store secrets.** Profiles record where a key is (a path, the keychain, a command), not the key. Never put a secret in a command-line argument or an error message.
+
+## Adding a command
+
+Most commands are a thin mapping from flags to one API call. A read-only command inside an edit looks like this:
+
+```go
+func newCountryAvailabilityCmd(a *app) *cobra.Command {
+	var track string
+	flags := &editFlags{}
+	cmd := &cobra.Command{
+		Use:   "get",
+		Short: "Show the countries a track is available in",
+		Args:  noArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if err := requireTrack(track); err != nil {
+				return err
+			}
+			raw, err := a.withEdit(cmd.Context(), flags, func(ctx context.Context, c *play.Client, pkg, editID string) (json.RawMessage, error) {
+				return c.Do(ctx, http.MethodGet, play.EditPath(pkg, editID, "countryAvailability", track), nil, nil)
+			})
+			if err != nil {
+				return err
+			}
+			return a.print(raw, nil)
+		},
+	}
+	cmd.Flags().StringVar(&track, "track", "", "track identifier")
+	flags.register(cmd, false) // true for a command that changes something
+	return cmd
+}
+```
+
+Then:
+
+1. Register it in `NewRootCmd` in `internal/cli/root.go`, or in its group.
+2. Add a test in `internal/cli/cli_test.go`. `newFakePlay` gives you a fake API; assert the exact requests with `assertCalls` and request bodies with `assertBody`. For a command that changes something, add it to `TestMutationsNeedConfirmation`.
+3. Run `make docs` and commit the updated `docs/COMMANDS.md`.
+4. Add a line to the README if it is a headline feature.
+
+Passing `nil` as the table function to `a.print` renders a field/value table. Pass a function to pick columns for lists.
+
+## Tests
+
+- Tests must never contact Google. Use `httptest` servers; `run` in `cli_test.go` points the client at one and refuses real network access otherwise.
+- Prefer table-driven tests.
+- Test behaviour through the command line where you can: flags in, API requests and output out.
+- If you have a Play Console account, trying your change with `--dry-run` against a real app is very helpful. Say so in the pull request, and never paste credentials or tokens.
+
+## Pull requests
+
+- Keep each pull request to one change. Small ones are reviewed faster.
+- Explain what the change does and how you tested it.
+- `make check` must pass.
+- New behaviour needs a test. Bug fixes should come with a test that fails without the fix.
+- Use clear commit messages. A short prefix such as `feat:`, `fix:` or `docs:` helps the changelog but is not required.
+
+By contributing you agree that your contribution is licensed under the [MIT License](LICENSE).
+
+## Reporting bugs and asking for features
+
+Open an [issue](https://github.com/dtkachuk28/playship/issues). For bugs, include the command you ran, the output with `--debug`, the `playship version` output, and what you expected. Remove package names or other details you would rather keep private.
+
+Report security problems privately; see [SECURITY.md](SECURITY.md).

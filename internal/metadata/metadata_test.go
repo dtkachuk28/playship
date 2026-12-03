@@ -1,0 +1,111 @@
+package metadata
+
+import (
+	"os"
+	"path/filepath"
+	"reflect"
+	"testing"
+)
+
+func write(t *testing.T, path, content string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestListingRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	in := Listing{Language: "en-US", Fields: map[string]string{
+		"title":            "My App",
+		"shortDescription": "Short",
+		"fullDescription":  "Line one\n\nLine two",
+		"video":            "",
+	}}
+	if err := WriteListing(dir, in); err != nil {
+		t.Fatal(err)
+	}
+	got, err := ReadListings(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got, []Listing{in}) {
+		t.Errorf("got %+v, want %+v", got, in)
+	}
+}
+
+func TestReadListingsOnlyReturnsPresentFields(t *testing.T) {
+	dir := t.TempDir()
+	write(t, filepath.Join(dir, "de-DE", "title.txt"), "Meine App\n")
+	write(t, filepath.Join(dir, "en-US", "title.txt"), "My App\r\n")
+	write(t, filepath.Join(dir, "en-US", "short_description.txt"), "Short")
+	write(t, filepath.Join(dir, "fr-FR", "changelogs", "1.txt"), "notes only, no listing")
+	write(t, filepath.Join(dir, "images", "title.txt"), "not a language directory")
+	write(t, filepath.Join(dir, "README.md"), "ignored")
+
+	got, err := ReadListings(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Listing{
+		{Language: "de-DE", Fields: map[string]string{"title": "Meine App"}},
+		{Language: "en-US", Fields: map[string]string{"title": "My App", "shortDescription": "Short"}},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v\nwant %+v", got, want)
+	}
+}
+
+func TestReadReleaseNotes(t *testing.T) {
+	t.Run("flat files", func(t *testing.T) {
+		dir := t.TempDir()
+		write(t, filepath.Join(dir, "en-US.txt"), "Bug fixes\n")
+		write(t, filepath.Join(dir, "de-DE.txt"), "Fehlerbehebungen")
+		write(t, filepath.Join(dir, "notes.md"), "ignored")
+		got, err := ReadReleaseNotes(dir, []string{"42"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := []Note{{"de-DE", "Fehlerbehebungen"}, {"en-US", "Bug fixes"}}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("got %+v, want %+v", got, want)
+		}
+	})
+	t.Run("changelogs prefer the version code", func(t *testing.T) {
+		dir := t.TempDir()
+		write(t, filepath.Join(dir, "en-US", "changelogs", "42.txt"), "For 42")
+		write(t, filepath.Join(dir, "en-US", "changelogs", "default.txt"), "Default")
+		write(t, filepath.Join(dir, "de-DE", "changelogs", "default.txt"), "Standard")
+		write(t, filepath.Join(dir, "fr-FR", "changelogs", "41.txt"), "Other version")
+		got, err := ReadReleaseNotes(dir, []string{"42"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := []Note{{"de-DE", "Standard"}, {"en-US", "For 42"}}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("got %+v, want %+v", got, want)
+		}
+	})
+	t.Run("empty directory is an error", func(t *testing.T) {
+		if _, err := ReadReleaseNotes(t.TempDir(), []string{"42"}); err == nil {
+			t.Error("expected an error")
+		}
+	})
+}
+
+func TestWriteListingRejectsUnsafeLanguage(t *testing.T) {
+	dir := t.TempDir()
+	for _, lang := range []string{"../up", "en-US/../../up", "/abs", "", ".", "en US"} {
+		err := WriteListing(dir, Listing{Language: lang, Fields: map[string]string{"title": "x"}})
+		if err == nil {
+			t.Errorf("WriteListing(%q) succeeded, want an error", lang)
+		}
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil || len(entries) != 0 {
+		t.Errorf("directory should be untouched: %v, %v", entries, err)
+	}
+}
