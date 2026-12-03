@@ -128,7 +128,7 @@ func exitCode(err error) int {
 	case errors.As(err, &authErr), errors.As(err, &tokenErr):
 		return ExitAuth
 	case errors.As(err, &apiErr):
-		if apiErr.StatusCode == 401 || apiErr.StatusCode == 403 {
+		if apiErr.PermissionDenied() {
 			return ExitAuth
 		}
 		return ExitAPI

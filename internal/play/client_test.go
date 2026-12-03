@@ -78,6 +78,37 @@ func TestDoParsesAPIError(t *testing.T) {
 	}
 }
 
+// Google Play uses 403 PERMISSION_DENIED both for callers without access
+// and for rejected content; these are real response bodies.
+func TestPermissionDeniedDependsOnTheMessage(t *testing.T) {
+	tests := []struct {
+		name       string
+		status     int
+		body       string
+		wantDenied bool
+		wantHint   string
+	}{
+		{"caller lacks permission", 403, `{"error":{"code":403,"message":"The caller does not have permission","status":"PERMISSION_DENIED"}}`, true, "Users and permissions"},
+		{"version code reused", 403, `{"error":{"code":403,"message":"Version code 19 has already been used.","status":"PERMISSION_DENIED"}}`, false, "version code higher"},
+		{"other 403", 403, `{"error":{"code":403,"message":"Something else was refused.","status":"PERMISSION_DENIED"}}`, false, ""},
+		{"unauthenticated", 401, `{"error":{"code":401,"message":"Invalid Credentials","status":"UNAUTHENTICATED"}}`, true, "auth status --validate"},
+		{"server error", 500, `{"error":{"code":500,"message":"Internal error encountered.","status":"INTERNAL"}}`, false, "server error"},
+		{"bad request", 400, `{"error":{"code":400,"message":"Invalid value","status":"INVALID_ARGUMENT"}}`, false, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := newAPIError(http.MethodPost, "/x", tt.status, []byte(tt.body))
+			if got := e.PermissionDenied(); got != tt.wantDenied {
+				t.Errorf("PermissionDenied = %v, want %v", got, tt.wantDenied)
+			}
+			hint := e.Hint()
+			if (tt.wantHint == "") != (hint == "") || !strings.Contains(hint, tt.wantHint) {
+				t.Errorf("Hint = %q, want it to contain %q", hint, tt.wantHint)
+			}
+		})
+	}
+}
+
 func TestDoRetriesIdempotentRequestsOnly(t *testing.T) {
 	tests := []struct {
 		method    string

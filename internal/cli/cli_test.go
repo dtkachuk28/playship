@@ -714,3 +714,23 @@ func TestMetadataPullRejectsUnsafeLanguage(t *testing.T) {
 		t.Error("wrote outside the metadata directory")
 	}
 }
+
+// Seen against the real API: re-uploading a build is answered with 403
+// PERMISSION_DENIED. That is a rejected upload, not an access problem.
+func TestRejectedUploadIsNotReportedAsAPermissionProblem(t *testing.T) {
+	f, srv := newFakePlay(t)
+	f.on("POST /upload"+editPath+"/bundles", 403, `{"error":{"code":403,"message":"Version code 19 has already been used.","status":"PERMISSION_DENIED"}}`)
+	aab := writeFile(t, "app.aab", "x")
+
+	res := run(t, srv, "publish", "--aab", aab, "--track", "internal", "--dry-run")
+	if res.code != ExitAPI {
+		t.Errorf("exit = %d, want %d", res.code, ExitAPI)
+	}
+	if !strings.Contains(res.stderr, "Version code 19 has already been used.") || !strings.Contains(res.stderr, "version code higher") {
+		t.Errorf("stderr = %q", res.stderr)
+	}
+	if strings.Contains(res.stderr, "Users and permissions") {
+		t.Errorf("stderr blames permissions: %q", res.stderr)
+	}
+	f.assertCalls("POST "+appPrefix+"/edits", "POST /upload"+editPath+"/bundles?uploadType=media", "DELETE "+editPath)
+}
