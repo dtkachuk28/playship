@@ -41,6 +41,7 @@ If you hit an error that is not here, please [open an issue](https://github.com/
 - [Account may not see this](#account-may-not-see-this)
 - [Account has no access](#account-has-no-access)
 - [Account lacks a permission](#account-lacks-a-permission)
+- [Order not found](#order-not-found)
 - [Package not found](#package-not-found)
 - [Reports bucket not found](#reports-bucket-not-found)
 - [No access to the reports bucket](#no-access-to-the-reports-bucket)
@@ -440,9 +441,21 @@ Source: [public report](https://github.com/Triple-T/gradle-play-publisher/issues
 The current user has insufficient permissions to perform the requested operation.
 ```
 
-**Cause.** The account can see the app but lacks the permission for this action. Releasing to production, releasing to testing tracks, store presence, reviews and financial data each have a permission of their own. Orders and purchases need "View financial data", and refunds "Manage orders and subscriptions"; in one report even a draft on the production track needed "Release to production".
+**Cause.** The account can see the app but lacks the permission for this action. Releasing to production, releasing to testing tracks, store presence, reviews and financial data each have a permission of their own. Orders and purchases need "View financial data", and refunds "Manage orders and subscriptions"; in one report even a draft on the production track needed "Release to production". When tested, "View financial data" for the app alone was enough to look up orders and list voided purchases, but Google Play went on refusing for a few minutes after it was granted.
 
-**Fix.** In Play Console open Users and permissions, find the service account's email, and grant the permission this action needs.
+**Fix.** In Play Console open Users and permissions, find the service account's email, and grant the permission this action needs. If it was granted a moment ago, wait a few minutes and try again.
+
+Source: seen live.
+
+## Order not found
+
+```
+The following order(s) were not found: GPA.0000-0000-0000-00000.
+```
+
+**Cause.** This app has no order with that ID. Google Play answers this only to an account that may see orders, so it is not a permission problem.
+
+**Fix.** Check the order ID against Order management in Play Console or the buyer's receipt: it starts with GPA. and is followed by groups of digits. Check that the package is the app the order was placed in.
 
 Source: seen live.
 

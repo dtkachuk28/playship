@@ -144,6 +144,9 @@ Library gives your app (and that `+"`playship orders get`"+` shows as
 purchaseToken), cancel or revoke a customer's subscription, and list the
 purchases that were refunded, cancelled or charged back.
 
+Google Play answers "Invalid Value" for a token it does not recognise, for
+example one that was cut short when it was copied.
+
 Acknowledging and consuming purchases belong to your app's backend and are
 not commands here; `+"`playship api`"+` can call them.
 `+financialHelp)
