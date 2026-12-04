@@ -254,6 +254,11 @@ func TestPublishCommitsUploadAndRelease(t *testing.T) {
 	if !strings.Contains(res.stderr, "Committed edit e1") {
 		t.Errorf("stderr = %q", res.stderr)
 	}
+	// Committed is not live: the release may be in review, and the track's
+	// own status does not say so. The command has to say where to look.
+	if !strings.Contains(res.stderr, "playship releases status --track production") {
+		t.Errorf("stderr does not say how to check the review state: %q", res.stderr)
+	}
 }
 
 func TestPublishDryRunValidatesAndDiscards(t *testing.T) {
@@ -274,6 +279,9 @@ func TestPublishDryRunValidatesAndDiscards(t *testing.T) {
 		"DELETE "+editPath,
 	)
 	f.assertBody("PUT "+editPath+"/tracks/internal", `{"track":"internal","releases":[{"status":"completed","versionCodes":["42"]}]}`)
+	if strings.Contains(res.stderr, "releases status") {
+		t.Errorf("a dry run released nothing, so there is no review to check: %q", res.stderr)
+	}
 }
 
 func TestMutationsNeedConfirmation(t *testing.T) {
@@ -479,6 +487,10 @@ func TestPromoteCarriesNotesAndName(t *testing.T) {
 	f.assertBody("PUT "+editPath+"/tracks/production", `{"track":"production","releases":[{
 		"name":"2.1","versionCodes":["42"],"status":"inProgress","userFraction":0.05,
 		"releaseNotes":[{"language":"en-US","text":"Fixes"}]}]}`)
+	// The review to watch is the destination track's.
+	if !strings.Contains(res.stderr, "playship releases status --track production") {
+		t.Errorf("stderr = %q", res.stderr)
+	}
 }
 
 func TestCommitOptions(t *testing.T) {

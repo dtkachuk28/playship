@@ -95,6 +95,7 @@ change is validated by Google Play, and the edit is discarded.
 			if err != nil {
 				return err
 			}
+			a.noteReviewState(flags, track)
 			return a.print(raw, func(obj play.Object) *output.TableData {
 				if t, ok := obj["track"].(play.Object); ok {
 					return trackTable(t)

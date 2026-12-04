@@ -505,6 +505,17 @@ func (a *app) notef(format string, args ...any) {
 	fmt.Fprintf(a.Err, format+"\n", args...)
 }
 
+// noteReviewState says, after a release was committed, how to see whether
+// it is available yet. Committing does not make a release live: Google Play
+// may review it first, and meanwhile the track reports the release's own
+// status, such as "completed", which says nothing about the review.
+func (a *app) noteReviewState(f *editFlags, track string) {
+	if f.dryRun || f.editID != "" {
+		return
+	}
+	a.notef("A committed release can still be in review. To see its state: playship releases status --track %s", track)
+}
+
 // editFlags are the flags shared by commands that work inside an edit.
 type editFlags struct {
 	mutating         bool
