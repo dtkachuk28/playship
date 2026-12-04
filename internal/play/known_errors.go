@@ -395,8 +395,8 @@ var KnownErrors = []KnownError{
 		Title:   "Release listing quota",
 		Match:   []string{"listing releases quota exceeded"},
 		Example: "Listing releases quota exceeded.",
-		Cause:   "Listing a track's releases has a small quota of its own, shared by every track of the app. A few dozen calls in a short time use it up. This is not a permission problem, although Google reports it with the status PERMISSION_DENIED.",
-		Fix:     "Wait several minutes. Use `playship releases wait`, which paces itself, instead of calling `playship releases status` in a loop; `playship tracks list` shows release status without using this quota.",
+		Cause:   "Listing a track's releases has a small quota of its own, shared by every track of the app. It is smaller than it sounds: in one run eight calls in about ten minutes used it up, and reading three tracks one after another was enough to hit it. This is not a permission problem, although Google reports it with the status PERMISSION_DENIED.",
+		Fix:     "Wait several minutes. Read one track when you need its review state, not every track. Use `playship releases wait`, which paces itself, instead of calling `playship releases status` in a loop; `playship tracks list` shows every track's releases without using this quota, though not their review state.",
 		Source:  sourceLive,
 	},
 }

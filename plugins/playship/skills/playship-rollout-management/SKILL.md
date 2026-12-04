@@ -23,7 +23,7 @@ Read the result before changing anything. A release has one of four statuses:
 | `halted` | Stopped; users who already have it keep it |
 | `completed` | Served to all users of the track |
 
-`releases status` is rate limited by Google Play (a small quota shared by all tracks of the app). Call it once when needed, not in a loop.
+`releases status` is rate limited by Google Play (a small quota shared by all tracks of the app; eight calls in ten minutes have used it up). Call it once, for the one track you need, not in a loop and not for every track. `tracks list` shows what is on every track without that limit.
 
 ## Check the release's health before widening
 
