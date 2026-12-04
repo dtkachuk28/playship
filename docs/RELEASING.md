@@ -37,3 +37,27 @@ base64 -i AuthKey_XXXXXXXXXX.p8 | gh secret set MACOS_NOTARY_KEY --repo dtkachuk
 The cask is published only when the signing secrets are set too. Homebrew quarantines what a cask installs, and macOS refuses to run unsigned software that is quarantined, so an unsigned cask would install a tool that does not start.
 
 These secrets can sign software as the account holder. Treat them like a release keystore: keep the files off shared disks, and delete the local copies once the secrets are stored.
+
+## Live check
+
+`.github/workflows/live.yml` builds `playship` from every push to `main` and reads a real app with it: tracks, bundles, listings, reviews, products, vitals. It catches a change that passes the tests but fails against Google Play. It runs `scripts/live-check.sh`, which you can also run on your own machine with `make live-check`.
+
+It is switched on by two repository secrets and does nothing without them:
+
+| Secret | What it is |
+| --- | --- |
+| `PLAYSHIP_LIVE_SERVICE_ACCOUNT_JSON` | The JSON key of a service account that can view an app |
+| `PLAYSHIP_LIVE_PACKAGE` | That app's package name |
+
+```bash
+gh secret set PLAYSHIP_LIVE_SERVICE_ACCOUNT_JSON --repo dtkachuk28/playship < key.json
+gh secret set PLAYSHIP_LIVE_PACKAGE --repo dtkachuk28/playship
+```
+
+Use a service account made for this, with read access only: in Play Console, "View app information" for the one app, and "View app quality information" comes with it. Do not reuse an account that can release. Three things keep the check from doing harm even so:
+
+- Every command runs under the `read-only` policy, which refuses changes below the command line. The check also confirms that a change is refused.
+- The script prints the name and result of each check and nothing else, because the log is public and the commands' output names the app and the service account.
+- It never runs for pull requests, so code from a pull request does not run with the credentials.
+
+A separate account matters for one more reason: Google Play keeps one open edit per account and app, and most reads open a short-lived edit. A check that shared an account with a person or a release job could invalidate an edit they have open.

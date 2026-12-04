@@ -1,7 +1,7 @@
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X main.version=$(VERSION)
 
-.PHONY: build install test lint fmt fmt-check vet tidy-check docs docs-check check hooks clean help
+.PHONY: build install test lint fmt fmt-check vet tidy-check docs docs-check check live-check hooks clean help
 
 ## build: compile ./bin/playship
 build:
@@ -45,6 +45,10 @@ docs-check: docs
 
 ## check: everything CI runs
 check: fmt-check vet tidy-check test docs-check
+
+## live-check: read a real app on Google Play with the built binary (read-only; uses your profile)
+live-check: build
+	scripts/live-check.sh ./bin/playship
 
 ## hooks: enable the git hooks in .githooks for this clone
 hooks:
