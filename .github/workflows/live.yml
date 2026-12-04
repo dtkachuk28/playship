@@ -1,0 +1,54 @@
+name: Live check
+
+# Reads a real app on Google Play with the playship built from main, so a
+# change that only breaks against the real API is noticed. See
+# docs/RELEASING.md for the two secrets. Without them the job does nothing,
+# which is the case in forks.
+#
+# It never runs for pull requests: they do not get secrets, and code from a
+# pull request must not run with real credentials.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # One at a time: each read opens a short-lived edit, and a second run
+  # under the same account would invalidate the first run's edits.
+  group: live-check
+  cancel-in-progress: false
+
+jobs:
+  live:
+    name: Read-only check against Google Play
+    runs-on: ubuntu-latest
+    env:
+      PLAYSHIP_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAYSHIP_LIVE_SERVICE_ACCOUNT_JSON }}
+      PLAYSHIP_PACKAGE: ${{ secrets.PLAYSHIP_LIVE_PACKAGE }}
+    steps:
+      - name: Look for the secrets
+        id: secrets
+        run: |
+          if [ -n "$PLAYSHIP_SERVICE_ACCOUNT_JSON" ] && [ -n "$PLAYSHIP_PACKAGE" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "The live check's secrets are not set, so there is nothing to run."
+          fi
+      - uses: actions/checkout@v7
+        if: steps.secrets.outputs.present == 'true'
+      - uses: actions/setup-go@v7
+        if: steps.secrets.outputs.present == 'true'
+        with:
+          go-version-file: go.mod
+      - name: Build
+        if: steps.secrets.outputs.present == 'true'
+        run: go build -o bin/playship ./cmd/playship
+      - name: Read the app
+        if: steps.secrets.outputs.present == 'true'
+        # The script prints check names and results only. The commands'
+        # output would name the app and its service account in a public log.
+        run: scripts/live-check.sh ./bin/playship
