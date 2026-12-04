@@ -222,6 +222,7 @@ has. To upload a build and release it in one step, use "playship publish".`,
 			if err != nil {
 				return err
 			}
+			a.noteReviewState(flags, track)
 			return a.print(raw, trackTable)
 		},
 	}
@@ -289,6 +290,7 @@ over unless overridden. The source track is left unchanged.`,
 			if err != nil {
 				return err
 			}
+			a.noteReviewState(flags, to)
 			return a.print(raw, trackTable)
 		},
 	}
