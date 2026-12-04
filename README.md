@@ -16,7 +16,7 @@ playship publish --aab app-release.aab --track production --rollout 0.1 \
 - **Errors that say what is wrong.** Google Play often answers with a terse message and a misleading status. playship recognises the common ones and prints the real cause and the next step; see [docs/ERRORS.md](docs/ERRORS.md).
 - **Faithful to the API.** JSON output is Google's response, unmodified, so the [API reference](https://developers.google.com/android-publisher/api-ref/rest) documents it.
 
-> **Status: early.** Every command is covered by tests against a fake API server. Against a live app, these have been verified: reads, dry runs, Android vitals, the price conversion, a committed store listing change (new screenshots and feature graphic, staged in one edit and committed), and a committed release of a new build (an app bundle and its mapping file published to internal testing, promoted to closed testing, and followed through review with `releases status` and `releases wait`). Not yet verified live: a committed release on the production track, staged rollouts, and the commands that change users, subscriptions and products. Try `--dry-run` first and please [report](https://github.com/dtkachuk28/playship/issues) anything that behaves differently from Play Console.
+> **Status: early.** Every command is covered by tests against a fake API server. Against a live app, these have been verified: reads, dry runs, Android vitals, the price conversion, a committed store listing change (new screenshots and feature graphic, staged in one edit and committed), and a committed release of a new build (an app bundle and its mapping file published to internal testing, promoted to closed testing and then to production at 100%, and followed through review with `releases status` and `releases wait`). Not yet verified live: staged rollouts, halting and resuming a release, and the commands that change users, subscriptions and products. Try `--dry-run` first and please [report](https://github.com/dtkachuk28/playship/issues) anything that behaves differently from Play Console.
 
 ## Install
 
@@ -265,7 +265,7 @@ Coming from fastlane supply or the `r0adkll/upload-google-play` action? [docs/MI
 - The app must already exist in Play Console, and its first build must be uploaded there. The API cannot create apps.
 - Reviews are only available for the last week, and only those with a comment.
 - Tester email lists can only be edited in Play Console. The API manages tester Google Groups.
-- Listing a track's releases (`releases status`, `releases wait`) has a small quota of its own, shared by every track of the app and not in Google's published limits. A few dozen calls in a short time use it up, and Google Play then answers "Listing releases quota exceeded" for a while. `releases wait` checks every five minutes by default for this reason and keeps waiting if the limit is hit.
+- Listing a track's releases (`releases status`, `releases wait`) has a small quota of its own, shared by every track of the app and not in Google's published limits. It is small: eight calls in about ten minutes have used it up, and Google Play then answers "Listing releases quota exceeded" for a while. `releases wait` checks every five minutes by default for this reason and keeps waiting if the limit is hit.
 
 ## Roadmap
 
