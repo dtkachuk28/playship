@@ -9,7 +9,7 @@
     {
       "name": "playship",
       "source": "./plugins/playship",
-      "description": "Skills and MCP tools for shipping Android apps to Google Play with playship: releases, staged rollouts, store listings and screenshots, release notes and troubleshooting. Changes are dry runs unless you allow more.",
+      "description": "Skills and MCP tools for shipping Android apps to Google Play with playship: releases and staged rollouts, store listings and screenshots, release notes, crash rates and reviews, products and orders, reports and troubleshooting. Changes are dry runs unless you allow more.",
       "category": "development"
     }
   ]

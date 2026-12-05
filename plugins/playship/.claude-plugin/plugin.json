@@ -2,7 +2,7 @@
   "$schema": "https://json.schemastore.org/claude-code-plugin-manifest.json",
   "name": "playship",
   "displayName": "playship for Google Play",
-  "description": "Ship Android apps to Google Play with the playship CLI: releases and staged rollouts, store listings and screenshots, release notes and troubleshooting. Connects playship's MCP server, which reads everything and dry-runs changes but cannot apply them unless you allow it.",
+  "description": "Ship Android apps to Google Play with the playship CLI: releases and staged rollouts, store listings and screenshots, release notes, crash rates and reviews, products and orders, reports and troubleshooting. Connects playship's MCP server, which reads everything and dry-runs changes but cannot apply them unless you allow it.",
   "author": {
     "name": "Dmytro Tkachuk",
     "url": "https://github.com/dtkachuk28"
