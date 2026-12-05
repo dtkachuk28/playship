@@ -546,7 +546,7 @@ playship grants create --email writer@example.com --permission CAN_MANAGE_PUBLIC
 | `--confirm` | grant the access |
 | `--developer string` | developer account ID, the number in the Play Console address (env PLAYSHIP_DEVELOPER) |
 | `--email string` | the user's email address |
-| `--permission stringSlice` | app permission to grant (repeatable; see `playship grants --help`) |
+| `--permission stringSlice` | app permission to grant (repeatable; see playship grants --help) |
 
 ### playship grants delete
 
@@ -622,7 +622,7 @@ playship images delete --language en-US --type phoneScreenshots --all --confirm
 | `--dry-run` | validate the change with Google Play, then discard it |
 | `--edit string` | stage the change in this open edit instead of committing it |
 | `--error-if-in-review` | fail instead of cancelling changes that are already in review |
-| `--id string` | ID of the image to delete (from `playship images list`) |
+| `--id string` | ID of the image to delete (from playship images list) |
 | `--language string` | language tag, e.g. en-US |
 | `--type string` | image type: phoneScreenshots, sevenInchScreenshots, tenInchScreenshots, tvScreenshots, wearScreenshots, icon, featureGraphic, tvBanner |
 
@@ -1585,8 +1585,11 @@ with --bucket, or set PLAYSHIP_REPORTS_BUCKET.
 
 Access follows Play Console's permissions: the account needs "View app
 information and download bulk reports", and "View financial data" for
-sales, earnings and subscription reports. Google adds each day's data
-three to seven days later, into one file per month.
+sales, earnings and subscription reports. A permission granted just now
+does not reach the bucket at once: when tested, the bucket still refused
+the account on the day of the grant and could be read two days later.
+Google adds each day's data three to seven days later, into one file per
+month.
 
 Report types:
   installs             installs and uninstalls, by app version, carrier, country, device, language and Android version
@@ -1632,7 +1635,7 @@ playship reports download --object earnings/earnings_202611_1234567890-1.zip
 | `--month string` | only reports for this month, YYYY-MM |
 | `--object stringSlice` | object to download, by its full name in the bucket (repeatable) |
 | `--prefix string` | only objects whose name starts with this, instead of --type |
-| `--type string` | report type, e.g. installs, ratings, reviews, earnings (see `playship reports --help`) |
+| `--type string` | report type, e.g. installs, ratings, reviews, earnings (see playship reports --help) |
 | `--utf8` | convert UTF-16 CSV reports to UTF-8 |
 
 ### playship reports list
@@ -1663,7 +1666,7 @@ playship reports list --prefix stats/ --max-results 50
 | `--page-token string` | page token from a previous response's nextPageToken |
 | `--paginate` | fetch all pages and merge them |
 | `--prefix string` | only objects whose name starts with this, instead of --type |
-| `--type string` | report type, e.g. installs, ratings, reviews, earnings (see `playship reports --help`) |
+| `--type string` | report type, e.g. installs, ratings, reviews, earnings (see playship reports --help) |
 
 ### playship reviews
 
@@ -2241,7 +2244,7 @@ playship users create --email qa@example.com --permission CAN_MANAGE_TRACK_APKS_
 | `--developer string` | developer account ID, the number in the Play Console address (env PLAYSHIP_DEVELOPER) |
 | `--email string` | email address of the person or service account to invite |
 | `--expires string` | when the access ends, RFC 3339, e.g. 2027-01-31T00:00:00Z |
-| `--permission stringSlice` | account-wide permission to grant (repeatable; see `playship users --help`) |
+| `--permission stringSlice` | account-wide permission to grant (repeatable; see playship users --help) |
 
 ### playship users delete
 
@@ -2592,7 +2595,7 @@ playship vitals issues --days 28 --paginate
 | `--page-size int` | items per page (API default: 50) |
 | `--page-token string` | page token from a previous response's nextPageToken |
 | `--paginate` | fetch all pages and merge them |
-| `--sample` | include the name of one sample report per issue; read it with `vitals reports --report-id` |
+| `--sample` | include the name of one sample report per issue; read it with vitals reports --report-id |
 | `--type string` | only this kind of error: crash, anr or non-fatal |
 | `--user-perceived` | only errors the user is likely to have noticed |
 | `--version-code stringSlice` | only errors in these version codes (repeatable) |

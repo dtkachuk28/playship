@@ -300,7 +300,7 @@ to single apps only, invite with no --permission and then use
 		},
 	}
 	cmd.Flags().StringVar(&email, "email", "", "email address of the person or service account to invite")
-	perms.register(cmd, play.AccountPermissions, "account-wide permission to grant (repeatable; see `playship users --help`)")
+	perms.register(cmd, play.AccountPermissions, "account-wide permission to grant (repeatable; see playship users --help)")
 	cmd.Flags().StringVar(&expires, "expires", "", "when the access ends, RFC 3339, e.g. 2027-01-31T00:00:00Z")
 	cmd.Flags().BoolVar(&confirm, "confirm", false, "send the invitation")
 	return cmd
@@ -488,7 +488,7 @@ grant use ` + "`playship grants update`" + `. Requires --confirm.`,
 		},
 	}
 	cmd.Flags().StringVar(&email, "email", "", "the user's email address")
-	perms.register(cmd, play.AppPermissions, "app permission to grant (repeatable; see `playship grants --help`)")
+	perms.register(cmd, play.AppPermissions, "app permission to grant (repeatable; see playship grants --help)")
 	cmd.Flags().BoolVar(&confirm, "confirm", false, "grant the access")
 	return cmd
 }

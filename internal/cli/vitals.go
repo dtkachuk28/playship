@@ -516,7 +516,7 @@ reports that match the filters.`,
 	}
 	f.register(cmd)
 	cmd.Flags().StringVar(&orderBy, "order-by", "", `sort order: "errorReportCount desc" or "distinctUsers desc" (or asc)`)
-	cmd.Flags().BoolVar(&sample, "sample", false, "include the name of one sample report per issue; read it with `vitals reports --report-id`")
+	cmd.Flags().BoolVar(&sample, "sample", false, "include the name of one sample report per issue; read it with vitals reports --report-id")
 	return cmd
 }
 

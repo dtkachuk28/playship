@@ -23,6 +23,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
+
 	"github.com/dtkachuk28/playship/internal/auth"
 	"github.com/dtkachuk28/playship/internal/config"
 	"github.com/dtkachuk28/playship/internal/keychain"
@@ -1597,4 +1600,24 @@ func TestListingQuotaIsNotAPermissionError(t *testing.T) {
 	if !strings.Contains(res.stderr, "small quota of its own") || strings.Contains(res.stderr, "Users and permissions") {
 		t.Errorf("stderr = %q", res.stderr)
 	}
+}
+
+// pflag reads a back-quoted word in a flag's description as the name of the
+// flag's value, so `playship reports --help` in a description printed as
+// "--type playship reports --help". No description may contain a back quote.
+func TestFlagDescriptionsHaveNoBackQuotes(t *testing.T) {
+	var walk func(cmd *cobra.Command)
+	walk = func(cmd *cobra.Command) {
+		for _, sub := range cmd.Commands() {
+			walk(sub)
+		}
+		check := func(f *pflag.Flag) {
+			if strings.Contains(f.Usage, "`") {
+				t.Errorf("%s --%s: description contains a back quote: %s", cmd.CommandPath(), f.Name, f.Usage)
+			}
+		}
+		cmd.Flags().VisitAll(check)
+		cmd.PersistentFlags().VisitAll(check)
+	}
+	walk(NewRootCmd("test", Streams{}))
 }

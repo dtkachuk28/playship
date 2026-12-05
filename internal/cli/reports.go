@@ -42,8 +42,11 @@ with --bucket, or set `+EnvReportsBucket+`.
 
 Access follows Play Console's permissions: the account needs "View app
 information and download bulk reports", and "View financial data" for
-sales, earnings and subscription reports. Google adds each day's data
-three to seven days later, into one file per month.
+sales, earnings and subscription reports. A permission granted just now
+does not reach the bucket at once: when tested, the bucket still refused
+the account on the day of the grant and could be read two days later.
+Google adds each day's data three to seven days later, into one file per
+month.
 
 Report types:
 `+reportTypeList())
@@ -60,7 +63,7 @@ type reportFlags struct {
 func (f *reportFlags) register(cmd *cobra.Command) {
 	fl := cmd.Flags()
 	fl.StringVar(&f.bucket, "bucket", "", "reports bucket, as a name or a gs:// URI (env "+EnvReportsBucket+")")
-	fl.StringVar(&f.kind, "type", "", "report type, e.g. installs, ratings, reviews, earnings (see `playship reports --help`)")
+	fl.StringVar(&f.kind, "type", "", "report type, e.g. installs, ratings, reviews, earnings (see playship reports --help)")
 	fl.StringVar(&f.month, "month", "", "only reports for this month, YYYY-MM")
 	fl.StringVar(&f.prefix, "prefix", "", "only objects whose name starts with this, instead of --type")
 	fl.BoolVar(&f.allApps, "all-apps", false, "with --type, reports of every app in the account, not only the selected package")

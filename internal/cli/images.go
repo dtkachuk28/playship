@@ -188,7 +188,7 @@ Console if the declaration matters to you.`,
 		},
 	}
 	delTarget.register(del)
-	del.Flags().StringVar(&imageID, "id", "", "ID of the image to delete (from `playship images list`)")
+	del.Flags().StringVar(&imageID, "id", "", "ID of the image to delete (from playship images list)")
 	del.Flags().BoolVar(&all, "all", false, "delete every image of this type and language")
 	delFlags.register(del, true)
 
