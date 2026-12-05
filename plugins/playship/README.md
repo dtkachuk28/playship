@@ -29,6 +29,16 @@ agy plugin install https://github.com/dtkachuk28/playship/tree/main/plugins/play
 
 ChatGPT on the web and on phones cannot use the plugin: they only reach tools hosted on the internet, and `playship` runs on your machine with your credentials.
 
+### If the tools do not appear
+
+The skills load as soon as the plugin is installed. The tools need the `playship` command: the plugin starts `playship mcp`, and if `playship` is not on your `PATH` the server cannot start. In Claude Code, `claude mcp list` shows it:
+
+```
+plugin:playship:playship: playship mcp - ✘ Failed to connect
+```
+
+Install playship, check that `playship --version` answers in a new shell, and run `claude mcp list` again; it should say `✔ Connected`. Claude Code remembers a failed start for some minutes, so a session opened right after the fix can still be without the tools. Reconnect the server with `/mcp` in that session, or open a new one a little later.
+
 ## What you get
 
 **Skills**, which teach the assistant how to do the work properly:
