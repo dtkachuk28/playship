@@ -41,6 +41,12 @@ ChatGPT on the web and on phones cannot use the plugin: they only reach tools ho
 | `playship-rollout-management` | Widening, halting, resuming and completing a rollout; promoting between tracks |
 | `playship-metadata-sync` | Keeping the store listing, screenshots and graphics in files |
 | `playship-release-notes` | Writing "What's new" text within Google Play's limit, per language |
+| `playship-app-health` | Crash and ANR rates, startup and rendering, top crashes with stack traces, failing a CI job on a bad number |
+| `playship-reviews` | Reading and summarising this week's reviews, drafting and posting replies |
+| `playship-products-and-pricing` | Subscriptions, base plans, offers and one-time products; a price in every region |
+| `playship-orders-and-purchases` | Looking up a customer's order or purchase, voided purchases, refunds and cancellations |
+| `playship-reports` | Downloading and reading Play Console's monthly reports: installs, ratings, store performance, earnings |
+| `playship-access-management` | Who has access to the account and its apps; inviting, limiting and removing users |
 | `playship-troubleshooting` | Permission errors, quota errors, reused version codes, stuck releases |
 
 **The playship MCP server**, which gives the assistant structured tools for the same commands. The plugin starts it in its default mode: the assistant can read everything and dry-run changes, and cannot apply anything. A dry run is a real check: Google Play validates the change and then discards it.
