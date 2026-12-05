@@ -30,7 +30,7 @@ jobs:
       - name: Build the app bundle
         run: ./gradlew bundleRelease
 
-      - uses: dtkachuk28/playship@v0.7.1
+      - uses: dtkachuk28/playship@v0.7.2
 
       - name: Publish
         run: |
@@ -44,7 +44,7 @@ jobs:
 The `dtkachuk28/playship` action downloads the release it is pinned to (here 0.6.0), verifies it against the release's published checksums, and puts `playship` on `PATH`. It works on Linux, macOS and Windows runners. To install a different version than the one the action is pinned to, pass `version`:
 
 ```yaml
-      - uses: dtkachuk28/playship@v0.7.1
+      - uses: dtkachuk28/playship@v0.7.2
         with:
           version: latest
 ```
