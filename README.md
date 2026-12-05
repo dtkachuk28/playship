@@ -119,7 +119,7 @@ The full reference is in [docs/COMMANDS.md](docs/COMMANDS.md), generated from th
 
 ## Use it from an AI assistant
 
-**As a plugin.** One plugin in this repository works in Claude Code, Codex (and the ChatGPT desktop app, which shares its plugins) and Google Antigravity. It installs skills that teach the assistant how to release, manage rollouts, sync the store listing, write release notes and diagnose failures, and connects playship's tools:
+**As a plugin.** One plugin in this repository works in Claude Code, Codex (and the ChatGPT desktop app, which shares its plugins) and Google Antigravity. It installs skills that teach the assistant how to release, manage rollouts, sync the store listing, write release notes, read crash rates and reviews, look after products and orders, download reports and diagnose failures, and connects playship's tools:
 
 ```bash
 # Claude Code
