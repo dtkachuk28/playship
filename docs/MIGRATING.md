@@ -122,7 +122,7 @@ fastlane/metadata/android/
 becomes:
 
 ```yaml
-- uses: dtkachuk28/playship@v0.7.1
+- uses: dtkachuk28/playship@v0.7.2
 
 - name: Publish
   env:
