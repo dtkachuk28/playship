@@ -20,6 +20,12 @@ playship publish --aab app-release.aab --track production --rollout 0.1 \
 
 ## Install
 
+**Homebrew**, on macOS:
+
+```bash
+brew install dtkachuk28/tap/playship
+```
+
 **Install script** (macOS, Linux, and Git Bash on Windows). Downloads the latest release for your machine, checks it against the release's published SHA-256 sums, and installs it to `~/.local/bin`. Nothing is installed if the check fails, and no `sudo` is used:
 
 ```bash
@@ -31,7 +37,7 @@ Set `PLAYSHIP_VERSION` to pin a version and `PLAYSHIP_INSTALL_DIR` to choose the
 **GitHub Actions.** One step installs it in a workflow; see [docs/CI.md](docs/CI.md):
 
 ```yaml
-- uses: dtkachuk28/playship@v0.7.2
+- uses: dtkachuk28/playship@v0.7.4
 ```
 
 **Prebuilt binary, by hand.** Download the archive for your system from the [latest release](https://github.com/dtkachuk28/playship/releases/latest), extract it, and put `playship` somewhere on your `PATH`. Archives are published for macOS, Linux and Windows, each for `amd64` and `arm64`, along with a `checksums.txt` of SHA-256 sums.
@@ -45,7 +51,7 @@ sudo mv playship /usr/local/bin/
 playship version
 ```
 
-If you download the archive with a browser on macOS instead, clear the quarantine flag before the first run: `xattr -d com.apple.quarantine playship`.
+The macOS binaries are signed and notarized, so macOS runs them without a warning, however they were downloaded.
 
 **With Go** 1.26 or newer:
 
