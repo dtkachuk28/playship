@@ -13,7 +13,7 @@ import (
 )
 
 func newPublishCmd(a *app) *cobra.Command {
-	var aab, apk, track, mapping, nativeSymbols string
+	var aab, apk, track, mapping, nativeSymbols, deviceTierConfig string
 	rf := &releaseFlags{}
 	flags := &editFlags{}
 	cmd := &cobra.Command{
@@ -56,13 +56,17 @@ change is validated by Google Play, and the edit is discarded.
 			if kind == "apk" {
 				collection = "apks"
 			}
+			query, err := bundleUploadQuery(kind, deviceTierConfig)
+			if err != nil {
+				return err
+			}
 
 			raw, err := a.withEdit(cmd.Context(), flags, func(ctx context.Context, c *play.Client, pkg, editID string) (json.RawMessage, error) {
 				// Before the upload, which can take minutes.
 				if err := refuseStagedFirstRelease(ctx, c, pkg, editID, track, rf.rollout); err != nil {
 					return nil, err
 				}
-				uploaded, err := a.uploadFile(ctx, c, play.EditPath(pkg, editID, collection), nil, contentType, file)
+				uploaded, err := a.uploadFile(ctx, c, play.EditPath(pkg, editID, collection), query, contentType, file)
 				if err != nil {
 					return nil, err
 				}
@@ -114,6 +118,7 @@ change is validated by Google Play, and the edit is discarded.
 	fl.StringVar(&track, "track", "", "track to release on")
 	fl.StringVar(&mapping, "mapping", "", "path to the R8/ProGuard mapping.txt for this build")
 	fl.StringVar(&nativeSymbols, "native-symbols", "", "path to the native debug symbols .zip for this build")
+	fl.StringVar(&deviceTierConfig, "device-tier-config", "", deviceTierConfigHelp)
 	rf.register(cmd)
 	flags.register(cmd, true)
 	return cmd

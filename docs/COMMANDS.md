@@ -562,6 +562,7 @@ playship bundles upload --aab app/build/outputs/bundle/release/app-release.aab -
 | `--aab string` | path to the .aab file |
 | `--changes-not-sent-for-review` | commit without sending the changes for review; send them later from Play Console |
 | `--confirm` | apply the change to Google Play |
+| `--device-tier-config string` | device tier config whose tiers the bundle's assets target: its ID, or LATEST for the last one created (see "playship device-tier-configs list") |
 | `--dry-run` | validate the change with Google Play, then discard it |
 | `--edit string` | stage the change in this open edit instead of committing it |
 | `--error-if-in-review` | fail instead of cancelling changes that are already in review |
@@ -649,8 +650,10 @@ and user country sets. An app bundle targets them to deliver different
 assets to each tier or country set; see "Device targeting" in the Play
 Console help.
 
-Google Play keeps every config; there is no update or delete. A new
-config takes effect for app bundles uploaded after it is created.
+Google Play keeps every config; there is no update or delete. A config
+applies to a bundle when the bundle is uploaded with
+--device-tier-config (on "playship bundles upload" or "playship
+publish"), naming its ID or LATEST.
 
 ### playship device-tier-configs create
 
@@ -1892,6 +1895,7 @@ playship publish --aab app-release.aab --track production --dry-run
 | `--apk string` | path to an .apk file (instead of --aab) |
 | `--changes-not-sent-for-review` | commit without sending the changes for review; send them later from Play Console |
 | `--confirm` | apply the change to Google Play |
+| `--device-tier-config string` | device tier config whose tiers the bundle's assets target: its ID, or LATEST for the last one created (see "playship device-tier-configs list") |
 | `--dry-run` | validate the change with Google Play, then discard it |
 | `--edit string` | stage the change in this open edit instead of committing it |
 | `--error-if-in-review` | fail instead of cancelling changes that are already in review |

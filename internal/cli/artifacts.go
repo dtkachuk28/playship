@@ -125,7 +125,7 @@ until a release puts it on a track. To upload and release in one step, use
 	}
 	listFlags.register(list, false)
 
-	var aab string
+	var aab, deviceTierConfig string
 	uploadFlags := &editFlags{}
 	upload := &cobra.Command{
 		Use:     "upload",
@@ -136,8 +136,12 @@ until a release puts it on a track. To upload and release in one step, use
 			if err := requireExt("aab", aab, ".aab"); err != nil {
 				return err
 			}
+			query, err := bundleUploadQuery("bundle", deviceTierConfig)
+			if err != nil {
+				return err
+			}
 			raw, err := a.withEdit(cmd.Context(), uploadFlags, func(ctx context.Context, c *play.Client, pkg, editID string) (json.RawMessage, error) {
-				return a.uploadFile(ctx, c, play.EditPath(pkg, editID, "bundles"), nil, contentTypeBinary, aab)
+				return a.uploadFile(ctx, c, play.EditPath(pkg, editID, "bundles"), query, contentTypeBinary, aab)
 			})
 			if err != nil {
 				return err
@@ -146,6 +150,7 @@ until a release puts it on a track. To upload and release in one step, use
 		},
 	}
 	upload.Flags().StringVar(&aab, "aab", "", "path to the .aab file")
+	upload.Flags().StringVar(&deviceTierConfig, "device-tier-config", "", deviceTierConfigHelp)
 	uploadFlags.register(upload, true)
 
 	cmd.AddCommand(list, upload)
@@ -277,4 +282,18 @@ func pickArtifact(aab, apk string) (kind, file, contentType string, err error) {
 		return "apk", apk, contentTypeAPK, requireExt("apk", apk, ".apk")
 	}
 	return "", "", "", usagef("--aab or --apk is required")
+}
+
+const deviceTierConfigHelp = `device tier config whose tiers the bundle's assets target: its ID, or LATEST for the last one created (see "playship device-tier-configs list")`
+
+// bundleUploadQuery names the device tier config Google Play uses to build
+// a bundle's APKs. Only bundles have one.
+func bundleUploadQuery(kind, deviceTierConfig string) (url.Values, error) {
+	if deviceTierConfig == "" {
+		return nil, nil
+	}
+	if kind != "bundle" {
+		return nil, usagef("--device-tier-config applies to app bundles; drop it or upload an .aab")
+	}
+	return url.Values{"deviceTierConfigId": {deviceTierConfig}}, nil
 }

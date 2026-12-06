@@ -26,8 +26,10 @@ and user country sets. An app bundle targets them to deliver different
 assets to each tier or country set; see "Device targeting" in the Play
 Console help.
 
-Google Play keeps every config; there is no update or delete. A new
-config takes effect for app bundles uploaded after it is created.`)
+Google Play keeps every config; there is no update or delete. A config
+applies to a bundle when the bundle is uploaded with
+--device-tier-config (on "playship bundles upload" or "playship
+publish"), naming its ID or LATEST.`)
 
 	pages := &pageFlags{}
 	list := &cobra.Command{
