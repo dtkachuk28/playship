@@ -2161,6 +2161,11 @@ published.
 
 This reads live state and does not open an edit, so it is safe to poll.
 
+Google Play can list no releases for a track that has some: seen on an
+open testing track with a completed release. When the list is empty,
+"playship tracks list" shows the releases on each track, though not
+their review state.
+
 ```
 playship releases status [flags]
 ```
