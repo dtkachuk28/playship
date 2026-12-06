@@ -46,8 +46,8 @@ func (t *expansionTarget) register(cmd *cobra.Command) {
 
 // check validates the flags before any network call.
 func (t *expansionTarget) check() error {
-	if _, err := versionCodeArg(t.versionCode); err != nil {
-		return err
+	if t.versionCode < 1 {
+		return usagef("--version-code is required: the version code of an uploaded APK")
 	}
 	if t.fileType != "main" && t.fileType != "patch" {
 		return usagef("--type %q is not main or patch", t.fileType)

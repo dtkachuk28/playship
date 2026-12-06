@@ -18,7 +18,7 @@ playship tracks list --output table      # which tracks exist, what is live on e
 
 1. **Credentials and package** are the ones the user means. If `auth status` fails, stop and use `playship-setup`.
 2. **The track exists** under the name you plan to use. Internal testing is usually `internal`; never assume.
-3. **The version code is new.** It must be higher than every version code in `tracks list` and `playship bundles list`. Google Play rejects a reused code after the whole file has uploaded.
+3. **The version code is new.** It must be higher than every version code Google Play has seen, on a track or only uploaded. `playship releases next-version-code` prints the highest one and the next. Google Play rejects a reused code after the whole file has uploaded.
 
 Also ask the user, if they have not said:
 

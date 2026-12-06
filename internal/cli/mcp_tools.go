@@ -103,6 +103,8 @@ var mcpTools = []toolSpec{
 	{Name: "releases_status", Title: "Show review state of releases", Mode: toolRead, Command: []string{"releases", "status"},
 		Desc:   "Show each release on a track with its lifecycle state: draft, not sent for review, in review, approved, rejected or published.",
 		Params: []toolParam{paramTrack}},
+	{Name: "releases_next_version_code", Title: "Find the next version code", Mode: toolRead, Command: []string{"releases", "next-version-code"},
+		Desc: "Return the highest version code Google Play has seen for the app, on any track or only uploaded, and the next one, which a new build should use."},
 	{Name: "bundles_list", Title: "List uploaded app bundles", Mode: toolRead, Command: []string{"bundles", "list"},
 		Desc: "List the Android App Bundles uploaded for the app, with version codes and hashes."},
 	{Name: "generated_apks_list", Title: "List APKs generated from a bundle", Mode: toolRead, Command: []string{"generated-apks", "list"},

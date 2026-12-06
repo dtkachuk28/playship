@@ -30,6 +30,7 @@ A release has one of four statuses:
 	cmd.AddCommand(
 		newReleasesStatusCmd(a),
 		newReleasesWaitCmd(a),
+		newReleasesNextVersionCodeCmd(a),
 		newReleasesCreateCmd(a),
 		newReleasesPromoteCmd(a),
 		newReleasesRolloutCmd(a),
