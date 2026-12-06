@@ -222,6 +222,7 @@ Get started:
 		newPublishCmd(a),
 		newBundlesCmd(a),
 		newApksCmd(a),
+		newExpansionFilesCmd(a),
 		newGeneratedAPKsCmd(a),
 		newDeviceTierConfigsCmd(a),
 		newAppRecoveryCmd(a),

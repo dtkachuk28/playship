@@ -317,6 +317,8 @@ func TestMutationsNeedConfirmation(t *testing.T) {
 		{"subscriptions", "base-plans", "activate", "--product-id", "premium", "--base-plan-id", "monthly"},
 		{"products", "delete", "--product-id", "coins"},
 		{"internal-sharing", "upload", "--aab", aab},
+		{"expansion-files", "upload", "--version-code", "42", "--file", aab},
+		{"expansion-files", "reference", "--version-code", "43", "--from-version-code", "42"},
 		{"device-tier-configs", "create", "--file", writeFile(t, "tiers.json", "{}")},
 		{"app-recovery", "deploy", "--recovery-id", "9"},
 		{"data-safety", "update", "--file", writeFile(t, "data_safety.csv", "a,b\n")},

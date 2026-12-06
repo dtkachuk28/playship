@@ -35,6 +35,8 @@ func writeAttempts(t *testing.T) map[string][]string {
 	productOffer := writeFile(t, "launch.json", `{"productId":"coins","purchaseOptionId":"buy","offerId":"launch","discountedOffer":{}}`)
 	return map[string][]string{
 		"apks upload":                             {"apks", "upload", "--apk", apk, "--confirm"},
+		"expansion-files upload":                  {"expansion-files", "upload", "--version-code", "42", "--file", apk, "--confirm"},
+		"expansion-files reference":               {"expansion-files", "reference", "--version-code", "43", "--from-version-code", "42", "--confirm"},
 		"images delete":                           {"images", "delete", "--language", "en-US", "--type", "icon", "--all", "--confirm"},
 		"metadata push":                           {"metadata", "push", "--dir", meta, "--confirm"},
 		"releases complete":                       {"releases", "complete", "--track", "production", "--confirm"},
