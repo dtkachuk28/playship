@@ -75,6 +75,7 @@ func writeAttempts(t *testing.T) map[string][]string {
 		"subscriptions offers deactivate":         {"subscriptions", "offers", "deactivate", "--product-id", "premium", "--base-plan-id", "monthly", "--offer-id", "trial", "--confirm"},
 		"subscriptions offers delete":             {"subscriptions", "offers", "delete", "--product-id", "premium", "--base-plan-id", "monthly", "--offer-id", "trial", "--confirm"},
 		"products create":                         {"products", "create", "--file", product, "--regions-version", "2026/01", "--confirm"},
+		"catalog push":                            {"catalog", "push", "--dir", meta, "--confirm"},
 		"products update":                         {"products", "update", "--file", product, "--regions-version", "2026/01", "--confirm"},
 		"products delete":                         {"products", "delete", "--product-id", "premium", "--confirm"},
 		"products purchase-options activate":      {"products", "purchase-options", "activate", "--product-id", "coins", "--purchase-option-id", "buy", "--confirm"},

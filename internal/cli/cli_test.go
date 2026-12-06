@@ -322,6 +322,7 @@ func TestMutationsNeedConfirmation(t *testing.T) {
 		{"device-tier-configs", "create", "--file", writeFile(t, "tiers.json", "{}")},
 		{"app-recovery", "deploy", "--recovery-id", "9"},
 		{"data-safety", "update", "--file", writeFile(t, "data_safety.csv", "a,b\n")},
+		{"catalog", "push", "--dir", t.TempDir()},
 		{"api", "POST", "applications/{package}/edits/e1:commit"},
 		{"api", "PUT", "applications/{package}/edits/e1/tracks/internal", "--body", "{}"},
 	}

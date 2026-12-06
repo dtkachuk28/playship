@@ -55,6 +55,19 @@ playship subscriptions base-plans activate --product-id premium --base-plan-id m
 playship subscriptions base-plans deactivate --product-id premium --base-plan-id monthly --confirm
 ```
 
+### The whole catalog as files
+
+When the user keeps products in a folder, or changes several at once:
+
+```bash
+playship catalog pull --dir catalog            # subscriptions/<id>.json and products/<id>.json
+# edit the files, then show the user what would change:
+playship catalog push --dir catalog --dry-run
+playship catalog push --dir catalog --confirm  # only after the user agrees to that list
+```
+
+`push` creates items that are not on Google Play and updates only the fields that differ. It never deletes. Each item takes effect as it is sent, so if one fails, the earlier ones stay changed. Offers are not part of the catalog.
+
 ## One-time product purchase options and offers
 
 A one-time product's purchase options (buy, rent) are part of the product: add one or change its prices with `products update`. Their state and their offers (discounts, pre-orders, game rewards) have commands of their own:

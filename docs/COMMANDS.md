@@ -37,6 +37,9 @@ Every command also documents itself: `playship <command> --help`.
 - [`playship bundles`](#playship-bundles): List and upload Android App Bundles
   - [`playship bundles list`](#playship-bundles-list): List uploaded app bundles
   - [`playship bundles upload`](#playship-bundles-upload): Upload an app bundle without releasing it
+- [`playship catalog`](#playship-catalog): Keep subscriptions and one-time products in files
+  - [`playship catalog pull`](#playship-catalog-pull): Write every subscription and one-time product to files
+  - [`playship catalog push`](#playship-catalog-push): Create and update subscriptions and one-time products from files
 - [`playship data-safety`](#playship-data-safety): Update the data safety form
   - [`playship data-safety update`](#playship-data-safety-update): Replace the data safety form with a CSV file
 - [`playship details`](#playship-details): Read and update app contact details
@@ -570,6 +573,71 @@ playship bundles upload --aab app/build/outputs/bundle/release/app-release.aab -
 | `--dry-run` | validate the change with Google Play, then discard it |
 | `--edit string` | stage the change in this open edit instead of committing it |
 | `--error-if-in-review` | fail instead of cancelling changes that are already in review |
+
+### playship catalog
+
+Pull an app's subscriptions and one-time products into a folder of JSON
+files, change them, and push the changes back: one file per item, so the
+catalog can live in version control and changes can be reviewed.
+
+  <dir>/subscriptions/<productId>.json   a subscription, with its base plans
+  <dir>/products/<productId>.json        a one-time product, with its purchase options
+
+Subscription offers and one-time product offers are not part of the
+catalog; manage them with "playship subscriptions offers" and "playship
+products offers".
+
+### playship catalog pull
+
+Write every subscription and one-time product of the app to the folder,
+one JSON file per item, replacing files of the same name. Files of items
+that are no longer on Google Play are left alone, and listed.
+
+```
+playship catalog pull [flags]
+```
+
+Examples:
+
+```bash
+playship catalog pull --dir catalog
+```
+
+| Flag | Description |
+| --- | --- |
+| `--dir string` | folder to write the catalog to |
+
+### playship catalog push
+
+Compare the folder with Google Play and send what differs: an item that
+is not on Google Play is created, and an item whose file differs is
+updated, writing only the top-level fields that changed. A changed list,
+such as basePlans, purchaseOptions or listings, is sent whole.
+
+Push never deletes: items on Google Play with no file are listed and
+left alone. Each item takes effect at once, as it is sent; if one fails,
+the ones before it stay changed and the rest are not sent.
+
+--dry-run shows what would change and sends nothing. --confirm applies
+it.
+
+```
+playship catalog push [flags]
+```
+
+Examples:
+
+```bash
+playship catalog push --dir catalog --dry-run
+playship catalog push --dir catalog --confirm
+```
+
+| Flag | Description |
+| --- | --- |
+| `--confirm` | apply the changes |
+| `--dir string` | catalog folder, as written by "playship catalog pull" |
+| `--dry-run` | show what would change and send nothing |
+| `--regions-version string` | version of Google's list of regions, e.g. 2026/01 (default: ask Google for the current one) |
 
 ### playship data-safety
 

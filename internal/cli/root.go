@@ -237,6 +237,7 @@ Get started:
 		newReviewsCmd(a),
 		newSubscriptionsCmd(a),
 		newProductsCmd(a),
+		newCatalogCmd(a),
 		newPricingCmd(a),
 		newOrdersCmd(a),
 		newReportsCmd(a),
