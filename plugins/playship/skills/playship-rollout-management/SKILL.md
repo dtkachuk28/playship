@@ -73,6 +73,7 @@ playship releases complete --track production --dry-run
 ```
 
 - `rollout` needs a fraction greater than 0 and less than 1. For 100%, use `complete`.
+- **The first release on a track cannot be staged.** Google Play requires a track's first release to go to everyone, so `releases create`, `publish` or `promote` with `--rollout` onto a track with no releases is refused (playship checks before uploading). Check with `tracks list`; on an empty track, release to 100% first and stage later releases.
 - Each command acts on the track's in-progress (or halted) release. If a track has more than one candidate, select one with `--version-code`.
 - `complete` also rolls out a draft or a halted release selected with `--version-code`.
 
@@ -84,7 +85,7 @@ Take the release from one track and create it on another. The source track is un
 playship releases promote --from internal --to production --rollout 0.05 --dry-run
 ```
 
-The release with the highest version code on the source track is promoted unless `--version-code` picks another. Its name and release notes carry over unless overridden with `--name` and `--notes`.
+`--rollout` only works if the destination track already has a release; see above. The release with the highest version code on the source track is promoted unless `--version-code` picks another. Its name and release notes carry over unless overridden with `--name` and `--notes`.
 
 ## When something is wrong in production
 

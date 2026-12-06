@@ -67,7 +67,7 @@ A few changes have no dry run because they are not part of an edit. Treat them a
 - Creating, changing, activating and deleting subscriptions, base plans, offers and one-time products take `--confirm` only. They change what users can buy, and at what price, at once. Show the user the exact file or IDs and get their agreement first; there are no MCP tools for these.
 - `orders refund` and `purchases subscriptions cancel` or `revoke` take `--confirm` only. They move a customer's money or end their access and cannot be undone. Never run one unless the user asked for that exact order or purchase; there are no MCP tools for these.
 - `users` and `grants` commands that invite, change or remove access take `--confirm` only, and granting Admin also needs `--allow-admin`. They decide who can change the app. Never run one unless the user asked for exactly that change, for that person; there are no MCP tools for these.
-- `internal-sharing upload` shares the build as soon as it is uploaded, so it needs `--confirm` and has no dry run; it returns a download link for testers.
+- `internal-sharing upload` shares the build as soon as it is uploaded, so it needs `--confirm` and has no dry run; it returns a download link for testers. An account owner must first accept the internal app sharing terms in Play Console; until then Google Play answers `TOS_NOT_ACCEPTED`, after receiving the whole file.
 
 ## Policies
 

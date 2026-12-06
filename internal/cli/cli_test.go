@@ -226,6 +226,7 @@ func writeFile(t *testing.T, name, content string) string {
 func TestPublishCommitsUploadAndRelease(t *testing.T) {
 	f, srv := newFakePlay(t)
 	f.on("POST /upload"+editPath+"/bundles", 200, `{"versionCode":42,"sha256":"abc"}`)
+	f.on("GET "+editPath+"/tracks/production", 200, `{"track":"production","releases":[{"status":"completed","versionCodes":["41"]}]}`)
 	f.on("PUT "+editPath+"/tracks/production", 200, `{"track":"production","releases":[{"status":"inProgress","userFraction":0.1,"versionCodes":["42"]}]}`)
 	aab := writeFile(t, "app.aab", "bundle-bytes")
 
@@ -234,8 +235,11 @@ func TestPublishCommitsUploadAndRelease(t *testing.T) {
 	if res.code != ExitOK {
 		t.Fatalf("exit %d: %s", res.code, res.stderr)
 	}
+	// A staged rollout reads the track first: the first release on a
+	// track cannot be staged.
 	f.assertCalls(
 		"POST "+appPrefix+"/edits",
+		"GET "+editPath+"/tracks/production",
 		"POST /upload"+editPath+"/bundles?uploadType=media",
 		"PUT "+editPath+"/tracks/production",
 		"POST "+editPath+":commit",
@@ -313,7 +317,8 @@ func TestMutationsNeedConfirmation(t *testing.T) {
 		{"subscriptions", "base-plans", "activate", "--product-id", "premium", "--base-plan-id", "monthly"},
 		{"products", "delete", "--product-id", "coins"},
 		{"internal-sharing", "upload", "--aab", aab},
-		{"api", "POST", "applications/{package}/edits"},
+		{"api", "POST", "applications/{package}/edits/e1:commit"},
+		{"api", "PUT", "applications/{package}/edits/e1/tracks/internal", "--body", "{}"},
 	}
 	for _, args := range tests {
 		t.Run(strings.Join(args[:2], " "), func(t *testing.T) {
@@ -632,6 +637,95 @@ func TestInternalSharingUpload(t *testing.T) {
 	f.assertCalls("POST " + route + "?uploadType=media")
 }
 
+// Internal sharing has no dry run, and says so instead of cobra's
+// "unknown flag".
+func TestInternalSharingExplainsThereIsNoDryRun(t *testing.T) {
+	f, srv := newFakePlay(t)
+	aab := writeFile(t, "app.aab", "x")
+	for _, args := range [][]string{
+		{"internal-sharing", "upload", "--aab", aab, "--dry-run"},
+		{"internal-sharing", "upload", "--aab", aab, "--dry-run", "--confirm"},
+	} {
+		res := run(t, srv, args...)
+		if res.code != ExitUsage {
+			t.Errorf("%v: exit = %d, want %d", args, res.code, ExitUsage)
+		}
+		if !strings.Contains(res.stderr, "internal sharing has no dry run") || !strings.Contains(res.stderr, "pass --confirm") {
+			t.Errorf("%v: stderr = %q", args, res.stderr)
+		}
+	}
+	f.assertCalls()
+}
+
+func TestInternalSharingExplainsTermsNotAccepted(t *testing.T) {
+	f, srv := newFakePlay(t)
+	route := "/upload/androidpublisher/v3/applications/internalappsharing/" + testPkg + "/artifacts/bundle"
+	f.on("POST "+route, 400, `{"error":{"code":400,"message":"UploadException: TOS_NOT_ACCEPTED [[]] (`+testPkg+`)","status":"FAILED_PRECONDITION"}}`)
+	aab := writeFile(t, "app.aab", "x")
+	res := run(t, srv, "internal-sharing", "upload", "--aab", aab, "--confirm")
+	if res.code != ExitAPI {
+		t.Errorf("exit = %d, want %d", res.code, ExitAPI)
+	}
+	for _, want := range []string{"TOS_NOT_ACCEPTED", "Hint:", "Internal app sharing in Play Console", "accepts the terms"} {
+		if !strings.Contains(res.stderr, want) {
+			t.Errorf("stderr lacks %q: %q", want, res.stderr)
+		}
+	}
+}
+
+// Google Play refuses a staged rollout as the first release on a track, but
+// only once the change has been sent; playship reads the track first and
+// stops before uploading anything.
+func TestStagedFirstReleaseIsRefusedEarly(t *testing.T) {
+	aab := writeFile(t, "app.aab", "x")
+	tests := []struct {
+		name  string
+		args  []string
+		calls []string
+	}{
+		{"releases create", []string{"releases", "create", "--track", "beta", "--version-code", "21", "--rollout", "0.2", "--dry-run"},
+			[]string{"POST " + appPrefix + "/edits", "GET " + editPath + "/tracks/beta", "DELETE " + editPath}},
+		{"publish", []string{"publish", "--aab", aab, "--track", "beta", "--rollout", "0.2", "--confirm"},
+			[]string{"POST " + appPrefix + "/edits", "GET " + editPath + "/tracks/beta", "DELETE " + editPath}},
+		{"releases promote", []string{"releases", "promote", "--from", "internal", "--to", "beta", "--rollout", "0.2", "--confirm"},
+			[]string{"POST " + appPrefix + "/edits", "GET " + editPath + "/tracks/internal", "GET " + editPath + "/tracks/beta", "DELETE " + editPath}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f, srv := newFakePlay(t)
+			f.on("GET "+editPath+"/tracks/beta", 200, `{"track":"beta"}`)
+			f.on("GET "+editPath+"/tracks/internal", 200, `{"track":"internal","releases":[{"status":"completed","versionCodes":["21"]}]}`)
+			res := run(t, srv, tt.args...)
+			if res.code != ExitUsage {
+				t.Errorf("exit = %d, want %d (%s)", res.code, ExitUsage, res.stderr)
+			}
+			if !strings.Contains(res.stderr, `the first release on track "beta" cannot be staged`) {
+				t.Errorf("stderr = %q", res.stderr)
+			}
+			f.assertCalls(tt.calls...)
+		})
+	}
+}
+
+// Only a staged rollout reads the track, and one that has releases goes ahead.
+func TestStagedReleaseOnATrackWithReleases(t *testing.T) {
+	f, srv := newFakePlay(t)
+	f.on("GET "+editPath+"/tracks/beta", 200, `{"track":"beta","releases":[{"status":"completed","versionCodes":["20"]}]}`)
+	f.on("PUT "+editPath+"/tracks/beta", 200, `{"track":"beta"}`)
+	res := run(t, srv, "releases", "create", "--track", "beta", "--version-code", "21", "--rollout", "0.2", "--confirm")
+	if res.code != ExitOK {
+		t.Fatalf("exit %d: %s", res.code, res.stderr)
+	}
+	f.assertCalls("POST "+appPrefix+"/edits", "GET "+editPath+"/tracks/beta", "PUT "+editPath+"/tracks/beta", "POST "+editPath+":commit")
+
+	f.calls = nil
+	res = run(t, srv, "releases", "create", "--track", "beta", "--version-code", "21", "--confirm")
+	if res.code != ExitOK {
+		t.Fatalf("exit %d: %s", res.code, res.stderr)
+	}
+	f.assertCalls("POST "+appPrefix+"/edits", "PUT "+editPath+"/tracks/beta", "POST "+editPath+":commit")
+}
+
 func TestAPICommand(t *testing.T) {
 	f, srv := newFakePlay(t)
 	f.on("GET "+appPrefix+"/subscriptions", 200, `{"subscriptions":[]}`)
@@ -866,12 +960,13 @@ func newSession(t *testing.T, srv *httptest.Server) *session {
 func (s *session) run(args ...string) result {
 	s.t.Helper()
 	for _, name := range []string{auth.EnvAccessToken, auth.EnvServiceAccountJSON, auth.EnvServiceAccountPath, auth.EnvKeyCommand,
-		EnvPackage, EnvOutput, EnvProfile, EnvDebug, EnvPolicy, "GOOGLE_APPLICATION_CREDENTIALS"} {
+		EnvPackage, EnvOutput, EnvProfile, EnvDebug, EnvPolicy, EnvReportsBucket, "GOOGLE_APPLICATION_CREDENTIALS"} {
 		s.t.Setenv(name, "")
 	}
 	s.t.Setenv(config.EnvPath, s.cfg)
 	s.t.Setenv(EnvBaseURL, s.srv.URL)
 	s.t.Setenv(EnvReportingBaseURL, s.srv.URL)
+	s.t.Setenv(EnvStorageBaseURL, s.srv.URL)
 	for name, value := range s.extraEnv {
 		s.t.Setenv(name, value)
 	}

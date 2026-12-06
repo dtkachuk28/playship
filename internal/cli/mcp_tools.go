@@ -163,7 +163,7 @@ var mcpTools = []toolSpec{
 	{Name: "reports_list", Title: "List Play Console report files", Mode: toolRead, Command: []string{"reports", "list"},
 		Desc: "List the monthly report files Play Console exports to the developer account's Cloud Storage bucket: installs, ratings, crashes, reviews, subscriptions, sales, earnings and others.",
 		Params: []toolParam{
-			str("bucket", "bucket", "Reports bucket, as a name or a gs:// URI, e.g. pubsite_prod_rev_01234567890987654321. Not needed if PLAYSHIP_REPORTS_BUCKET is set."),
+			str("bucket", "bucket", "Reports bucket, as a name or a gs:// URI, e.g. pubsite_prod_rev_01234567890987654321. Not needed if the profile has one (playship auth update --reports-bucket) or PLAYSHIP_REPORTS_BUCKET is set."),
 			str("type", "type", "Report type: installs, ratings, crashes, store-performance, reviews, subscriptions, cancellations, retained-installers, buyers, sales, earnings, invoices or play-balance-krw."),
 			str("month", "month", "Only reports for this month, YYYY-MM. Needs type."),
 			paramPaginate,

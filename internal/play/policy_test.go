@@ -85,6 +85,35 @@ func TestPolicyCheck(t *testing.T) {
 	}
 }
 
+// ChangesNothing decides which requests `playship api` sends without
+// --confirm: the same ones the edits commands send without it.
+func TestChangesNothing(t *testing.T) {
+	const app = APIPrefix + "/applications/com.example"
+	requests := []struct {
+		method, path string
+		want         bool
+	}{
+		{http.MethodGet, app + "/reviews", true},
+		{http.MethodPost, app + "/edits", true},
+		{http.MethodPost, app + "/edits/e1:validate", true},
+		{http.MethodDelete, app + "/edits/e1", true},
+		{http.MethodPost, ReportingPrefix + "/apps/com.example/crashRateMetricSet:query", true},
+		{http.MethodPost, app + "/edits/e1:commit", false},
+		{http.MethodPost, app + "/edits/e1:validate/x", false},
+		{http.MethodPut, app + "/edits/e1/tracks/beta", false},
+		{http.MethodDelete, app + "/edits/e1/listings/en-US", false},
+		{http.MethodPut, app + "/edits", false},
+		{http.MethodDelete, app + "/edits", false},
+		{http.MethodPost, app + "/reviews/r1:reply", false},
+		{http.MethodPost, APIPrefix + "/applications/edits/reviews/r1:reply", false},
+	}
+	for _, r := range requests {
+		if got := ChangesNothing(r.method, r.path); got != r.want {
+			t.Errorf("ChangesNothing(%s %s) = %v, want %v", r.method, r.path, got, r.want)
+		}
+	}
+}
+
 // The policy is enforced where requests are made, so nothing reaches the
 // network: not through Do and not through an upload.
 func TestClientRefusesBeforeSending(t *testing.T) {

@@ -58,6 +58,10 @@ change is validated by Google Play, and the edit is discarded.
 			}
 
 			raw, err := a.withEdit(cmd.Context(), flags, func(ctx context.Context, c *play.Client, pkg, editID string) (json.RawMessage, error) {
+				// Before the upload, which can take minutes.
+				if err := refuseStagedFirstRelease(ctx, c, pkg, editID, track, rf.rollout); err != nil {
+					return nil, err
+				}
 				uploaded, err := a.uploadFile(ctx, c, play.EditPath(pkg, editID, collection), nil, contentType, file)
 				if err != nil {
 					return nil, err

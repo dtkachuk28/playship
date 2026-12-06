@@ -17,8 +17,16 @@ together:
   EDIT=$(playship edits create | jq -r .id)
   playship bundles upload --aab app.aab --edit "$EDIT"
   playship listings update --language en-US --title "New title" --edit "$EDIT"
-  playship edits validate --edit "$EDIT"
-  playship edits commit --edit "$EDIT" --confirm
+  playship edits validate "$EDIT"
+  playship edits commit "$EDIT" --confirm
+
+The edits commands take the edit ID as their argument or with --edit. To
+abandon the edit instead of committing it:
+
+  playship edits delete "$EDIT"
+
+Opening, validating and deleting an edit change nothing on Google Play, so
+they need no --confirm.
 
 Google Play allows one open edit per account: opening a new edit (which
 commands without --edit do) invalidates the previous one, as does any
@@ -27,15 +35,44 @@ change made in Play Console.`)
 	return cmd
 }
 
-func requireEdit(id string) error {
-	if id == "" {
-		return usagef("--edit is required")
+// editIDArgs lets an edits command take the edit ID as its one argument,
+// as well as with --edit: `edits create` prints the ID, and passing it
+// straight on is the natural next step.
+func editIDArgs(cmd *cobra.Command, args []string) error {
+	if len(args) > 1 {
+		return usagef("%q takes one edit ID, got %d arguments", cmd.CommandPath(), len(args))
 	}
 	return nil
 }
 
+// resolveEditID returns the edit ID given as an argument or with --edit.
+func resolveEditID(flag string, args []string) (string, error) {
+	var arg string
+	if len(args) > 0 {
+		arg = args[0]
+	}
+	switch {
+	case arg != "" && flag != "" && arg != flag:
+		return "", usagef("two edit IDs given, %q and --edit %q; pass one", arg, flag)
+	case arg != "":
+		return arg, nil
+	case flag != "":
+		return flag, nil
+	}
+	return "", usagef("an edit ID is required: pass it as an argument or with --edit")
+}
+
+// ignoreConfirm accepts --confirm on a command that changes nothing on
+// Google Play, so that the same habit works with every route to an edit:
+// `playship api` sends these requests without --confirm too.
+func ignoreConfirm(cmd *cobra.Command) {
+	var ignored bool
+	cmd.Flags().BoolVar(&ignored, "confirm", false, "accepted and ignored: this changes nothing on Google Play")
+	_ = cmd.Flags().MarkHidden("confirm")
+}
+
 func newEditsCreateCmd(a *app) *cobra.Command {
-	return &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   "create",
 		Short: "Open a new edit",
 		Long:  "Open a new edit. This invalidates any edit this account already has open.",
@@ -56,16 +93,19 @@ func newEditsCreateCmd(a *app) *cobra.Command {
 			return a.print(raw, nil)
 		},
 	}
+	ignoreConfirm(cmd)
+	return cmd
 }
 
 func newEditsGetCmd(a *app) *cobra.Command {
-	var editID string
+	var editFlag string
 	cmd := &cobra.Command{
-		Use:   "get",
+		Use:   "get [<edit>]",
 		Short: "Show an edit and when it expires",
-		Args:  noArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			if err := requireEdit(editID); err != nil {
+		Args:  editIDArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			editID, err := resolveEditID(editFlag, args)
+			if err != nil {
 				return err
 			}
 			pkg, err := a.packageName()
@@ -83,18 +123,19 @@ func newEditsGetCmd(a *app) *cobra.Command {
 			return a.print(raw, nil)
 		},
 	}
-	cmd.Flags().StringVar(&editID, "edit", "", "edit ID")
+	cmd.Flags().StringVar(&editFlag, "edit", "", "edit ID (or pass it as the argument)")
 	return cmd
 }
 
 func newEditsValidateCmd(a *app) *cobra.Command {
-	var editID string
+	var editFlag string
 	cmd := &cobra.Command{
-		Use:   "validate",
+		Use:   "validate [<edit>]",
 		Short: "Check that an edit can be committed",
-		Args:  noArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			if err := requireEdit(editID); err != nil {
+		Args:  editIDArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			editID, err := resolveEditID(editFlag, args)
+			if err != nil {
 				return err
 			}
 			pkg, err := a.packageName()
@@ -112,22 +153,24 @@ func newEditsValidateCmd(a *app) *cobra.Command {
 			return a.print(raw, nil)
 		},
 	}
-	cmd.Flags().StringVar(&editID, "edit", "", "edit ID")
+	cmd.Flags().StringVar(&editFlag, "edit", "", "edit ID (or pass it as the argument)")
+	ignoreConfirm(cmd)
 	return cmd
 }
 
 func newEditsCommitCmd(a *app) *cobra.Command {
-	var editID string
+	var editFlag string
 	var confirm bool
 	flags := &editFlags{}
 	cmd := &cobra.Command{
-		Use:   "commit",
+		Use:   "commit [<edit>]",
 		Short: "Commit an edit, making its changes live",
 		Long: `Commit an edit. Its changes go live, or enter review, as soon as the
 commit succeeds. Requires --confirm.`,
-		Args: noArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			if err := requireEdit(editID); err != nil {
+		Args: editIDArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			editID, err := resolveEditID(editFlag, args)
+			if err != nil {
 				return err
 			}
 			if !confirm {
@@ -148,20 +191,21 @@ commit succeeds. Requires --confirm.`,
 			return a.print(raw, nil)
 		},
 	}
-	cmd.Flags().StringVar(&editID, "edit", "", "edit ID")
+	cmd.Flags().StringVar(&editFlag, "edit", "", "edit ID (or pass it as the argument)")
 	cmd.Flags().BoolVar(&confirm, "confirm", false, "commit the edit")
 	flags.registerCommit(cmd)
 	return cmd
 }
 
 func newEditsDeleteCmd(a *app) *cobra.Command {
-	var editID string
+	var editFlag string
 	cmd := &cobra.Command{
-		Use:   "delete",
+		Use:   "delete [<edit>]",
 		Short: "Abandon an edit and discard its changes",
-		Args:  noArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			if err := requireEdit(editID); err != nil {
+		Args:  editIDArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			editID, err := resolveEditID(editFlag, args)
+			if err != nil {
 				return err
 			}
 			pkg, err := a.packageName()
@@ -178,6 +222,7 @@ func newEditsDeleteCmd(a *app) *cobra.Command {
 			return a.printValue(map[string]any{"id": editID, "deleted": true}, nil)
 		},
 	}
-	cmd.Flags().StringVar(&editID, "edit", "", "edit ID")
+	cmd.Flags().StringVar(&editFlag, "edit", "", "edit ID (or pass it as the argument)")
+	ignoreConfirm(cmd)
 	return cmd
 }

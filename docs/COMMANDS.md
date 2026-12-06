@@ -26,6 +26,7 @@ Every command also documents itself: `playship <command> --help`.
   - [`playship auth login`](#playship-auth-login): Save a service account key as a profile
   - [`playship auth logout`](#playship-auth-logout): Remove a saved profile
   - [`playship auth status`](#playship-auth-status): Show which credentials are in use
+  - [`playship auth update`](#playship-auth-update): Change a saved profile's default package or reports bucket
   - [`playship auth use`](#playship-auth-use): Set the default profile
 - [`playship bundles`](#playship-bundles): List and upload Android App Bundles
   - [`playship bundles list`](#playship-bundles-list): List uploaded app bundles
@@ -145,7 +146,9 @@ for endpoints playship has no dedicated command for yet.
 
 The path is relative to /androidpublisher/v3/. The placeholder {package}
 is replaced with the selected package name. Requests other than GET
-require --confirm.
+require --confirm, except those that change nothing on Google Play:
+opening, validating and deleting an edit, as "playship edits" does without
+--confirm.
 
 A path that starts with v1beta1/ goes to the Google Play Developer
 Reporting API (Android vitals) instead. Its metric queries are POSTs that
@@ -165,7 +168,8 @@ Examples:
 ```bash
 playship api GET applications/{package}/subscriptions
 playship api GET applications/{package}/reviews --query maxResults=5
-playship api POST applications/{package}/edits --confirm
+playship api POST applications/{package}/edits
+playship api PUT applications/{package}/edits/EDIT_ID/tracks/beta --body-file track.json --confirm
 playship api GET v1beta1/apps/{package}/crashRateMetricSet
 ```
 
@@ -173,7 +177,7 @@ playship api GET v1beta1/apps/{package}/crashRateMetricSet
 | --- | --- |
 | `--body string` | JSON request body |
 | `--body-file string` | read the JSON request body from a file |
-| `--confirm` | send a request that is not a GET |
+| `--confirm` | send a request that can change the app on Google Play |
 | `--query stringArray` | query parameter as key=value (repeatable) |
 
 ### playship apks
@@ -283,6 +287,7 @@ playship auth login --name client-a --service-account ./client-a.json
 | `--keychain` | store the key in the system keychain instead of recording the file path (macOS Keychain, Windows Credential Manager, or the Linux Secret Service) |
 | `--name string` | profile name |
 | `--policy string` | limit what this profile may do: full (default), dry-run or read-only |
+| `--reports-bucket string` | the developer account's reports bucket, as a name or a gs:// URI, used by playship reports |
 | `--skip-validation` | save the profile without contacting Google |
 
 ### playship auth logout
@@ -313,6 +318,34 @@ playship auth status [flags]
 | Flag | Description |
 | --- | --- |
 | `--validate` | contact Google to confirm the credentials work |
+
+### playship auth update
+
+Change the defaults saved in a profile without touching its key: the
+package (--package) and the reports bucket (--reports-bucket) that
+"playship reports" lists. Pass an empty value to remove one.
+
+The reports bucket belongs to the developer account. To find it, open
+Download reports in Play Console, pick any report and click "Copy Cloud
+Storage URI"; it looks like gs://pubsite_prod_rev_01234567890987654321.
+
+Nothing is sent to Google.
+
+```
+playship auth update [flags]
+```
+
+Examples:
+
+```bash
+playship auth update --reports-bucket gs://pubsite_prod_rev_01234567890987654321
+playship auth update --name client-a --package com.example.other
+```
+
+| Flag | Description |
+| --- | --- |
+| `--name string` | profile to change (default: the active profile) |
+| `--reports-bucket string` | the developer account's reports bucket, as a name or a gs:// URI |
 
 ### playship auth use
 
@@ -424,8 +457,16 @@ together:
   EDIT=$(playship edits create | jq -r .id)
   playship bundles upload --aab app.aab --edit "$EDIT"
   playship listings update --language en-US --title "New title" --edit "$EDIT"
-  playship edits validate --edit "$EDIT"
-  playship edits commit --edit "$EDIT" --confirm
+  playship edits validate "$EDIT"
+  playship edits commit "$EDIT" --confirm
+
+The edits commands take the edit ID as their argument or with --edit. To
+abandon the edit instead of committing it:
+
+  playship edits delete "$EDIT"
+
+Opening, validating and deleting an edit change nothing on Google Play, so
+they need no --confirm.
 
 Google Play allows one open edit per account: opening a new edit (which
 commands without --edit do) invalidates the previous one, as does any
@@ -437,14 +478,14 @@ Commit an edit. Its changes go live, or enter review, as soon as the
 commit succeeds. Requires --confirm.
 
 ```
-playship edits commit [flags]
+playship edits commit [<edit>] [flags]
 ```
 
 | Flag | Description |
 | --- | --- |
 | `--changes-not-sent-for-review` | commit without sending the changes for review; send them later from Play Console |
 | `--confirm` | commit the edit |
-| `--edit string` | edit ID |
+| `--edit string` | edit ID (or pass it as the argument) |
 | `--error-if-in-review` | fail instead of cancelling changes that are already in review |
 
 ### playship edits create
@@ -460,36 +501,36 @@ playship edits create
 Abandon an edit and discard its changes
 
 ```
-playship edits delete [flags]
+playship edits delete [<edit>] [flags]
 ```
 
 | Flag | Description |
 | --- | --- |
-| `--edit string` | edit ID |
+| `--edit string` | edit ID (or pass it as the argument) |
 
 ### playship edits get
 
 Show an edit and when it expires
 
 ```
-playship edits get [flags]
+playship edits get [<edit>] [flags]
 ```
 
 | Flag | Description |
 | --- | --- |
-| `--edit string` | edit ID |
+| `--edit string` | edit ID (or pass it as the argument) |
 
 ### playship edits validate
 
 Check that an edit can be committed
 
 ```
-playship edits validate [flags]
+playship edits validate [<edit>] [flags]
 ```
 
 | Flag | Description |
 | --- | --- |
-| `--edit string` | edit ID |
+| `--edit string` | edit ID (or pass it as the argument) |
 
 ### playship grants
 
@@ -694,6 +735,11 @@ build is shared as soon as it is uploaded, and anyone who has the link
 and is an internal app sharing tester can install it, so this requires
 --confirm. There is no dry run: Google Play has nothing to validate
 without sharing the build.
+
+Internal app sharing has terms of service of its own. Until an account
+owner accepts them in Play Console (Internal app sharing, under Setup in
+the app's menu), Google Play refuses every upload with TOS_NOT_ACCEPTED,
+and only after receiving the whole file.
 
 ```
 playship internal-sharing upload [flags]
@@ -1171,7 +1217,7 @@ playship publish --aab app-release.aab --track production --dry-run
 | `--notes stringArray` | release notes as language=text, e.g. --notes "en-US=Bug fixes" (repeatable) |
 | `--notes-dir string` | directory of release notes: <language>.txt, <language>/changelogs/<versionCode>.txt or whatsnew-<language> files |
 | `--priority int` | in-app update priority, 0 to 5 |
-| `--rollout float64` | staged rollout fraction, greater than 0 and less than 1 (e.g. 0.1 for 10%) |
+| `--rollout float64` | staged rollout fraction, greater than 0 and less than 1 (e.g. 0.1 for 10%); not allowed for the first release on a track |
 | `--status string` | release status: draft, inProgress, halted or completed (default: completed, or inProgress with --rollout) |
 | `--track string` | track to release on |
 
@@ -1397,7 +1443,7 @@ playship releases create --track production --version-code 42 --rollout 0.1 \
 | `--notes stringArray` | release notes as language=text, e.g. --notes "en-US=Bug fixes" (repeatable) |
 | `--notes-dir string` | directory of release notes: <language>.txt, <language>/changelogs/<versionCode>.txt or whatsnew-<language> files |
 | `--priority int` | in-app update priority, 0 to 5 |
-| `--rollout float64` | staged rollout fraction, greater than 0 and less than 1 (e.g. 0.1 for 10%) |
+| `--rollout float64` | staged rollout fraction, greater than 0 and less than 1 (e.g. 0.1 for 10%); not allowed for the first release on a track |
 | `--status string` | release status: draft, inProgress, halted or completed (default: completed, or inProgress with --rollout) |
 | `--track string` | track identifier |
 | `--version-code stringSlice` | version code to include (repeatable or comma-separated) |
@@ -1459,7 +1505,7 @@ playship releases promote --from internal --to production --rollout 0.05 --confi
 | `--notes stringArray` | release notes as language=text, e.g. --notes "en-US=Bug fixes" (repeatable) |
 | `--notes-dir string` | directory of release notes: <language>.txt, <language>/changelogs/<versionCode>.txt or whatsnew-<language> files |
 | `--priority int` | in-app update priority, 0 to 5 |
-| `--rollout float64` | staged rollout fraction, greater than 0 and less than 1 (e.g. 0.1 for 10%) |
+| `--rollout float64` | staged rollout fraction, greater than 0 and less than 1 (e.g. 0.1 for 10%); not allowed for the first release on a track |
 | `--status string` | release status: draft, inProgress, halted or completed (default: completed, or inProgress with --rollout) |
 | `--to string` | destination track |
 | `--version-code string` | promote the release containing this version code |
@@ -1591,8 +1637,12 @@ ratings, crashes, reviews, subscriptions, sales, earnings and others.
 The reports are files in a private Google Cloud Storage bucket that belongs
 to your developer account. Find its name in Play Console: open Download
 reports, pick any report, and click "Copy Cloud Storage URI". It looks like
-gs://pubsite_prod_rev_01234567890987654321. Pass the name or the whole URI
-with --bucket, or set PLAYSHIP_REPORTS_BUCKET.
+gs://pubsite_prod_rev_01234567890987654321. Save it in your profile once:
+
+  playship auth update --reports-bucket gs://pubsite_prod_rev_01234567890987654321
+
+or pass the name or the whole URI with --bucket, or set PLAYSHIP_REPORTS_BUCKET.
+--bucket wins over the variable, and the variable over the profile.
 
 Access follows Play Console's permissions: the account needs "View app
 information and download bulk reports", and "View financial data" for
@@ -1645,7 +1695,7 @@ playship reports download --object earnings/earnings_202611_1234567890-1.zip
 | Flag | Description |
 | --- | --- |
 | `--all-apps` | with --type, reports of every app in the account, not only the selected package |
-| `--bucket string` | reports bucket, as a name or a gs:// URI (env PLAYSHIP_REPORTS_BUCKET) |
+| `--bucket string` | reports bucket, as a name or a gs:// URI (env PLAYSHIP_REPORTS_BUCKET; default: the profile's) |
 | `--dir string` | directory to save into |
 | `--month string` | only reports for this month, YYYY-MM |
 | `--object stringSlice` | object to download, by its full name in the bucket (repeatable) |
@@ -1675,7 +1725,7 @@ playship reports list --prefix stats/ --max-results 50
 | Flag | Description |
 | --- | --- |
 | `--all-apps` | with --type, reports of every app in the account, not only the selected package |
-| `--bucket string` | reports bucket, as a name or a gs:// URI (env PLAYSHIP_REPORTS_BUCKET) |
+| `--bucket string` | reports bucket, as a name or a gs:// URI (env PLAYSHIP_REPORTS_BUCKET; default: the profile's) |
 | `--max-results int` | files per page (API default: 1000) |
 | `--month string` | only reports for this month, YYYY-MM |
 | `--page-token string` | page token from a previous response's nextPageToken |

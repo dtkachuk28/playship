@@ -206,7 +206,7 @@ func newInternalSharingCmd(a *app) *cobra.Command {
 testers. Shared builds skip review and do not need a new version code.`)
 
 	var aab, apk string
-	var confirm bool
+	var confirm, dryRun bool
 	upload := &cobra.Command{
 		Use:   "upload",
 		Short: "Upload a build and print its download URL",
@@ -214,10 +214,18 @@ testers. Shared builds skip review and do not need a new version code.`)
 build is shared as soon as it is uploaded, and anyone who has the link
 and is an internal app sharing tester can install it, so this requires
 --confirm. There is no dry run: Google Play has nothing to validate
-without sharing the build.`,
+without sharing the build.
+
+Internal app sharing has terms of service of its own. Until an account
+owner accepts them in Play Console (Internal app sharing, under Setup in
+the app's menu), Google Play refuses every upload with TOS_NOT_ACCEPTED,
+and only after receiving the whole file.`,
 		Example: "  playship internal-sharing upload --aab app-release.aab --confirm | jq -r .downloadUrl",
 		Args:    noArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if dryRun {
+				return usagef("internal sharing has no dry run: the build is shared with testers as soon as it is uploaded; pass --confirm to upload it")
+			}
 			kind, file, contentType, err := pickArtifact(aab, apk)
 			if err != nil {
 				return err
@@ -250,6 +258,9 @@ without sharing the build.`,
 	upload.Flags().StringVar(&aab, "aab", "", "path to an .aab file")
 	upload.Flags().StringVar(&apk, "apk", "", "path to an .apk file")
 	upload.Flags().BoolVar(&confirm, "confirm", false, "upload and share the build")
+	// Refused with an explanation rather than cobra's "unknown flag".
+	upload.Flags().BoolVar(&dryRun, "dry-run", false, "not supported: internal sharing has no dry run")
+	_ = upload.Flags().MarkHidden("dry-run")
 	cmd.AddCommand(upload)
 	return cmd
 }

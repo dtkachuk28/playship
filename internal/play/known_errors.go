@@ -120,6 +120,14 @@ var KnownErrors = []KnownError{
 		Source:  "https://github.com/bitrise-steplib/steps-google-play-deploy/issues/113",
 	},
 	{
+		Title:   "Internal app sharing terms not accepted",
+		Match:   []string{"tos_not_accepted"},
+		Example: "UploadException: TOS_NOT_ACCEPTED [[]] (com.example.app)",
+		Cause:   "Internal app sharing has terms of service of its own, separate from the developer agreement, and nobody on this developer account has accepted them yet. Google Play checks this only after receiving the whole file, and the API has no way to ask beforehand.",
+		Fix:     "An account owner opens Internal app sharing in Play Console (under Setup in the app's menu) and accepts the terms once; then run the upload again.",
+		Source:  sourceLive,
+	},
+	{
 		Title:   "Upload still being processed",
 		Match:   []string{"uploads are not completed yet"},
 		Example: "Some of the Android App Bundle uploads are not completed yet.",
@@ -176,6 +184,14 @@ var KnownErrors = []KnownError{
 		Cause:   "Earlier changes are still in review, and the command was run with --error-if-in-review, which refuses to cancel that review.",
 		Fix:     "Wait for the review to finish (`playship releases wait`), or run the command without --error-if-in-review to replace the changes in review.",
 		Source:  "https://developers.google.com/android-publisher/api-ref/rest/v3/edits/commit",
+	},
+	{
+		Title:   "First release on a track cannot be staged",
+		Match:   []string{"first release on a track cannot be staged"},
+		Example: "The first release on a track cannot be staged",
+		Cause:   "A track that has never had a release cannot start with a staged rollout: its first release has to go to everyone.",
+		Fix:     "Release to everyone on this track first (drop --rollout). Later releases on the track can be staged.",
+		Source:  sourceLive,
 	},
 	{
 		Title:   "Staged rollout without a fraction",
