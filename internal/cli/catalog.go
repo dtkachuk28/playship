@@ -1,0 +1,449 @@
+package cli
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"net/http"
+	"net/url"
+	"os"
+	"path"
+	"regexp"
+	"sort"
+	"strings"
+
+	"github.com/spf13/cobra"
+
+	"github.com/dtkachuk28/playship/internal/output"
+	"github.com/dtkachuk28/playship/internal/play"
+)
+
+// The catalog is an app's subscriptions and one-time products kept as
+// files, one per item:
+//
+//	<dir>/subscriptions/<productId>.json   a Subscription, with its base plans
+//	<dir>/products/<productId>.json        a OneTimeProduct, with its purchase options
+//
+// Unlike listings, these are not staged in an edit: each change takes
+// effect on its own, at once.
+
+// catalogKind is one of the two kinds of item in the catalog.
+type catalogKind struct {
+	dir   string // folder in the catalog, and the API collection's name
+	items string // field holding the items in a list response
+	what  string // the item, in words
+	list  string // collection to list
+	// write sends one item; create reports whether it is new.
+	write func(ctx context.Context, c *play.Client, pkg, id string, obj play.Object, query url.Values, create bool) (json.RawMessage, error)
+}
+
+var catalogKinds = []catalogKind{
+	{
+		dir: "subscriptions", items: "subscriptions", what: "subscription", list: "subscriptions",
+		write: func(ctx context.Context, c *play.Client, pkg, id string, obj play.Object, query url.Values, create bool) (json.RawMessage, error) {
+			if create {
+				query.Set("productId", id)
+				return c.Do(ctx, http.MethodPost, play.AppPath(pkg, "subscriptions"), query, obj)
+			}
+			return c.Do(ctx, http.MethodPatch, play.AppPath(pkg, "subscriptions", id), query, obj)
+		},
+	},
+	{
+		dir: "products", items: "oneTimeProducts", what: "one-time product", list: "oneTimeProducts",
+		write: func(ctx context.Context, c *play.Client, pkg, id string, obj play.Object, query url.Values, create bool) (json.RawMessage, error) {
+			// One method for both, as for "playship products create".
+			if create {
+				query.Set("allowMissing", "true")
+			}
+			return c.Do(ctx, http.MethodPatch, play.AppPath(pkg, "onetimeproducts", id), query, obj)
+		},
+	},
+}
+
+// catalogFileName is the file name an item's ID may have. Product IDs are
+// made of these characters, so a file name never leaves its folder.
+var catalogFileName = regexp.MustCompile(`^[a-z0-9][a-z0-9._]*\.json$`)
+
+func newCatalogCmd(a *app) *cobra.Command {
+	cmd := group("catalog", "Keep subscriptions and one-time products in files",
+		`Pull an app's subscriptions and one-time products into a folder of JSON
+files, change them, and push the changes back: one file per item, so the
+catalog can live in version control and changes can be reviewed.
+
+  <dir>/subscriptions/<productId>.json   a subscription, with its base plans
+  <dir>/products/<productId>.json        a one-time product, with its purchase options
+
+Subscription offers and one-time product offers are not part of the
+catalog; manage them with "playship subscriptions offers" and "playship
+products offers".`)
+	cmd.AddCommand(newCatalogPullCmd(a), newCatalogPushCmd(a))
+	return cmd
+}
+
+func newCatalogPullCmd(a *app) *cobra.Command {
+	var dir string
+	cmd := &cobra.Command{
+		Use:   "pull",
+		Short: "Write every subscription and one-time product to files",
+		Long: `Write every subscription and one-time product of the app to the folder,
+one JSON file per item, replacing files of the same name. Files of items
+that are no longer on Google Play are left alone, and listed.`,
+		Example: "  playship catalog pull --dir catalog",
+		Args:    noArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if dir == "" {
+				return usagef("--dir is required")
+			}
+			pkg, err := a.packageName()
+			if err != nil {
+				return err
+			}
+			c, err := a.api(cmd.Context())
+			if err != nil {
+				return err
+			}
+			remote, err := catalogRemote(cmd.Context(), c, pkg)
+			if err != nil {
+				return err
+			}
+			if err := os.MkdirAll(dir, 0o755); err != nil {
+				return usagef("cannot create --dir: %v", err)
+			}
+			root, err := os.OpenRoot(dir)
+			if err != nil {
+				return usagef("cannot open --dir: %v", err)
+			}
+			defer root.Close()
+
+			var written []string
+			for _, kind := range catalogKinds {
+				if err := root.MkdirAll(kind.dir, 0o755); err != nil {
+					return err
+				}
+				sub, err := root.OpenRoot(kind.dir)
+				if err != nil {
+					return err
+				}
+				defer sub.Close()
+				for _, id := range sortedKeys(remote[kind.dir]) {
+					name := id + ".json"
+					if !catalogFileName.MatchString(name) {
+						return fmt.Errorf("Google Play returned a %s ID that cannot be a file name: %q", kind.what, id)
+					}
+					data, err := json.MarshalIndent(remote[kind.dir][id], "", "  ")
+					if err != nil {
+						return err
+					}
+					if err := writePrivateFile(sub, name, append(data, '\n')); err != nil {
+						return err
+					}
+					written = append(written, path.Join(kind.dir, name))
+				}
+				local, err := catalogLocalNames(root, kind.dir)
+				if err != nil {
+					return err
+				}
+				for _, id := range local {
+					if _, ok := remote[kind.dir][id]; !ok {
+						a.notef("%s: not on Google Play; left as it is.", path.Join(kind.dir, id+".json"))
+					}
+				}
+			}
+			a.notef("Wrote %d files to %s.", len(written), dir)
+			return a.print(mustJSON(map[string]any{"dir": dir, "files": written}), func(obj play.Object) *output.TableData {
+				t := &output.TableData{Headers: []string{"FILE"}}
+				for _, f := range written {
+					t.Rows = append(t.Rows, []string{f})
+				}
+				return t
+			})
+		},
+	}
+	cmd.Flags().StringVar(&dir, "dir", "", "folder to write the catalog to")
+	return cmd
+}
+
+// catalogChange is one item push would send.
+type catalogChange struct {
+	Kind      string   `json:"kind"`
+	ProductID string   `json:"productId"`
+	Action    string   `json:"action"` // create, update or unchanged
+	Fields    []string `json:"fields,omitempty"`
+
+	kind catalogKind
+	obj  play.Object
+}
+
+func newCatalogPushCmd(a *app) *cobra.Command {
+	var (
+		dir            string
+		regionsVersion string
+		confirm        bool
+		dryRun         bool
+	)
+	cmd := &cobra.Command{
+		Use:   "push",
+		Short: "Create and update subscriptions and one-time products from files",
+		Long: `Compare the folder with Google Play and send what differs: an item that
+is not on Google Play is created, and an item whose file differs is
+updated, writing only the top-level fields that changed. A changed list,
+such as basePlans, purchaseOptions or listings, is sent whole.
+
+Push never deletes: items on Google Play with no file are listed and
+left alone. Each item takes effect at once, as it is sent; if one fails,
+the ones before it stay changed and the rest are not sent.
+
+--dry-run shows what would change and sends nothing. --confirm applies
+it.`,
+		Example: `  playship catalog push --dir catalog --dry-run
+  playship catalog push --dir catalog --confirm`,
+		Args: noArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if dir == "" {
+				return usagef("--dir is required")
+			}
+			if confirm && dryRun {
+				return usagef("--confirm and --dry-run are mutually exclusive")
+			}
+			if !confirm && !dryRun {
+				return usagef("this changes subscriptions and products on Google Play at once: pass --dry-run to see what would change, or --confirm to apply it")
+			}
+			if confirm {
+				if err := a.requireApply("pushing the catalog changes subscriptions and products at once"); err != nil {
+					return err
+				}
+			}
+			pkg, err := a.packageName()
+			if err != nil {
+				return err
+			}
+			local, err := catalogLocal(dir, pkg)
+			if err != nil {
+				return err
+			}
+			c, err := a.api(cmd.Context())
+			if err != nil {
+				return err
+			}
+			remote, err := catalogRemote(cmd.Context(), c, pkg)
+			if err != nil {
+				return err
+			}
+
+			var changes []catalogChange
+			for _, kind := range catalogKinds {
+				for _, id := range sortedKeys(local[kind.dir]) {
+					obj := local[kind.dir][id]
+					change := catalogChange{Kind: kind.what, ProductID: id, kind: kind, obj: obj}
+					current, exists := remote[kind.dir][id]
+					switch {
+					case !exists:
+						change.Action = "create"
+					default:
+						change.Fields = changedFields(obj, current)
+						change.Action = "update"
+						if len(change.Fields) == 0 {
+							change.Action = "unchanged"
+						}
+					}
+					changes = append(changes, change)
+				}
+				for _, id := range sortedKeys(remote[kind.dir]) {
+					if _, ok := local[kind.dir][id]; !ok {
+						a.notef("%s %s is on Google Play but has no file; push leaves it alone.", kind.what, id)
+					}
+				}
+			}
+
+			pending := 0
+			for _, ch := range changes {
+				if ch.Action != "unchanged" {
+					pending++
+				}
+			}
+			if confirm && pending > 0 {
+				version := regionsVersion
+				if version == "" {
+					if version, err = c.CurrentRegionsVersion(cmd.Context(), pkg); err != nil {
+						return err
+					}
+					a.notef("Using regions version %s, the current one.", version)
+				}
+				for i, ch := range changes {
+					if ch.Action == "unchanged" {
+						continue
+					}
+					query := url.Values{"regionsVersion.version": {version}}
+					if ch.Action == "update" {
+						query.Set("updateMask", strings.Join(ch.Fields, ","))
+					} else {
+						query.Set("updateMask", play.UpdateMask(ch.obj))
+					}
+					if _, err := ch.kind.write(cmd.Context(), c, pkg, ch.ProductID, ch.obj, query, ch.Action == "create"); err != nil {
+						done := 0
+						for _, prev := range changes[:i] {
+							if prev.Action != "unchanged" {
+								done++
+							}
+						}
+						return fmt.Errorf("%s %s %s: %w (%d changes before it were applied; the rest were not sent)", ch.Action, ch.kind.what, ch.ProductID, err, done)
+					}
+					a.notef("%s %s: %s.", ch.kind.what, ch.ProductID, map[string]string{"create": "created", "update": "updated"}[ch.Action])
+				}
+			}
+			if dryRun {
+				a.notef("Dry run: %d of %d items would change. Nothing was sent.", pending, len(changes))
+			}
+			return a.print(mustJSON(map[string]any{"applied": confirm, "changes": changes}), func(play.Object) *output.TableData {
+				t := &output.TableData{Headers: []string{"KIND", "PRODUCT ID", "ACTION", "FIELDS"}}
+				for _, ch := range changes {
+					t.Rows = append(t.Rows, []string{ch.Kind, ch.ProductID, ch.Action, strings.Join(ch.Fields, ", ")})
+				}
+				return t
+			})
+		},
+	}
+	cmd.Flags().StringVar(&dir, "dir", "", "catalog folder, as written by \"playship catalog pull\"")
+	cmd.Flags().StringVar(&regionsVersion, "regions-version", "", "version of Google's list of regions, e.g. 2026/01 (default: ask Google for the current one)")
+	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "show what would change and send nothing")
+	cmd.Flags().BoolVar(&confirm, "confirm", false, "apply the changes")
+	return cmd
+}
+
+// catalogRemote reads every subscription and one-time product, by kind
+// and product ID.
+func catalogRemote(ctx context.Context, c *play.Client, pkg string) (map[string]map[string]play.Object, error) {
+	out := map[string]map[string]play.Object{}
+	pages := &pageFlags{size: 100, paginate: true}
+	for _, kind := range catalogKinds {
+		raw, err := pages.list(ctx, c, play.AppPath(pkg, kind.list), kind.items)
+		if err != nil {
+			return nil, err
+		}
+		obj, err := play.DecodeResource(nonEmpty(raw))
+		if err != nil {
+			return nil, fmt.Errorf("decode API response: %w", err)
+		}
+		out[kind.dir] = map[string]play.Object{}
+		for _, item := range play.Objects(obj, kind.items) {
+			out[kind.dir][play.String(item, "productId")] = item
+		}
+	}
+	return out, nil
+}
+
+// catalogLocal reads the catalog folder, checking every file before
+// anything is sent.
+func catalogLocal(dir, pkg string) (map[string]map[string]play.Object, error) {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, usagef("cannot open --dir: %v", err)
+	}
+	defer root.Close()
+	out := map[string]map[string]play.Object{}
+	total := 0
+	for _, kind := range catalogKinds {
+		out[kind.dir] = map[string]play.Object{}
+		ids, err := catalogLocalNames(root, kind.dir)
+		if err != nil {
+			return nil, err
+		}
+		for _, id := range ids {
+			name := path.Join(kind.dir, id+".json")
+			data, err := root.ReadFile(name)
+			if err != nil {
+				return nil, usagef("cannot read %s: %v", name, err)
+			}
+			obj, err := play.DecodeResource(data)
+			if err != nil {
+				return nil, usagef("%s is not a JSON object: %v", name, err)
+			}
+			if in, _ := obj["packageName"].(string); in != "" && in != pkg {
+				return nil, usagef("%s is for package %s, but the selected package is %s", name, in, pkg)
+			}
+			if in, _ := obj["productId"].(string); in != "" && in != id {
+				return nil, usagef("%s has productId %s; the file name and the productId must match", name, in)
+			}
+			obj["packageName"], obj["productId"] = pkg, id
+			out[kind.dir][id] = obj
+			total++
+		}
+	}
+	if total == 0 {
+		return nil, usagef("%s has no subscriptions/*.json or products/*.json files; run \"playship catalog pull --dir %s\" first", dir, dir)
+	}
+	return out, nil
+}
+
+// catalogLocalNames lists the product IDs that have a file in one of the
+// catalog's folders. A missing folder has none.
+func catalogLocalNames(root *os.Root, sub string) ([]string, error) {
+	f, err := root.Open(sub)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	entries, err := f.ReadDir(-1)
+	if err != nil {
+		return nil, err
+	}
+	var ids []string
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".json") || strings.HasPrefix(e.Name(), ".") {
+			continue
+		}
+		if !catalogFileName.MatchString(e.Name()) {
+			return nil, usagef("%s: %q is not a product ID followed by .json", sub, e.Name())
+		}
+		ids = append(ids, strings.TrimSuffix(e.Name(), ".json"))
+	}
+	sort.Strings(ids)
+	return ids, nil
+}
+
+// changedFields lists the top-level fields of local that an update should
+// write: those that differ from remote. Fields the file leaves out keep
+// their values on Google Play.
+func changedFields(local, remote play.Object) []string {
+	var fields []string
+	for _, name := range strings.Split(play.UpdateMask(local), ",") {
+		if name == "" {
+			continue
+		}
+		if !sameJSON(local[name], remote[name]) {
+			fields = append(fields, name)
+		}
+	}
+	return fields
+}
+
+// sameJSON compares two decoded JSON values. Numbers decoded as
+// json.Number compare by their text, which is how Google Play sends them.
+func sameJSON(a, b any) bool {
+	ja, errA := json.Marshal(a)
+	jb, errB := json.Marshal(b)
+	return errA == nil && errB == nil && bytes.Equal(ja, jb)
+}
+
+func sortedKeys[V any](m map[string]V) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
+}
+
+func mustJSON(v any) json.RawMessage {
+	data, err := json.Marshal(v)
+	if err != nil {
+		panic(err)
+	}
+	return data
+}

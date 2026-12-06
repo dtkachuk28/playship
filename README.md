@@ -127,6 +127,7 @@ Track names come from your app, so run `playship tracks list` to see them. The e
 | See who has access, invite a user, give them one app | `playship users list`, `playship users create --email dev@example.com --confirm`, `playship grants create --email dev@example.com --permission CAN_MANAGE_TRACK_APKS --confirm` |
 | See subscriptions, base plans, offers and one-time products | `playship subscriptions list`, `playship subscriptions offers`, `playship products list` |
 | Create or change a subscription, offer or product from a JSON file | `playship subscriptions get --product-id premium > premium.json`, edit, then `playship subscriptions update --file premium.json --confirm` |
+| Keep every subscription and one-time product in git, and push changes back | `playship catalog pull --dir catalog`, then `playship catalog push --dir catalog --dry-run` and `--confirm` |
 | Run a discount or pre-order on a one-time product | `playship products offers create --file launch.json --confirm`, then `playship products offers activate --product-id coins --purchase-option-id buy --offer-id launch --confirm` |
 | Move existing subscribers to a new price | `playship subscriptions base-plans migrate-prices --product-id premium --base-plan-id monthly --region US --before 2026-12-01T00:00:00Z --confirm` |
 | Turn a base plan or offer on or off | `playship subscriptions base-plans activate --product-id premium --base-plan-id monthly --confirm` |
