@@ -67,7 +67,11 @@ homebrew_casks:
       owner: dtkachuk28
       name: homebrew-tap
       branch: main
-      token: '{{ envOrDefault "HOMEBREW_TAP_TOKEN" "" }}'
+      # GoReleaser accepts nothing but a plain environment reference here:
+      # a template function fails the release. The token is read only when
+      # the cask is uploaded, which skip_upload below allows only when
+      # the variable is set.
+      token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
     commit_author:
       name: Dmytro Tkachuk
       email: 34759621+dtkachuk28@users.noreply.github.com
