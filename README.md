@@ -105,6 +105,7 @@ Track names come from your app, so run `playship tracks list` to see them. The e
 | Task | Command |
 | --- | --- |
 | Upload a build and release it | `playship publish --aab app.aab --track production --rollout 0.1 --confirm` |
+| Release several builds at once, keeping one from an earlier release | `playship publish --apk phone.apk --apk tablet.apk --retain-version-code 30 --track production --confirm` |
 | Upload as a draft to finish in Play Console | `playship publish --aab app.aab --track production --status draft --confirm` |
 | Promote a tested build | `playship releases promote --from internal --to production --rollout 0.05 --confirm` |
 | Widen a staged rollout | `playship releases rollout --track production --fraction 0.5 --confirm` |

@@ -76,6 +76,8 @@ Options worth knowing:
 | `--name` | Release name; Google Play generates one otherwise. |
 | `--mapping mapping.txt` | R8/ProGuard mapping, for readable crash reports. |
 | `--native-symbols symbols.zip` | Native debug symbols. |
+| `--aab a.aab --aab b.aab` | Several builds in one release (or several `--apk`). Give `--mapping` and `--native-symbols` once per build, in the same order. |
+| `--retain-version-code 30` | Keep a build from an earlier release in this one. Only when the user says a build must stay, such as an APK whose expansion files the new builds need. |
 | `--changes-not-sent-for-review` | Commit without sending for review; send later from Play Console. Needed when Google Play says changes cannot be sent for review automatically. |
 
 To promote a build that is already on another track, do not upload again:

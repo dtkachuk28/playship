@@ -381,6 +381,11 @@ func (p toolParam) flags(v any) ([]string, error) {
 		}
 		return []string{flag + "=" + n.String()}, nil
 	case typeArray:
+		// A single string is accepted as a list of one, so a client
+		// written when the argument was a string keeps working.
+		if s, ok := v.(string); ok {
+			return []string{flag + "=" + s}, nil
+		}
 		items, ok := v.([]any)
 		if !ok {
 			return nil, fmt.Errorf("argument %q must be a list of strings", p.Name)
