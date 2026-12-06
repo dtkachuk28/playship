@@ -85,6 +85,23 @@ var (
 	metricQuery = regexp.MustCompile(`^` + regexp.QuoteMeta(ReportingPrefix) + `/apps/[^/]+/[A-Za-z]+MetricSet:query$`)
 )
 
+// ChangesNothing reports whether a request leaves the app as it is on
+// Google Play: a read-only POST, or opening, validating or deleting an edit.
+// Opening an edit only invalidates another open edit, which is not live.
+func ChangesNothing(method, path string) bool {
+	if method == http.MethodGet || IsReadOnlyPost(method, path) {
+		return true
+	}
+	if method == http.MethodPost && editRoot.MatchString(path) {
+		return true
+	}
+	rest := editItem.ReplaceAllString(path, "")
+	if rest == path {
+		return false
+	}
+	return (method == http.MethodDelete && rest == "") || (method == http.MethodPost && rest == ":validate")
+}
+
 // Check decides whether a request may be sent. path is the API path, as
 // passed to Do or Upload, without the upload prefix.
 //

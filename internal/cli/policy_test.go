@@ -256,6 +256,11 @@ func TestPolicyTestsCoverEveryWritingCommand(t *testing.T) {
 		}
 		covered[path] = true
 	}
+	// These accept --confirm and ignore it, because they change nothing
+	// on Google Play; `playship api` sends the same requests without it.
+	for _, path := range []string{"edits create", "edits validate", "edits delete"} {
+		covered[path] = true
+	}
 	var missing []string
 	var walk func(cmd *cobra.Command)
 	walk = func(cmd *cobra.Command) {

@@ -11,7 +11,11 @@ MCP tool: `reports_list`. Downloading is CLI only.
 
 ## The bucket
 
-Every command needs the bucket's name, with `--bucket` or `PLAYSHIP_REPORTS_BUCKET`. It looks like `pubsite_prod_rev_01234567890987654321`. Do not guess it. If it is not set, ask the user to open Download reports in Play Console, pick any report and click "Copy Cloud Storage URI".
+Every command needs the bucket's name. It looks like `pubsite_prod_rev_01234567890987654321`. playship takes it from `--bucket`, then `PLAYSHIP_REPORTS_BUCKET`, then the active profile; `playship auth status` shows the profile's. Do not guess it. If none is set, ask the user to open Download reports in Play Console, pick any report and click "Copy Cloud Storage URI", then offer to save it in the profile so they never need to pass it again:
+
+```bash
+playship auth update --reports-bucket gs://pubsite_prod_rev_01234567890987654321
+```
 
 Access follows Play Console's permissions: "View app information and download bulk reports" for statistics and reviews, and "View financial data" for sales, earnings and subscription reports. A new permission takes time to reach the bucket: it has still been refused on the day of the grant and worked two days later. If access was granted today, say so and try again the next day; do not conclude the setup is wrong.
 

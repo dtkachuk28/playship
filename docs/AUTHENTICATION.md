@@ -63,6 +63,12 @@ This works with any tool that can print a secret: 1Password's `op`, `pass`, `sec
 
 In every case the profile is saved in `~/.config/playship/config.json` and never contains the key. `login` requests an access token to confirm the key works and, when `--package` is given, confirms the account can read that app.
 
+A profile can also keep the developer account's reports bucket, so `playship reports` needs no `--bucket`. Copy it from Play Console (Download reports, any report, "Copy Cloud Storage URI") and save it once, at login or later; `auth update` changes a profile's defaults without touching its key:
+
+```bash
+playship auth update --reports-bucket gs://pubsite_prod_rev_01234567890987654321
+```
+
 Check what is in use at any time:
 
 ```bash

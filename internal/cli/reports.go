@@ -39,8 +39,12 @@ ratings, crashes, reviews, subscriptions, sales, earnings and others.
 The reports are files in a private Google Cloud Storage bucket that belongs
 to your developer account. Find its name in Play Console: open Download
 reports, pick any report, and click "Copy Cloud Storage URI". It looks like
-gs://pubsite_prod_rev_01234567890987654321. Pass the name or the whole URI
-with --bucket, or set `+EnvReportsBucket+`.
+gs://pubsite_prod_rev_01234567890987654321. Save it in your profile once:
+
+  playship auth update --reports-bucket gs://pubsite_prod_rev_01234567890987654321
+
+or pass the name or the whole URI with --bucket, or set `+EnvReportsBucket+`.
+--bucket wins over the variable, and the variable over the profile.
 
 Access follows Play Console's permissions: the account needs "View app
 information and download bulk reports", and "View financial data" for
@@ -64,7 +68,7 @@ type reportFlags struct {
 
 func (f *reportFlags) register(cmd *cobra.Command) {
 	fl := cmd.Flags()
-	fl.StringVar(&f.bucket, "bucket", "", "reports bucket, as a name or a gs:// URI (env "+EnvReportsBucket+")")
+	fl.StringVar(&f.bucket, "bucket", "", "reports bucket, as a name or a gs:// URI (env "+EnvReportsBucket+"; default: the profile's)")
 	fl.StringVar(&f.kind, "type", "", "report type, e.g. installs, ratings, reviews, earnings (see playship reports --help)")
 	fl.StringVar(&f.month, "month", "", "only reports for this month, YYYY-MM")
 	fl.StringVar(&f.prefix, "prefix", "", "only objects whose name starts with this, instead of --type")
@@ -78,7 +82,14 @@ func (f *reportFlags) resolve(a *app) (string, url.Values, error) {
 		bucket = os.Getenv(EnvReportsBucket)
 	}
 	if bucket == "" {
-		return "", nil, usagef("no reports bucket: pass --bucket or set %s. In Play Console open Download reports and click \"Copy Cloud Storage URI\"", EnvReportsBucket)
+		profile, _, err := a.activeProfile()
+		if err != nil {
+			return "", nil, err
+		}
+		bucket = profile.ReportsBucket
+	}
+	if bucket == "" {
+		return "", nil, usagef("no reports bucket: save it with `playship auth update --reports-bucket <bucket>`, pass --bucket, or set %s. To find it, open Download reports in Play Console and click \"Copy Cloud Storage URI\"", EnvReportsBucket)
 	}
 	bucket, err := play.ReportsBucket(bucket)
 	if err != nil {

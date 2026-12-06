@@ -62,7 +62,9 @@ Granting permissions is the user's decision. Tell them which one is missing; do 
 
 **"Track not found"**. Run `playship tracks list` and use a name from it.
 
-**400 on a rollout**. A fraction must be greater than 0 and less than 1 and only applies to a staged (`inProgress`) or halted release. For 100% use `releases complete`.
+**400 on a rollout**. A fraction must be greater than 0 and less than 1 and only applies to a staged (`inProgress`) or halted release. For 100% use `releases complete`. "The first release on a track cannot be staged" means the track has no release yet: release to everyone first, then stage later releases.
+
+**`TOS_NOT_ACCEPTED` from `internal-sharing upload`**. Internal app sharing has terms of its own. An account owner opens Internal app sharing in Play Console and accepts them once; then upload again. The service account cannot accept them, and Google Play only checks after the whole file is sent.
 
 **"changes cannot be sent for review automatically"**, or a rejection about review. Commit with `--changes-not-sent-for-review` and send the changes for review from Play Console.
 

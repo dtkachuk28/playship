@@ -25,7 +25,9 @@ for endpoints playship has no dedicated command for yet.
 
 The path is relative to /androidpublisher/v3/. The placeholder {package}
 is replaced with the selected package name. Requests other than GET
-require --confirm.
+require --confirm, except those that change nothing on Google Play:
+opening, validating and deleting an edit, as "playship edits" does without
+--confirm.
 
 A path that starts with v1beta1/ goes to the Google Play Developer
 Reporting API (Android vitals) instead. Its metric queries are POSTs that
@@ -37,7 +39,8 @@ API references:
   https://developers.google.com/play/developer/reporting/reference/rest`,
 		Example: `  playship api GET applications/{package}/subscriptions
   playship api GET applications/{package}/reviews --query maxResults=5
-  playship api POST applications/{package}/edits --confirm
+  playship api POST applications/{package}/edits
+  playship api PUT applications/{package}/edits/EDIT_ID/tracks/beta --body-file track.json --confirm
   playship api GET v1beta1/apps/{package}/crashRateMetricSet`,
 		Args: func(_ *cobra.Command, args []string) error {
 			if len(args) != 2 {
@@ -75,7 +78,7 @@ API references:
 			case !strings.HasPrefix(path, play.APIPrefix+"/"):
 				path = play.APIPrefix + "/" + strings.TrimPrefix(path, "/")
 			}
-			if method != http.MethodGet && !confirm && !play.IsReadOnlyPost(method, path) {
+			if !confirm && !play.ChangesNothing(method, path) {
 				return usagef("%s requests can change your app on Google Play; pass --confirm to send", method)
 			}
 
@@ -122,7 +125,7 @@ API references:
 	fl.StringArrayVar(&queries, "query", nil, "query parameter as key=value (repeatable)")
 	fl.StringVar(&body, "body", "", "JSON request body")
 	fl.StringVar(&bodyFile, "body-file", "", "read the JSON request body from a file")
-	fl.BoolVar(&confirm, "confirm", false, "send a request that is not a GET")
+	fl.BoolVar(&confirm, "confirm", false, "send a request that can change the app on Google Play")
 	return cmd
 }
 

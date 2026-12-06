@@ -35,7 +35,7 @@ Credentials are resolved in this order:
 A profile records where the key is, never the key itself: a file path, an
 item in the system keychain (--keychain), or a command that prints the key
 (--key-command).`)
-	cmd.AddCommand(newAuthLoginCmd(a), newAuthStatusCmd(a), newAuthListCmd(a), newAuthUseCmd(a), newAuthLogoutCmd(a))
+	cmd.AddCommand(newAuthLoginCmd(a), newAuthUpdateCmd(a), newAuthStatusCmd(a), newAuthListCmd(a), newAuthUseCmd(a), newAuthLogoutCmd(a))
 	return cmd
 }
 
@@ -57,7 +57,7 @@ func profileStorage(p config.Profile) string {
 }
 
 func newAuthLoginCmd(a *app) *cobra.Command {
-	var name, keyCommand, policyName string
+	var name, keyCommand, policyName, reportsBucket string
 	var skipValidation, useKeychain bool
 	cmd := &cobra.Command{
 		Use:   "login",
@@ -108,12 +108,18 @@ a CI job. The stricter of the two applies, and no flag can loosen either.`,
 			if err != nil {
 				return usagef("--policy: %v", err)
 			}
+			if reportsBucket != "" {
+				if reportsBucket, err = play.ReportsBucket(reportsBucket); err != nil {
+					return usagef("--reports-bucket: %v", err)
+				}
+			}
 
-			profile := config.Profile{Package: a.pkg}
+			profile := config.Profile{Package: a.pkg, ReportsBucket: reportsBucket}
 			if profilePolicy != play.PolicyFull {
 				profile.Policy = string(profilePolicy)
 			}
 			result := map[string]any{"profile": name, "package": a.pkg, "validated": !skipValidation}
+			setIf(result, "reports_bucket", reportsBucket)
 			var (
 				opts    auth.Options // how to reach the key, for validation
 				keyData []byte
@@ -202,6 +208,75 @@ a CI job. The stricter of the two applies, and no flag can loosen either.`,
 	cmd.Flags().StringVar(&keyCommand, "key-command", "", "shell command that prints the key file's content, raw or base64")
 	cmd.Flags().BoolVar(&skipValidation, "skip-validation", false, "save the profile without contacting Google")
 	cmd.Flags().StringVar(&policyName, "policy", "", "limit what this profile may do: full (default), dry-run or read-only")
+	cmd.Flags().StringVar(&reportsBucket, "reports-bucket", "", "the developer account's reports bucket, as a name or a gs:// URI, used by playship reports")
+	return cmd
+}
+
+func newAuthUpdateCmd(a *app) *cobra.Command {
+	var name, reportsBucket string
+	cmd := &cobra.Command{
+		Use:   "update",
+		Short: "Change a saved profile's default package or reports bucket",
+		Long: `Change the defaults saved in a profile without touching its key: the
+package (--package) and the reports bucket (--reports-bucket) that
+"playship reports" lists. Pass an empty value to remove one.
+
+The reports bucket belongs to the developer account. To find it, open
+Download reports in Play Console, pick any report and click "Copy Cloud
+Storage URI"; it looks like gs://pubsite_prod_rev_01234567890987654321.
+
+Nothing is sent to Google.`,
+		Example: `  playship auth update --reports-bucket gs://pubsite_prod_rev_01234567890987654321
+  playship auth update --name client-a --package com.example.other`,
+		Args: noArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			setPackage := cmd.Flags().Changed("package")
+			setBucket := cmd.Flags().Changed("reports-bucket")
+			if !setPackage && !setBucket {
+				return usagef("nothing to change: pass --package or --reports-bucket")
+			}
+			if setBucket && reportsBucket != "" {
+				var err error
+				if reportsBucket, err = play.ReportsBucket(reportsBucket); err != nil {
+					return usagef("--reports-bucket: %v", err)
+				}
+			}
+			cfg, err := a.config()
+			if err != nil {
+				return err
+			}
+			if name == "" {
+				name = a.profile
+			}
+			if name == "" {
+				name = os.Getenv(EnvProfile)
+			}
+			if name == "" {
+				name = cfg.DefaultProfile
+			}
+			profile, ok := cfg.Profiles[name]
+			if !ok && name != "" {
+				return usagef("profile %q not found; run `playship auth list`", name)
+			}
+			if !ok {
+				return usagef("no profile to update; save one first with `playship auth login`, or see `playship auth list`")
+			}
+			if setPackage {
+				profile.Package = a.pkg
+			}
+			if setBucket {
+				profile.ReportsBucket = reportsBucket
+			}
+			cfg.Profiles[name] = profile
+			if err := cfg.Save(); err != nil {
+				return err
+			}
+			a.notef("Updated profile %q in %s", name, cfg.FilePath())
+			return a.printValue(map[string]any{"profile": name, "package": profile.Package, "reports_bucket": profile.ReportsBucket}, nil)
+		},
+	}
+	cmd.Flags().StringVar(&name, "name", "", "profile to change (default: the active profile)")
+	cmd.Flags().StringVar(&reportsBucket, "reports-bucket", "", "the developer account's reports bucket, as a name or a gs:// URI")
 	return cmd
 }
 
@@ -264,6 +339,9 @@ is selected, confirms the account can read that app.`,
 			setIf(status, "client_email", a.source.ClientEmail)
 			setIf(status, "project_id", a.source.ProjectID)
 			setIf(status, "package", pkg)
+			if profile, _, err := a.activeProfile(); err == nil {
+				setIf(status, "reports_bucket", profile.ReportsBucket)
+			}
 			policy, err := a.policy()
 			if err != nil {
 				return err
@@ -327,6 +405,7 @@ func newAuthListCmd(a *app) *cobra.Command {
 				}
 				setIf(entry, "service_account", p.ServiceAccount)
 				setIf(entry, "key_command", p.KeyCommand)
+				setIf(entry, "reports_bucket", p.ReportsBucket)
 				profiles = append(profiles, entry)
 			}
 			return a.printValue(map[string]any{"profiles": profiles}, func(obj play.Object) *output.TableData {

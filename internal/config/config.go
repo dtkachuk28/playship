@@ -2,7 +2,8 @@
 //
 // The config file never contains key material: a profile only records where
 // the key can be found (a file path, the system keychain, or a command that
-// prints it) and an optional default package name.
+// prints it), an optional default package name and the developer account's
+// reports bucket.
 package config
 
 import (
@@ -36,6 +37,9 @@ type Profile struct {
 	Policy string `json:"policy,omitempty"`
 	// Package is the default application package name.
 	Package string `json:"package,omitempty"`
+	// ReportsBucket is the Cloud Storage bucket with the developer
+	// account's bulk reports, e.g. pubsite_prod_rev_01234567890987654321.
+	ReportsBucket string `json:"reports_bucket,omitempty"`
 }
 
 // Config is the on-disk configuration.

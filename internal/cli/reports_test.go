@@ -210,3 +210,109 @@ func TestReportsDownloadIsPrivate(t *testing.T) {
 		t.Errorf("files left in the directory: %d", len(entries))
 	}
 }
+
+// The reports bucket belongs to the developer account, so a profile can
+// keep it: `reports` then needs neither --bucket nor the variable.
+func TestReportsBucketFromProfile(t *testing.T) {
+	const other = "pubsite_prod_rev_11111111111111111111"
+	f, srv := newFakePlay(t)
+	f.on(bucketRoute, 200, `{"items":[]}`)
+	f.on("GET /storage/v1/b/"+other+"/o", 200, `{"items":[]}`)
+	s := newSession(t, srv)
+	key := writeServiceAccountKey(t, srv)
+
+	if res := s.run("auth", "login", "--service-account", key, "--package", testPkg, "--reports-bucket", "gs://"+testBucket+"/stats", "--skip-validation"); res.code != ExitOK {
+		t.Fatalf("login exit %d: %s", res.code, res.stderr)
+	} else if !strings.Contains(res.stdout, `"reports_bucket":"`+testBucket+`"`) {
+		t.Errorf("login output = %s", res.stdout)
+	}
+	data, err := os.ReadFile(s.cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), `"reports_bucket": "`+testBucket+`"`) {
+		t.Errorf("config = %s", data)
+	}
+
+	f.calls = nil
+	if res := s.run("reports", "list"); res.code != ExitOK {
+		t.Fatalf("list exit %d: %s", res.code, res.stderr)
+	}
+	if res := s.run("auth", "status"); !strings.Contains(res.stdout, `"reports_bucket":"`+testBucket+`"`) {
+		t.Errorf("status = %s", res.stdout)
+	}
+
+	// The variable wins over the profile, and --bucket over both.
+	s.extraEnv = map[string]string{EnvReportsBucket: other}
+	if res := s.run("reports", "list"); res.code != ExitOK {
+		t.Fatalf("list exit %d: %s", res.code, res.stderr)
+	}
+	if res := s.run("reports", "list", "--bucket", testBucket); res.code != ExitOK {
+		t.Fatalf("list exit %d: %s", res.code, res.stderr)
+	}
+	var lists []string
+	for _, c := range f.calls {
+		if strings.HasPrefix(c, "GET /storage/") {
+			lists = append(lists, c)
+		}
+	}
+	want := []string{bucketRoute, "GET /storage/v1/b/" + other + "/o", bucketRoute}
+	if strings.Join(lists, "\n") != strings.Join(want, "\n") {
+		t.Errorf("listings:\n%s\nwant:\n%s", strings.Join(lists, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+func TestAuthUpdateChangesDefaultsOnly(t *testing.T) {
+	f, srv := newFakePlay(t)
+	s := newSession(t, srv)
+	key := writeServiceAccountKey(t, srv)
+
+	// Without a profile there is nothing to update.
+	if res := s.run("auth", "update", "--reports-bucket", testBucket); res.code != ExitUsage || !strings.Contains(res.stderr, "auth login") {
+		t.Errorf("exit %d, stderr %q", res.code, res.stderr)
+	}
+	if res := s.run("auth", "login", "--service-account", key, "--package", testPkg, "--skip-validation"); res.code != ExitOK {
+		t.Fatalf("login exit %d: %s", res.code, res.stderr)
+	}
+	before, err := os.ReadFile(s.cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tt := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"auth", "update"}, "nothing to change"},
+		{[]string{"auth", "update", "--reports-bucket", "gs://company-backups"}, "not a reports bucket"},
+		{[]string{"auth", "update", "--name", "nope", "--reports-bucket", testBucket}, `profile "nope" not found`},
+	} {
+		if res := s.run(tt.args...); res.code != ExitUsage || !strings.Contains(res.stderr, tt.want) {
+			t.Errorf("%v: exit %d, stderr %q, want %q", tt.args, res.code, res.stderr, tt.want)
+		}
+	}
+	if after, _ := os.ReadFile(s.cfg); string(after) != string(before) {
+		t.Errorf("a refused update changed the config:\n%s", after)
+	}
+
+	res := s.run("auth", "update", "--reports-bucket", "gs://"+testBucket)
+	if res.code != ExitOK {
+		t.Fatalf("update exit %d: %s", res.code, res.stderr)
+	}
+	if want := `{"package":"` + testPkg + `","profile":"default","reports_bucket":"` + testBucket + `"}`; strings.TrimSpace(res.stdout) != want {
+		t.Errorf("stdout = %s, want %s", res.stdout, want)
+	}
+	res = s.run("auth", "update", "--package", "com.example.other", "--reports-bucket", "")
+	if res.code != ExitOK {
+		t.Fatalf("update exit %d: %s", res.code, res.stderr)
+	}
+	after, err := os.ReadFile(s.cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(after), "reports_bucket") || !strings.Contains(string(after), `"package": "com.example.other"`) ||
+		!strings.Contains(string(after), `"service_account": "`+strings.ReplaceAll(key, `\`, `\\`)+`"`) {
+		t.Errorf("config = %s", after)
+	}
+	f.assertCalls()
+}

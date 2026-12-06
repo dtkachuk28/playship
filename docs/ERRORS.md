@@ -17,6 +17,7 @@ If you hit an error that is not here, please [open an issue](https://github.com/
 - [Play App Signing not set up](#play-app-signing-not-set-up)
 - [APK uploaded where a bundle is required](#apk-uploaded-where-a-bundle-is-required)
 - [Build has another package name](#build-has-another-package-name)
+- [Internal app sharing terms not accepted](#internal-app-sharing-terms-not-accepted)
 - [Upload still being processed](#upload-still-being-processed)
 - [Target API level too low](#target-api-level-too-low)
 - [App never published](#app-never-published)
@@ -24,6 +25,7 @@ If you hit an error that is not here, please [open an issue](https://github.com/
 - [Changes must be sent for review by hand](#changes-must-be-sent-for-review-by-hand)
 - [Changes are sent for review automatically](#changes-are-sent-for-review-automatically)
 - [Changes already in review](#changes-already-in-review)
+- [First release on a track cannot be staged](#first-release-on-a-track-cannot-be-staged)
 - [Staged rollout without a fraction](#staged-rollout-without-a-fraction)
 - [Rollout fraction on a release that cannot have one](#rollout-fraction-on-a-release-that-cannot-have-one)
 - [Rollout fraction out of range](#rollout-fraction-out-of-range)
@@ -159,6 +161,18 @@ APK has the wrong package name.
 
 Source: [public report](https://github.com/bitrise-steplib/steps-google-play-deploy/issues/113).
 
+## Internal app sharing terms not accepted
+
+```
+UploadException: TOS_NOT_ACCEPTED [[]] (com.example.app)
+```
+
+**Cause.** Internal app sharing has terms of service of its own, separate from the developer agreement, and nobody on this developer account has accepted them yet. Google Play checks this only after receiving the whole file, and the API has no way to ask beforehand.
+
+**Fix.** An account owner opens Internal app sharing in Play Console (under Setup in the app's menu) and accepts the terms once; then run the upload again.
+
+Source: seen live.
+
 ## Upload still being processed
 
 ```
@@ -242,6 +256,18 @@ You already have changes in review. Cancel this review or wait for it to complet
 **Fix.** Wait for the review to finish (`playship releases wait`), or run the command without --error-if-in-review to replace the changes in review.
 
 Source: [Google's documentation](https://developers.google.com/android-publisher/api-ref/rest/v3/edits/commit).
+
+## First release on a track cannot be staged
+
+```
+The first release on a track cannot be staged
+```
+
+**Cause.** A track that has never had a release cannot start with a staged rollout: its first release has to go to everyone.
+
+**Fix.** Release to everyone on this track first (drop --rollout). Later releases on the track can be staged.
+
+Source: seen live.
 
 ## Staged rollout without a fraction
 

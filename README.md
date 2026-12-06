@@ -122,10 +122,12 @@ Track names come from your app, so run `playship tracks list` to see them. The e
 | Create or change a subscription, offer or product from a JSON file | `playship subscriptions get --product-id premium > premium.json`, edit, then `playship subscriptions update --file premium.json --confirm` |
 | Turn a base plan or offer on or off | `playship subscriptions base-plans activate --product-id premium --base-plan-id monthly --confirm` |
 | Look up an order or a customer's subscription, refund or cancel it | `playship orders get --order-id GPA.1234-5678-9012-34567`, `playship orders refund --order-id <id> --confirm`, `playship purchases subscriptions cancel --token <token> --type USER_REQUESTED_STOP_RENEWALS --confirm` |
-| Download Play Console's reports (installs, ratings, reviews, earnings) | `playship reports download --type installs --month 2026-11 --dir reports --utf8` |
+| Download Play Console's reports (installs, ratings, reviews, earnings) | `playship auth update --reports-bucket gs://pubsite_prod_rev_<id>` once, then `playship reports download --type installs --month 2026-11 --dir reports --utf8` |
 | See what was refunded or charged back | `playship purchases voided --subscriptions --paginate` |
 | Work out a price for every region | `playship pricing convert --price 4.99 --currency USD` |
 | Call any other API method | `playship api GET applications/{package}/subscriptions` |
+
+The first release on a track cannot be a staged rollout: Google Play requires it to go to everyone, so leave out `--rollout` until the track has a release. playship checks this before uploading.
 
 The full reference is in [docs/COMMANDS.md](docs/COMMANDS.md), generated from the built-in help. `playship <command> --help` is always current.
 
