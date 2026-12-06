@@ -299,5 +299,6 @@ subscriptions) with their purchase options, and create or change them.
 
 	cmd.AddCommand(list, get)
 	cmd.AddCommand(productWriteCommands(a)...)
+	cmd.AddCommand(purchaseOptionCommands(a), productOfferCommands(a))
 	return cmd
 }
