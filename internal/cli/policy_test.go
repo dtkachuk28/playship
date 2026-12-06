@@ -59,6 +59,7 @@ func writeAttempts(t *testing.T) map[string][]string {
 		"app-recovery add-targeting":              {"app-recovery", "add-targeting", "--recovery-id", "9", "--region", "MX", "--confirm"},
 		"app-recovery deploy":                     {"app-recovery", "deploy", "--recovery-id", "9", "--confirm"},
 		"app-recovery cancel":                     {"app-recovery", "cancel", "--recovery-id", "9", "--confirm"},
+		"data-safety update":                      {"data-safety", "update", "--file", writeFile(t, "data_safety.csv", "a,b\n"), "--confirm"},
 		"device-tier-configs create":              {"device-tier-configs", "create", "--file", product, "--confirm"},
 		"subscriptions create":                    {"subscriptions", "create", "--file", product, "--regions-version", "2026/01", "--confirm"},
 		"subscriptions update":                    {"subscriptions", "update", "--file", product, "--regions-version", "2026/01", "--confirm"},
