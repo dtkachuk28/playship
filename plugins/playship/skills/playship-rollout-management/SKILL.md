@@ -1,6 +1,6 @@
 ---
 name: playship-rollout-management
-description: Manage a Google Play release that already exists with playship - check what is live and whether it is in review, check its crash and ANR rates, widen a staged rollout, halt a bad release, resume it, roll out to everyone, or promote a build between tracks. Use when the user asks about rollout percentage, wants to pause, stop, roll back, resume or complete a release, asks which version is live, or asks whether a release is crashing.
+description: Manage a Google Play release that already exists with playship - check what is live and whether it is in review, check its crash and ANR rates, widen a staged rollout, halt a bad release or watch a rollout and halt it automatically, resume it, roll out to everyone, or promote a build between tracks. Use when the user asks about rollout percentage, wants to pause, stop, roll back, resume or complete a release, asks which version is live, or asks whether a release is crashing.
 ---
 
 # Managing a live release
@@ -86,6 +86,22 @@ playship releases promote --from internal --to production --rollout 0.05 --dry-r
 ```
 
 `--rollout` only works if the destination track already has a release; see above. The release with the highest version code on the source track is promoted unless `--version-code` picks another. Its name and release notes carry over unless overridden with `--name` and `--notes`.
+
+## Watch a rollout and halt it automatically
+
+`releases watch` checks a staged rollout's hourly crash and ANR rates at intervals, and stops when one is over its limit. With `--halt --confirm` it halts the release at that point. It is long running (24 hours by default), so it is for CI or a terminal the user leaves open, not for a quick answer; it has no MCP tool.
+
+```bash
+# Only report: exit 7 if a limit is exceeded
+playship releases watch --track production --crash-rate-above 1.09% --anr-rate-above 0.47% --duration 24h
+
+# Halt the release when a limit is exceeded
+playship releases watch --track production --crash-rate-above 1.09% --min-users 500 --duration 48h --halt --confirm
+```
+
+- Exit 0: every limit was checked and none exceeded. Exit 7: a limit was exceeded (and halted, with `--halt`). Exit 1: no data, or too few users, for the whole watch; that is not a pass.
+- `--halt --confirm` halts a live release without asking again, so it needs the same agreement from the user as `releases halt --confirm`: the track, the limits and the duration. `--halt --dry-run` rehearses the whole flow without changing anything.
+- Suggest `--min-users` (a few hundred or more) so a handful of users cannot trip the halt.
 
 ## When something is wrong in production
 

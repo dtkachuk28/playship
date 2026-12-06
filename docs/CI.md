@@ -80,6 +80,28 @@ curl -fsSL https://raw.githubusercontent.com/dtkachuk28/playship/main/install.sh
 - **No data is not a pass.** If Google Play returns nothing for the version, the step fails with exit code 1. Daily data arrives a day or two late and Google leaves out rows with too few users, so run the gate a day or two after the release started, or add `--hourly` for data that arrives within hours.
 - Vitals need the Google Play Developer Reporting API enabled and the "View app information" permission; see [AUTHENTICATION.md](AUTHENTICATION.md).
 
+## Watching a rollout and halting it
+
+`releases watch` checks a staged rollout's crash and ANR rates every hour for as long as you set, and stops when one goes above its limit. With `--halt --confirm` it also halts the release, so it reaches no more users:
+
+```yaml
+      - name: Release to 10%
+        run: playship publish --aab app-release.aab --track production --rollout 0.1 --confirm
+
+      - name: Watch for a day, halt if it crashes
+        run: |
+          playship releases watch --track production \
+            --crash-rate-above 1.09% --anr-rate-above 0.47% --min-users 500 \
+            --duration 24h --halt --confirm
+```
+
+- It reads hourly data, in UTC, for the release's version codes only, and compares the newest hour Google Play has. Limits are on the user-perceived rates, the ones Play Console's bad behaviour thresholds use.
+- **It exits 0** when every limit was checked and none was exceeded, **7** when a limit was exceeded (and, with `--halt`, the release was halted), and **1** when a limit could never be checked because Google Play had no data, or too few users, for the whole watch.
+- `--min-users` skips an hour with fewer users than that. A rate over a handful of users is noise: one crash among ten users is 10%.
+- Before watching, the halt is rehearsed as a dry run, so a missing permission shows up at once and not when the halt is needed. `--halt --dry-run` rehearses the halt at the end too, to try the pipeline without changing anything.
+- Without `--halt` it only reads, so it also runs under the `read-only` policy. Under `no-production`, `--halt` is refused for the production track.
+- Keep the job's timeout longer than `--duration`.
+
 ## Jobs that must never ship
 
 Set a policy on jobs that should only check, such as pull request builds. With it, no command in the job can apply a change, whatever flags it is given:
@@ -102,5 +124,5 @@ This path has not been tested end to end yet. If you try it, please [open an iss
 - **Release notes from files.** `--notes-dir` reads `<language>.txt` files, a fastlane-style `<language>/changelogs/<versionCode>.txt` with `default.txt` as the fallback, or the `whatsnew-<language>` files of the `r0adkll/upload-google-play` action. Coming from one of those tools? See [MIGRATING.md](MIGRATING.md).
 - **Wait for review.** `playship releases wait --track production --timeout 2h` blocks until the release is live. It exits 0 when it is, 5 if the timeout runs out first, and 1 if the release was rejected or needs an action from you. Use `--until approved` to stop as soon as review passes. It reads live state without opening an edit. It checks every five minutes, because Google Play only allows a small number of release listings in a short time; avoid running `releases status` in a tight loop for the same reason.
 - **One edit at a time.** Google Play allows one open edit per account and app. Do not run two `playship` jobs for the same app concurrently with the same service account.
-- **Exit codes.** 2 is a usage error, 3 is authentication or permissions, 4 is a rejection from Google Play, 5 is a `releases wait` timeout, 6 is a refusal by `PLAYSHIP_POLICY`, 7 is a vitals metric above its `--fail-above` limit. See the [README](../README.md#output-and-scripting).
+- **Exit codes.** 2 is a usage error, 3 is authentication or permissions, 4 is a rejection from Google Play, 5 is a `releases wait` timeout, 6 is a refusal by `PLAYSHIP_POLICY`, 7 is a vitals metric above its limit (`--fail-above`, or a `releases watch` limit). See the [README](../README.md#output-and-scripting).
 - **Debugging.** Set `PLAYSHIP_DEBUG=1` to log each HTTP request and status code to stderr. Credentials are never logged.

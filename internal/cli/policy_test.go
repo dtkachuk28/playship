@@ -46,6 +46,7 @@ func writeAttempts(t *testing.T) map[string][]string {
 		"publish --confirm":                       {"publish", "--aab", aab, "--track", "internal", "--confirm"},
 		"releases rollout":                        {"releases", "rollout", "--track", "production", "--fraction", "0.5", "--confirm"},
 		"releases halt":                           {"releases", "halt", "--track", "production", "--confirm"},
+		"releases watch":                          {"releases", "watch", "--track", "production", "--crash-rate-above", "1%", "--halt", "--confirm"},
 		"releases promote":                        {"releases", "promote", "--from", "internal", "--to", "production", "--confirm"},
 		"listings update":                         {"listings", "update", "--language", "en-US", "--title", "T", "--confirm"},
 		"listings delete":                         {"listings", "delete", "--language", "en-US", "--confirm"},
@@ -312,6 +313,7 @@ func TestPolicyNoProduction(t *testing.T) {
 		{"releases", "promote", "--from", "internal", "--to", "production", "--confirm"},
 		{"releases", "rollout", "--track", "production", "--fraction", "0.5", "--confirm"},
 		{"releases", "halt", "--track", "production", "--confirm"},
+		{"releases", "watch", "--track", "production", "--crash-rate-above", "1%", "--halt", "--dry-run"},
 		{"releases", "complete", "--track", "production", "--confirm"},
 		{"api", "PUT", "applications/{package}/edits/e1/tracks/production", "--body", "{}", "--confirm"},
 	} {
