@@ -535,6 +535,28 @@ func TestReleasesStatusDoesNotOpenAnEdit(t *testing.T) {
 	}
 }
 
+// Google Play has returned an empty release list for a track that had a
+// completed release, so an empty list is explained rather than shown bare.
+func TestReleasesStatusExplainsAnEmptyList(t *testing.T) {
+	for _, body := range []string{`{}`, `{"releases":[]}`, ``} {
+		f, srv := newFakePlay(t)
+		f.on("GET "+appPrefix+"/tracks/beta/releases", 200, body)
+		res := run(t, srv, "releases", "status", "--track", "beta")
+		if res.code != ExitOK {
+			t.Fatalf("body %q: exit %d: %s", body, res.code, res.stderr)
+		}
+		if !strings.Contains(res.stderr, `no releases on track "beta"`) || !strings.Contains(res.stderr, "playship tracks list") {
+			t.Errorf("body %q: stderr = %q", body, res.stderr)
+		}
+	}
+
+	f, srv := newFakePlay(t)
+	f.on("GET "+appPrefix+"/tracks/production/releases", 200, `{"releases":[{"releaseName":"2.1","releaseLifecycleState":"RELEASE_LIFECYCLE_STATE_PUBLISHED"}]}`)
+	if res := run(t, srv, "releases", "status"); res.stderr != "" {
+		t.Errorf("a track with releases gets no note: stderr = %q", res.stderr)
+	}
+}
+
 func TestMetadataPullAndPush(t *testing.T) {
 	f, srv := newFakePlay(t)
 	f.on("GET "+editPath+"/listings", 200, `{"listings":[{"language":"en-US","title":"My App","shortDescription":"Short","fullDescription":"Full\ntext","video":""}]}`)
@@ -1291,6 +1313,20 @@ func TestReleasesWaitForAReleaseThatAppearsLater(t *testing.T) {
 		t.Errorf("exit %d, stdout %q, stderr %q", res.code, res.stdout, res.stderr)
 	}
 	if !strings.Contains(res.stderr, "No release with version code 42 on production yet") {
+		t.Errorf("stderr = %q", res.stderr)
+	}
+}
+
+func TestReleasesWaitExplainsAnEmptyList(t *testing.T) {
+	f, srv := newFakePlay(t)
+	f.then(releasesRoute, 200, `{}`)
+	f.then(releasesRoute, 200, summaries(summary("2.1", "PUBLISHED", 42)))
+
+	res, _ := wait(t, srv)
+	if res.code != ExitOK {
+		t.Fatalf("exit %d: %s", res.code, res.stderr)
+	}
+	if !strings.Contains(res.stderr, `no releases on track "production"`) || !strings.Contains(res.stderr, "playship tracks list. Waiting.") {
 		t.Errorf("stderr = %q", res.stderr)
 	}
 }

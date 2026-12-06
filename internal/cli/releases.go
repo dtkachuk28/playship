@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"os"
 	"strings"
@@ -184,7 +185,12 @@ func newReleasesStatusCmd(a *app) *cobra.Command {
 for review, in review, approved but not published, not approved, or
 published.
 
-This reads live state and does not open an edit, so it is safe to poll.`,
+This reads live state and does not open an edit, so it is safe to poll.
+
+Google Play can list no releases for a track that has some: seen on an
+open testing track with a completed release. When the list is empty,
+"playship tracks list" shows the releases on each track, though not
+their review state.`,
 		Example: "  playship releases status --track production",
 		Args:    noArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -200,6 +206,9 @@ This reads live state and does not open an edit, so it is safe to poll.`,
 			if err != nil {
 				return err
 			}
+			if _, summaries, err := releaseSummaries(raw); err == nil && len(summaries) == 0 {
+				a.notef("%s", emptyReleaseListNote(track))
+			}
 			return a.print(raw, func(obj play.Object) *output.TableData {
 				return summaryTable(play.Objects(obj, "releases"))
 			})
@@ -207,6 +216,14 @@ This reads live state and does not open an edit, so it is safe to poll.`,
 	}
 	cmd.Flags().StringVar(&track, "track", "production", "track identifier")
 	return cmd
+}
+
+// emptyReleaseListNote explains an empty tracks.releases.list response.
+// Google Play has returned no releases for a track that tracks list
+// showed with a completed release, so an empty list does not prove the
+// track is empty.
+func emptyReleaseListNote(track string) string {
+	return fmt.Sprintf("Google Play lists no releases on track %q. This list can be empty even when the track has releases; to see them: playship tracks list", track)
 }
 
 func newReleasesCreateCmd(a *app) *cobra.Command {

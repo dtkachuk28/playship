@@ -166,7 +166,7 @@ func (a *app) waitForRelease(ctx context.Context, c *play.Client, pkg, track, ve
 				if versionCode != "" {
 					a.notef("No release with version code %s on %s yet; waiting.", versionCode, track)
 				} else {
-					a.notef("Track %s has no releases yet; waiting.", track)
+					a.notef("%s. Waiting.", emptyReleaseListNote(track))
 				}
 				lastState = "absent"
 			}

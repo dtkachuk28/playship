@@ -88,6 +88,8 @@ playship releases status --track production   # review state (rate limited: call
 
 A published staged rollout reaches only its fraction of users, and Google Play serves updates over hours. A device not offering the update yet does not mean the release failed.
 
+**`releases status` shows no releases on a track that has one**. Google Play's release list can be empty for a track that has releases: an open testing track with a completed release came back empty. playship says so on stderr. Run `tracks list` to see what is on the track. It shows the release's own status but not its review state, so for review state check Play Console.
+
 ## What to tell the user
 
 Quote Google's message, say which of the cases above it is, and name the one next step. If the fix is in Play Console or Google Cloud, it is theirs to do.
