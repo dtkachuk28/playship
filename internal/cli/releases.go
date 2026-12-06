@@ -245,6 +245,9 @@ has. To upload a build and release it in one step, use "playship publish".`,
 			if err := requireTrack(track); err != nil {
 				return err
 			}
+			if err := a.checkTrackPolicy(track); err != nil {
+				return err
+			}
 			spec, err := rf.spec(cmd, versionCodeList(versionCodes))
 			if err != nil {
 				return err
@@ -290,6 +293,9 @@ over unless overridden. The source track is left unchanged.`,
 			}
 			if from == to {
 				return usagef("--from and --to must be different tracks")
+			}
+			if err := a.checkTrackPolicy(to); err != nil {
+				return err
 			}
 			if err := rf.preflight(cmd); err != nil {
 				return err
@@ -345,6 +351,9 @@ over unless overridden. The source track is left unchanged.`,
 // pick a release, change it, and send only that release back.
 func (a *app) changeRelease(cmd *cobra.Command, flags *editFlags, track, versionCode string, statuses []string, change func(play.Object) error) error {
 	if err := requireTrack(track); err != nil {
+		return err
+	}
+	if err := a.checkTrackPolicy(track); err != nil {
 		return err
 	}
 	raw, err := a.withEdit(cmd.Context(), flags, func(ctx context.Context, c *play.Client, pkg, editID string) (json.RawMessage, error) {

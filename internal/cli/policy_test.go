@@ -299,3 +299,42 @@ func TestPolicyTestsCoverEveryWritingCommand(t *testing.T) {
 		t.Errorf("commands with --confirm that the policy tests do not exercise: %s", strings.Join(missing, ", "))
 	}
 }
+
+// no-production lets an agent ship to testing tracks and refuses the
+// production track before anything is sent, a dry run included.
+func TestPolicyNoProduction(t *testing.T) {
+	aab := writeFile(t, "app.aab", "x")
+	for _, args := range [][]string{
+		{"publish", "--aab", aab, "--track", "production", "--confirm"},
+		{"publish", "--aab", aab, "--track", "wear:production", "--dry-run"},
+		{"releases", "create", "--track", "production", "--version-code", "42", "--confirm"},
+		{"releases", "promote", "--from", "internal", "--to", "production", "--confirm"},
+		{"releases", "rollout", "--track", "production", "--fraction", "0.5", "--confirm"},
+		{"releases", "halt", "--track", "production", "--confirm"},
+		{"releases", "complete", "--track", "production", "--confirm"},
+		{"api", "PUT", "applications/{package}/edits/e1/tracks/production", "--body", "{}", "--confirm"},
+	} {
+		f, srv := newFakePlay(t)
+		res := runPolicy(t, srv, "no-production", args...)
+		if res.code != ExitPolicy || !strings.Contains(res.stderr, "refused by the no-production policy") {
+			t.Errorf("%v: exit %d, stderr %q", args, res.code, res.stderr)
+		}
+		if len(f.calls) != 0 {
+			t.Errorf("%v: made API calls: %v", args, f.calls)
+		}
+	}
+
+	f, srv := newFakePlay(t)
+	f.on("POST /upload"+editPath+"/bundles", 200, `{"versionCode":42}`)
+	f.on("PUT "+editPath+"/tracks/internal", 200, `{"track":"internal"}`)
+	res := runPolicy(t, srv, "no-production", "publish", "--aab", aab, "--track", "internal", "--confirm")
+	if res.code != ExitOK {
+		t.Fatalf("testing track: exit %d: %s", res.code, res.stderr)
+	}
+	f.assertCalls("POST "+appPrefix+"/edits", "POST /upload"+editPath+"/bundles?uploadType=media", "PUT "+editPath+"/tracks/internal", "POST "+editPath+":commit")
+
+	// The MCP server may apply changes under it.
+	if res := runPolicy(t, srv, "no-production", "mcp", "--allow-apply"); res.code == ExitPolicy {
+		t.Errorf("mcp --allow-apply refused: %s", res.stderr)
+	}
+}

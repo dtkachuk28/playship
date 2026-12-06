@@ -91,10 +91,12 @@ A profile can carry a policy that applies whatever flags a command is given:
 ```bash
 playship auth login --name look --service-account key.json --package com.example.app --policy read-only
 playship auth login --name rehearse --service-account key.json --package com.example.app --policy dry-run
+playship auth login --name agent --service-account key.json --package com.example.app --policy no-production
 ```
 
 - `read-only`: reading only.
 - `dry-run`: reading, and rehearsing changes with `--dry-run`. Nothing can be applied.
+- `no-production`: everything except changing the production track. Releasing, promoting, rolling out, halting or completing on production is refused, even as a dry run. Other changes that reach every user, such as the store listing, prices or app recovery, are allowed.
 - `full`: everything, with `--confirm`. This is the default.
 
 `PLAYSHIP_POLICY` sets the same limit for a shell or a CI job. The stricter of the two applies, so neither can be used to loosen the other. `playship auth status` shows the policy in force, and a refused command exits with code 6 without sending anything.

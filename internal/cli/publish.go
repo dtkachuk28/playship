@@ -48,6 +48,9 @@ change is validated by Google Play, and the edit is discarded.
 			if err := requireTrack(track); err != nil {
 				return err
 			}
+			if err := a.checkTrackPolicy(track); err != nil {
+				return err
+			}
 			// Validate the release flags before uploading anything.
 			if err := rf.preflight(cmd); err != nil {
 				return err
