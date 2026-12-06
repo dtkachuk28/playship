@@ -287,7 +287,7 @@ Coming from fastlane supply or the `r0adkll/upload-google-play` action? [docs/MI
 Not built yet, and good places to contribute:
 
 - Purchase options and offers of one-time products as commands of their own, and price migrations
-- Device tier configs, app recovery, data safety forms
+- App recovery, data safety forms
 - A Homebrew formula
 
 Until a command exists, `playship api` can call any method directly.

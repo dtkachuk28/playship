@@ -223,6 +223,7 @@ Get started:
 		newBundlesCmd(a),
 		newApksCmd(a),
 		newGeneratedAPKsCmd(a),
+		newDeviceTierConfigsCmd(a),
 		newInternalSharingCmd(a),
 		newListingsCmd(a),
 		newMetadataCmd(a),

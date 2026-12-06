@@ -54,6 +54,7 @@ func writeAttempts(t *testing.T) map[string][]string {
 		"edits commit":                        {"edits", "commit", "--edit", "e1", "--confirm"},
 		"reviews reply":                       {"reviews", "reply", "--review-id", "r1", "--text", "Thanks", "--confirm"},
 		"internal-sharing upload":             {"internal-sharing", "upload", "--aab", aab, "--confirm"},
+		"device-tier-configs create":          {"device-tier-configs", "create", "--file", product, "--confirm"},
 		"subscriptions create":                {"subscriptions", "create", "--file", product, "--regions-version", "2026/01", "--confirm"},
 		"subscriptions update":                {"subscriptions", "update", "--file", product, "--regions-version", "2026/01", "--confirm"},
 		"subscriptions delete":                {"subscriptions", "delete", "--product-id", "premium", "--confirm"},
