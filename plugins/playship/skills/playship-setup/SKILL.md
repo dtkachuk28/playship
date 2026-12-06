@@ -13,7 +13,13 @@ Work through the steps in order and stop at the first one that is already done. 
 playship version
 ```
 
-If the command is not found, the user installs it. Prebuilt binaries for macOS, Linux and Windows are on the [releases page](https://github.com/dtkachuk28/playship/releases/latest); with Go 1.26 or newer:
+If the command is not found, the user installs it. On macOS with Homebrew:
+
+```bash
+brew install dtkachuk28/tap/playship
+```
+
+Otherwise the install script in the repository's README, a prebuilt binary for macOS, Linux or Windows from the [releases page](https://github.com/dtkachuk28/playship/releases/latest), or, with Go 1.26 or newer:
 
 ```bash
 go install github.com/dtkachuk28/playship/cmd/playship@latest

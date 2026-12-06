@@ -7,7 +7,7 @@ git tag -a v0.8.0 origin/main -m "playship v0.8.0"
 git push origin v0.8.0
 ```
 
-Then write the release notes on the release page. The "Release config" job in CI checks `.goreleaser.yaml` and builds a snapshot on every pull request, so a mistake in the config shows up before a tag is pushed.
+Then write the release notes on the release page. With the secrets below in place, the release also signs and notarizes the macOS binaries and pushes the cask to the tap; check both in the run's log. The "Release config" job in CI checks `.goreleaser.yaml` and builds a snapshot on every pull request, so a mistake in the config shows up before a tag is pushed.
 
 ## Signing and Homebrew
 
