@@ -32,7 +32,7 @@ base64 -i AuthKey_XXXXXXXXXX.p8 | gh secret set MACOS_NOTARY_KEY --repo dtkachuk
 
 `gh secret set NAME --repo dtkachuk28/playship` with no input asks for the value, for the other three. Signing runs in the release job on Linux; no Mac is needed.
 
-**The Homebrew cask.** `HOMEBREW_TAP_TOKEN` is a fine-grained personal access token that can write to [dtkachuk28/homebrew-tap](https://github.com/dtkachuk28/homebrew-tap) and nothing else: repository access "Only select repositories", permission "Contents: Read and write". The job's own token cannot push to another repository. The token expires after at most a year; when it does, the release still succeeds apart from the cask step, so renew it before then.
+**The Homebrew cask.** `HOMEBREW_TAP_TOKEN` is a fine-grained personal access token that can write to [dtkachuk28/homebrew-tap](https://github.com/dtkachuk28/homebrew-tap) and nothing else: repository access "Only select repositories", permission "Contents: Read and write". The job's own token cannot push to another repository. GitHub lets you give the token an expiry date or none. With a date, renew it before then: once it has expired, the cask step of a release fails.
 
 The cask is published only when the signing secrets are set too. Homebrew quarantines what a cask installs, and macOS refuses to run unsigned software that is quarantined, so an unsigned cask would install a tool that does not start.
 
