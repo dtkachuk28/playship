@@ -10,7 +10,7 @@ Looking things up is safe. **Refunding, cancelling and revoking move a customer'
 ## What identifies a purchase
 
 - **Order ID**: the `GPA.1234-5678-9012-34567` number on the customer's receipt. Use it with `orders`.
-- **Purchase token**: the long string the Play Billing Library gives the app. Use it with `purchases`. `orders get` shows it as `purchaseToken`.
+- **Purchase token**: the long string the Play Billing Library gives the app. Use it with `purchases`. `orders get` shows it as `purchaseToken`. Every command that takes `--token` also takes `--token-file <file>` (or `--token-file -` for standard input), which keeps the token out of the process list and shell history; prefer it in scripts and CI.
 
 ## Look up
 

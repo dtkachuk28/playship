@@ -17,6 +17,7 @@ import (
 	"math/rand/v2"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -196,12 +197,12 @@ func (c *Client) send(req *http.Request) (int, []byte, error) {
 	defer cancel()
 	resp, err := c.HTTP.Do(req.WithContext(ctx))
 	if err != nil {
-		c.debugf("%s %s -> error: %v", req.Method, req.URL.Path, err)
-		return 0, nil, fmt.Errorf("%s %s: %w", req.Method, req.URL.Path, unwrapURLError(err))
+		c.debugf("%s %s -> error: %v", req.Method, RedactPath(req.URL.Path), unwrapURLError(err))
+		return 0, nil, fmt.Errorf("%s %s: %w", req.Method, RedactPath(req.URL.Path), unwrapURLError(err))
 	}
 	defer resp.Body.Close()
 	body, err := io.ReadAll(resp.Body)
-	c.debugf("%s %s -> %d (%d bytes)", req.Method, req.URL.Path, resp.StatusCode, len(body))
+	c.debugf("%s %s -> %d (%d bytes)", req.Method, RedactPath(req.URL.Path), resp.StatusCode, len(body))
 	if err != nil {
 		return resp.StatusCode, nil, fmt.Errorf("read response: %w", err)
 	}
@@ -212,6 +213,17 @@ func (c *Client) debugf(format string, args ...any) {
 	if c.Debug != nil {
 		fmt.Fprintf(c.Debug, "[debug] "+format+"\n", args...)
 	}
+}
+
+// tokenSegment matches a purchase token in a request path, as in
+// .../purchases/subscriptionsv2/tokens/{token}:revoke.
+var tokenSegment = regexp.MustCompile(`/tokens/[^/:?]+`)
+
+// RedactPath hides the purchase tokens in an API path. A purchase token
+// identifies a customer's purchase, so it is kept out of debug output and
+// error messages, which end up in terminals, CI logs and agent transcripts.
+func RedactPath(path string) string {
+	return tokenSegment.ReplaceAllString(path, "/tokens/REDACTED")
 }
 
 // unwrapURLError drops the *url.Error wrapper, which repeats the full URL

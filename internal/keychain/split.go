@@ -65,27 +65,44 @@ func (s splitStore) Set(account string, secret []byte) error {
 	if err := CheckAccount(account); err != nil {
 		return err
 	}
+	// A secret that looks like the marker is stored in parts too, so that
+	// it can never be mistaken for one.
+	whole := len(secret) <= partSize && !bytes.HasPrefix(secret, []byte(partsMarker))
+	n := max(1, (len(secret)+partSize-1)/partSize)
+	// Refuse a secret that cannot be stored before removing anything.
+	if !whole && n > maxParts {
+		return fmt.Errorf("the key is too large for the keychain (%d bytes)", len(secret))
+	}
 	// Remove what is there first, so that a shorter secret does not leave
 	// parts of a longer one behind.
 	if err := s.Delete(account); err != nil && !errors.Is(err, ErrNotFound) {
 		return err
 	}
-	// A secret that looks like the marker is stored in parts too, so that
-	// it can never be mistaken for one.
-	if len(secret) <= partSize && !bytes.HasPrefix(secret, []byte(partsMarker)) {
+	if whole {
 		return s.items.setItem(account, secret)
 	}
-	n := 0
-	for start := 0; start < len(secret) || n == 0; start += partSize {
-		n++
-		if n > maxParts {
-			return fmt.Errorf("the key is too large for the keychain (%d bytes)", len(secret))
-		}
-		if err := s.items.setItem(partName(account, n), secret[start:min(start+partSize, len(secret))]); err != nil {
+	for i := 1; i <= n; i++ {
+		start := (i - 1) * partSize
+		if err := s.items.setItem(partName(account, i), secret[start:min(start+partSize, len(secret))]); err != nil {
+			s.removeParts(account, i)
 			return err
 		}
 	}
-	return s.items.setItem(account, []byte(partsMarker+strconv.Itoa(n)))
+	if err := s.items.setItem(account, []byte(partsMarker+strconv.Itoa(n))); err != nil {
+		s.removeParts(account, n)
+		return err
+	}
+	return nil
+}
+
+// removeParts deletes parts 1 to n of an account, as far as it can. It
+// cleans up after a failed Set: without a head item that counts them, the
+// parts written so far could not be found again, and would stay in the
+// keychain holding pieces of the key.
+func (s splitStore) removeParts(account string, n int) {
+	for i := 1; i <= n; i++ {
+		_ = s.items.deleteItem(partName(account, i))
+	}
 }
 
 func (s splitStore) Get(account string) ([]byte, error) {

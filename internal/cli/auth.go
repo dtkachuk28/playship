@@ -154,6 +154,12 @@ a CI job. The stricter of the two applies, and no flag can loosen either.`,
 				result["client_email"] = src.ClientEmail
 			}
 
+			cfg, err := a.config()
+			if err != nil {
+				return err
+			}
+			old, hadProfile := cfg.Profiles[name]
+
 			if useKeychain {
 				// Store the key only once it is known to work.
 				var compact bytes.Buffer
@@ -169,16 +175,19 @@ a CI job. The stricter of the two applies, and no flag can loosen either.`,
 				}
 			}
 
-			cfg, err := a.config()
-			if err != nil {
-				return err
-			}
-			if old, ok := cfg.Profiles[name]; ok && old.Keychain && !profile.Keychain {
+			if hadProfile && old.Keychain && !profile.Keychain {
 				a.forgetKeychainItem(name)
 			}
 			cfg.Set(name, profile)
 			cfg.DefaultProfile = name
 			if err := cfg.Save(); err != nil {
+				// Without the profile nothing refers to a key stored just
+				// now, so take it out again. A key that replaced one an
+				// existing keychain profile uses stays, as that profile
+				// still reads it.
+				if useKeychain && !(hadProfile && old.Keychain) {
+					a.forgetKeychainItem(name)
+				}
 				return err
 			}
 			a.notef("Saved profile %q to %s", name, cfg.FilePath())

@@ -6,21 +6,41 @@ on:
   push:
     tags: ["v*"]
 
+# Nothing gets write access unless a job asks for it.
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  release:
+  # The tests run repository code, so they run in a job of their own, with
+  # read-only access and no secrets. Nothing they do to their checkout can
+  # reach the release job, which starts from a fresh checkout of the tag.
+  test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
       - name: Test
         run: go test -count=1 ./...
+
+  release:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          # GoReleaser publishes with GITHUB_TOKEN below; git needs no
+          # credentials of its own.
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
       - uses: goreleaser/goreleaser-action@v7
         with:
           version: "~> v2"

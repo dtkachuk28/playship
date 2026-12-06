@@ -225,12 +225,12 @@ func (c *Client) sendUpload(req *http.Request) (int, http.Header, []byte, error)
 	defer cancel()
 	resp, err := c.HTTP.Do(req.WithContext(ctx))
 	if err != nil {
-		c.debugf("%s %s -> error: %v", req.Method, req.URL.Path, unwrapURLError(err))
+		c.debugf("%s %s -> error: %v", req.Method, RedactPath(req.URL.Path), unwrapURLError(err))
 		return 0, nil, nil, unwrapURLError(err)
 	}
 	defer resp.Body.Close()
 	body, err := io.ReadAll(resp.Body)
-	c.debugf("%s %s [%s] -> %d", req.Method, req.URL.Path, req.Header.Get("Content-Range"), resp.StatusCode)
+	c.debugf("%s %s [%s] -> %d", req.Method, RedactPath(req.URL.Path), req.Header.Get("Content-Range"), resp.StatusCode)
 	if err != nil {
 		return 0, nil, nil, err
 	}

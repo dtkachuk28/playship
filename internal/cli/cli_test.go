@@ -175,7 +175,10 @@ func runStreams(t *testing.T, srv *httptest.Server, pkg string, streams Streams,
 	t.Helper()
 	setTestEnv(t, srv, pkg)
 	var out, errOut bytes.Buffer
-	streams.In, streams.Out, streams.Err = strings.NewReader(""), &out, &errOut
+	if streams.In == nil {
+		streams.In = strings.NewReader("")
+	}
+	streams.Out, streams.Err = &out, &errOut
 	// An in-memory keychain: no test may touch the real one.
 	streams.Keychain = keychain.NewMemory()
 	code := Run(context.Background(), "test", streams, args)
@@ -309,6 +312,7 @@ func TestMutationsNeedConfirmation(t *testing.T) {
 		{"subscriptions", "delete", "--product-id", "premium"},
 		{"subscriptions", "base-plans", "activate", "--product-id", "premium", "--base-plan-id", "monthly"},
 		{"products", "delete", "--product-id", "coins"},
+		{"internal-sharing", "upload", "--aab", aab},
 		{"api", "POST", "applications/{package}/edits"},
 	}
 	for _, args := range tests {
@@ -621,7 +625,7 @@ func TestInternalSharingUpload(t *testing.T) {
 	route := "/upload/androidpublisher/v3/applications/internalappsharing/" + testPkg + "/artifacts/apk"
 	f.on("POST "+route, 200, `{"downloadUrl":"https://play.google.com/apps/test/x"}`)
 	apk := writeFile(t, "app.apk", "apk")
-	res := run(t, srv, "internal-sharing", "upload", "--apk", apk)
+	res := run(t, srv, "internal-sharing", "upload", "--apk", apk, "--confirm")
 	if res.code != ExitOK {
 		t.Fatalf("exit %d: %s", res.code, res.stderr)
 	}

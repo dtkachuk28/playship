@@ -424,6 +424,19 @@ func (a *app) policy() (play.Policy, error) {
 	return play.Stricter(env, fromProfile), nil
 }
 
+// requireApply refuses, before any request, a command whose change takes
+// effect at once when the policy allows only reading or rehearsing.
+func (a *app) requireApply(action string) error {
+	policy, err := a.policy()
+	if err != nil {
+		return err
+	}
+	if !policy.AllowsApply() {
+		return &play.PolicyError{Policy: policy, Action: action}
+	}
+	return nil
+}
+
 // newClient builds an API client that authenticates with ts. An empty
 // baseURL means the Play Developer API.
 func (a *app) newClient(ctx context.Context, ts oauth2.TokenSource, baseURL string) *play.Client {

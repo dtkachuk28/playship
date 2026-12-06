@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -126,7 +127,7 @@ func TestOrdersAndPurchasesUsageErrorsMakeNoRequests(t *testing.T) {
 		"no order id":             {[]string{"orders", "get"}, "--order-id is required"},
 		"refund without confirm":  {[]string{"orders", "refund", "--order-id", "GPA.1"}, "--confirm"},
 		"refund without an order": {[]string{"orders", "refund", "--confirm"}, "--order-id is required"},
-		"product without a token": {[]string{"purchases", "products", "get"}, "--token is required"},
+		"product without a token": {[]string{"purchases", "products", "get"}, "--token or --token-file is required"},
 		"cancel without a type":   {[]string{"purchases", "subscriptions", "cancel", "--token", "tok", "--confirm"}, "--type must be"},
 		"cancel with a bad type":  {[]string{"purchases", "subscriptions", "cancel", "--token", "tok", "--type", "now", "--confirm"}, "--type must be"},
 		"cancel without confirm":  {[]string{"purchases", "subscriptions", "cancel", "--token", "tok", "--type", "USER_REQUESTED_STOP_RENEWALS"}, "--confirm"},
@@ -146,5 +147,58 @@ func TestOrdersAndPurchasesUsageErrorsMakeNoRequests(t *testing.T) {
 			}
 			f.assertCalls()
 		})
+	}
+}
+
+// A token can come from a file or standard input instead of the command
+// line, where other users' process lists and the shell history would see it.
+func TestPurchaseTokenFile(t *testing.T) {
+	f, srv := newFakePlay(t)
+	f.on("GET "+purchasesRoute+"/productsv2/tokens/tok.en-1", 200, `{"orderId":"GPA.1"}`)
+	f.on("POST "+purchasesRoute+"/subscriptionsv2/tokens/tok.en-1:cancel", 200, `{}`)
+
+	file := writeFile(t, "token.txt", "tok.en-1\n")
+	if res := run(t, srv, "purchases", "products", "get", "--token-file", file); res.code != ExitOK {
+		t.Errorf("--token-file: exit %d, stderr %q", res.code, res.stderr)
+	}
+	res := runStreams(t, srv, testPkg, Streams{In: strings.NewReader("tok.en-1\n")},
+		"purchases", "subscriptions", "cancel", "--token-file", "-", "--type", "USER_REQUESTED_STOP_RENEWALS", "--confirm")
+	if res.code != ExitOK {
+		t.Errorf("--token-file -: exit %d, stderr %q", res.code, res.stderr)
+	}
+	f.assertCalls("GET "+purchasesRoute+"/productsv2/tokens/tok.en-1", "POST "+purchasesRoute+"/subscriptionsv2/tokens/tok.en-1:cancel")
+
+	for name, args := range map[string][]string{
+		"both":       {"--token", "tok", "--token-file", file},
+		"neither":    {},
+		"empty file": {"--token-file", writeFile(t, "empty.txt", "\n")},
+		"two lines":  {"--token-file", writeFile(t, "two.txt", "a\nb\n")},
+		"missing":    {"--token-file", filepath.Join(t.TempDir(), "nope.txt")},
+	} {
+		f, srv := newFakePlay(t)
+		res := run(t, srv, append([]string{"purchases", "subscriptions", "get"}, args...)...)
+		if res.code != ExitUsage || len(f.calls) != 0 {
+			t.Errorf("%s: exit %d, calls %v, stderr %q", name, res.code, f.calls, res.stderr)
+		}
+	}
+}
+
+// Debug output and errors name the request without its purchase token.
+func TestPurchaseTokenRedacted(t *testing.T) {
+	const secret = "secret-token-value"
+	f, srv := newFakePlay(t)
+	f.on("GET "+purchasesRoute+"/subscriptionsv2/tokens/"+secret, 200, `{}`)
+	res := run(t, srv, "purchases", "subscriptions", "get", "--token", secret, "--debug")
+	if res.code != ExitOK {
+		t.Fatalf("exit %d: %s", res.code, res.stderr)
+	}
+	if !strings.Contains(res.stderr, "/tokens/REDACTED") || strings.Contains(res.stderr, secret) {
+		t.Errorf("debug output = %q", res.stderr)
+	}
+
+	_, srv = newFakePlay(t)
+	res = runPolicy(t, srv, "read-only", "api", "POST", "applications/{package}/purchases/subscriptionsv2/tokens/"+secret+":revoke", "--body", "{}", "--confirm")
+	if res.code == ExitOK || !strings.Contains(res.stderr, "/tokens/REDACTED:revoke") || strings.Contains(res.stderr, secret) {
+		t.Errorf("policy refusal: exit %d, stderr %q", res.code, res.stderr)
 	}
 }

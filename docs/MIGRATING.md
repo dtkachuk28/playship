@@ -150,7 +150,7 @@ The first step installs `playship`; the second is an ordinary command, so the sa
 | `releaseFiles` (several files) | Not in one command. Upload each into an edit, as described for supply's `aab_paths` above. |
 | `releaseFile` (deprecated) | `--aab` or `--apk` |
 | `releaseName` | `--name` |
-| `track` | `--track`. The value `internalsharing` is a command of its own: `playship internal-sharing upload --aab <file>`, which prints the download URL. |
+| `track` | `--track`. The value `internalsharing` is a command of its own: `playship internal-sharing upload --aab <file> --confirm`, which prints the download URL. |
 | `tracks` (deprecated) | One `publish` per track, or `releases promote` to copy a release to another track without uploading again. |
 | `status` | `--status`. The default is `completed`, or `inProgress` when `--rollout` is given. |
 | `userFraction` | `--rollout` |

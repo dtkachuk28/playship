@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -225,6 +227,10 @@ func newReportsDownloadCmd(a *app) *cobra.Command {
 Choose them with --type and --month, as for ` + "`playship reports list`" + `, or name
 them with --object.
 
+The files hold private data, such as sales and earnings, so each is saved
+readable by you only, and a --dir that does not exist yet is created the
+same way.
+
 Play Console's CSV reports are encoded as UTF-16, which many tools do not
 read. --utf8 converts them to UTF-8 on the way; other files, such as the
 zipped sales and earnings reports, are saved as they are.`,
@@ -283,9 +289,17 @@ zipped sales and earnings reports, are saved as they are.`,
 				}
 				seen[name], names[i] = object, name
 			}
-			if err := os.MkdirAll(dir, 0o755); err != nil {
+			// Reports hold private data such as sales and earnings, so a
+			// directory made here and every file written are for the owner
+			// only. An existing directory is left as it is.
+			if err := os.MkdirAll(dir, 0o700); err != nil {
 				return err
 			}
+			root, err := os.OpenRoot(dir)
+			if err != nil {
+				return err
+			}
+			defer root.Close()
 			type saved struct {
 				Object    string `json:"object"`
 				Path      string `json:"path"`
@@ -304,8 +318,8 @@ zipped sales and earnings reports, are saved as they are.`,
 					content, converted = play.DecodeUTF16(content)
 				}
 				target := filepath.Join(dir, names[i])
-				if err := os.WriteFile(target, content, 0o644); err != nil {
-					return err
+				if err := writePrivateFile(root, names[i], content); err != nil {
+					return fmt.Errorf("save %s: %w", target, err)
 				}
 				files = append(files, saved{Object: object, Path: target, Bytes: len(content), Converted: converted})
 			}
@@ -327,4 +341,32 @@ zipped sales and earnings reports, are saved as they are.`,
 	cmd.Flags().StringVar(&dir, "dir", ".", "directory to save into")
 	cmd.Flags().BoolVar(&utf8, "utf8", false, "convert UTF-16 CSV reports to UTF-8")
 	return cmd
+}
+
+// writePrivateFile replaces name below root with data, readable by the owner
+// only. It writes a new file and renames it into place, so an existing file
+// keeps none of its old permissions, a symbolic link in its place is
+// replaced rather than followed, and an interrupted download leaves the old
+// file whole.
+func writePrivateFile(root *os.Root, name string, data []byte) error {
+	var suffix [8]byte
+	if _, err := rand.Read(suffix[:]); err != nil {
+		return err
+	}
+	tmp := "." + name + "." + hex.EncodeToString(suffix[:]) + ".tmp"
+	f, err := root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(data)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = root.Rename(tmp, name)
+	}
+	if err != nil {
+		_ = root.Remove(tmp)
+	}
+	return err
 }
