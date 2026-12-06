@@ -92,6 +92,13 @@ playship releases promote --from internal --to production --rollout 0.05 --dry-r
 1. **Halt first.** `releases halt` stops new users from getting the build. It does not remove it from users who already have it.
 2. **There is no rollback of an installed version.** Google Play cannot downgrade devices. The fix is a new build with a higher version code, released through `playship-release-flow`.
 3. **Halting a fully rolled out release** only works when an earlier release can take over. If Google Play answers with a server error on halt, that is usually why; say so and do not retry in a loop.
+4. **Users stuck on the broken version** can be asked to update with app recovery, once the fixed build is live. It creates a draft first, and deploying it reaches every targeted user at once, so deploy only when the user asks:
+
+```bash
+playship app-recovery create --version-code 41 --all-users --confirm
+playship app-recovery list --version-code 41
+playship app-recovery deploy --recovery-id <id> --confirm
+```
 
 ## Guardrails
 

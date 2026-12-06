@@ -21,6 +21,12 @@ Every command also documents itself: `playship <command> --help`.
 - [`playship apks`](#playship-apks): List and upload APKs
   - [`playship apks list`](#playship-apks-list): List uploaded APKs
   - [`playship apks upload`](#playship-apks-upload): Upload an APK without releasing it
+- [`playship app-recovery`](#playship-app-recovery): Recover users stuck on a broken app version
+  - [`playship app-recovery add-targeting`](#playship-app-recovery-add-targeting): Widen a recovery action to more users
+  - [`playship app-recovery cancel`](#playship-app-recovery-cancel): Cancel a recovery action
+  - [`playship app-recovery create`](#playship-app-recovery-create): Create a draft recovery action
+  - [`playship app-recovery deploy`](#playship-app-recovery-deploy): Deploy a draft recovery action to its users
+  - [`playship app-recovery list`](#playship-app-recovery-list): List the recovery actions for an app version
 - [`playship auth`](#playship-auth): Manage credentials and profiles
   - [`playship auth list`](#playship-auth-list): List saved profiles
   - [`playship auth login`](#playship-auth-login): Save a service account key as a profile
@@ -234,6 +240,135 @@ playship apks upload [flags]
 | `--dry-run` | validate the change with Google Play, then discard it |
 | `--edit string` | stage the change in this open edit instead of committing it |
 | `--error-if-in-review` | fail instead of cancelling changes that are already in review |
+
+### playship app-recovery
+
+Create, deploy and cancel app recovery actions. A recovery action asks
+users of a broken app version to update, with a remote in-app update,
+even if the app itself cannot prompt them. It targets app versions, and
+optionally regions or Android API levels.
+
+The usual order: release a fixed version, create a recovery action (a
+draft), test the recovery module it generates (see "playship
+generated-apks list"), then deploy it. Deploying reaches every targeted
+user at once.
+
+### playship app-recovery add-targeting
+
+Add regions or Android API levels to a recovery action, or widen it to
+all users. Only the kinds of targeting the action was created with can be
+widened. On an active action this reaches the added users at once, so it
+needs --confirm.
+
+```
+playship app-recovery add-targeting [flags]
+```
+
+Examples:
+
+```bash
+playship app-recovery add-targeting --recovery-id 123 --region MX --confirm
+```
+
+| Flag | Description |
+| --- | --- |
+| `--all-users` | target every user of the targeted versions |
+| `--confirm` | apply the change |
+| `--recovery-id string` | recovery action ID |
+| `--region stringSlice` | target users in this region, e.g. US (repeatable) |
+| `--sdk-level intSlice` | target devices on this Android API level, e.g. 34 (repeatable) |
+
+### playship app-recovery cancel
+
+Cancel a recovery action that is active. Its status becomes canceled. There is no dry run, so this needs --confirm.
+
+```
+playship app-recovery cancel [flags]
+```
+
+Examples:
+
+```bash
+playship app-recovery cancel --recovery-id 123 --confirm
+```
+
+| Flag | Description |
+| --- | --- |
+| `--confirm` | apply the change |
+| `--recovery-id string` | recovery action ID |
+
+### playship app-recovery create
+
+Create a recovery action, as a draft, that asks users of the targeted app
+versions to update with a remote in-app update. It reaches nobody until
+"playship app-recovery deploy". Google Play also generates a recovery
+module for testing, listed by "playship generated-apks list".
+
+Target app versions with --version-code (repeatable) or with
+--version-from and --version-to, and users with --all-users, or with
+--region and --sdk-level. Only the kinds of user targeting chosen here
+can be widened later with "playship app-recovery add-targeting".
+
+The draft is created at once, so this needs --confirm.
+
+```
+playship app-recovery create [flags]
+```
+
+Examples:
+
+```bash
+playship app-recovery create --version-code 20 --all-users --confirm
+playship app-recovery create --version-from 18 --version-to 20 --region US --region CA --confirm
+```
+
+| Flag | Description |
+| --- | --- |
+| `--all-users` | target every user of the targeted versions |
+| `--confirm` | create the draft |
+| `--region stringSlice` | target users in this region, e.g. US (repeatable) |
+| `--sdk-level intSlice` | target devices on this Android API level, e.g. 34 (repeatable) |
+| `--version-code intSlice` | app version code to recover (repeatable) |
+| `--version-from int` | lowest app version code to recover, with --version-to |
+| `--version-to int` | highest app version code to recover, inclusive |
+
+### playship app-recovery deploy
+
+Deploy a recovery action that is a draft. It becomes active for every
+targeted user at once. There is no dry run, so this needs --confirm.
+
+```
+playship app-recovery deploy [flags]
+```
+
+Examples:
+
+```bash
+playship app-recovery deploy --recovery-id 123 --confirm
+```
+
+| Flag | Description |
+| --- | --- |
+| `--confirm` | apply the change |
+| `--recovery-id string` | recovery action ID |
+
+### playship app-recovery list
+
+List the recovery actions for an app version
+
+```
+playship app-recovery list [flags]
+```
+
+Examples:
+
+```bash
+playship app-recovery list --version-code 20
+```
+
+| Flag | Description |
+| --- | --- |
+| `--version-code int` | app version code the recovery actions target |
 
 ### playship auth
 
