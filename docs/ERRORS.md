@@ -32,6 +32,7 @@ If you hit an error that is not here, please [open an issue](https://github.com/
 - [In-app update priority out of range](#in-app-update-priority-out-of-range)
 - [Release notes too long](#release-notes-too-long)
 - [Unknown track](#unknown-track)
+- [Unknown APK](#unknown-apk)
 - [Listing text too long](#listing-text-too-long)
 - [Unsupported language](#unsupported-language)
 - [Edit no longer exists](#edit-no-longer-exists)
@@ -338,6 +339,18 @@ Track not found: nope.
 **Cause.** The app has no track with this name. Track names differ between apps, and testing tracks may have custom names.
 
 **Fix.** Run `playship tracks list` to see the track names this app has.
+
+Source: seen live.
+
+## Unknown APK
+
+```
+Apk not found: 21.
+```
+
+**Cause.** The app has no APK with this version code. A version code built from an app bundle is not an uploaded APK, so APK features such as expansion files do not apply to it.
+
+**Fix.** Run `playship apks list` to see the APKs uploaded for the app.
 
 Source: seen live.
 

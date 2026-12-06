@@ -241,6 +241,14 @@ var KnownErrors = []KnownError{
 		Fix:     "Run `playship tracks list` to see the track names this app has.",
 		Source:  sourceLive,
 	},
+	{
+		Title:   "Unknown APK",
+		Match:   []string{"apk not found"},
+		Example: "Apk not found: 21.",
+		Cause:   "The app has no APK with this version code. A version code built from an app bundle is not an uploaded APK, so APK features such as expansion files do not apply to it.",
+		Fix:     "Run `playship apks list` to see the APKs uploaded for the app.",
+		Source:  sourceLive,
+	},
 
 	// Store listing.
 	{

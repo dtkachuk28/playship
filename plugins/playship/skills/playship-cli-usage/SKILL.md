@@ -22,7 +22,7 @@ playship releases --help
 playship releases rollout --help
 ```
 
-Command groups: `auth`, `tracks`, `releases`, `publish`, `bundles`, `apks`, `generated-apks`, `device-tier-configs`, `app-recovery`, `data-safety`, `internal-sharing`, `listings`, `metadata`, `images`, `details`, `testers`, `reviews`, `vitals`, `subscriptions`, `products`, `pricing`, `orders`, `purchases`, `reports`, `users`, `grants`, `edits`, `api`, `mcp`.
+Command groups: `auth`, `tracks`, `releases`, `publish`, `bundles`, `apks`, `expansion-files`, `generated-apks`, `device-tier-configs`, `app-recovery`, `data-safety`, `internal-sharing`, `listings`, `metadata`, `images`, `details`, `testers`, `reviews`, `vitals`, `subscriptions`, `products`, `pricing`, `orders`, `purchases`, `reports`, `users`, `grants`, `edits`, `api`, `mcp`.
 
 Use `playship api GET <path>` only when no dedicated command exists. Paths are relative to `/androidpublisher/v3/`, and `{package}` is replaced with the selected package.
 

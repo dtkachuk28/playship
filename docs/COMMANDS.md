@@ -52,6 +52,10 @@ Every command also documents itself: `playship <command> --help`.
   - [`playship edits delete`](#playship-edits-delete): Abandon an edit and discard its changes
   - [`playship edits get`](#playship-edits-get): Show an edit and when it expires
   - [`playship edits validate`](#playship-edits-validate): Check that an edit can be committed
+- [`playship expansion-files`](#playship-expansion-files): Manage APK expansion files (OBB)
+  - [`playship expansion-files get`](#playship-expansion-files-get): Show an APK's expansion file
+  - [`playship expansion-files reference`](#playship-expansion-files-reference): Use another APK's expansion file
+  - [`playship expansion-files upload`](#playship-expansion-files-upload): Upload an expansion file to an APK
 - [`playship generated-apks`](#playship-generated-apks): List and download the APKs Google Play generated from a bundle
   - [`playship generated-apks download`](#playship-generated-apks-download): Download one APK generated from an app bundle
   - [`playship generated-apks list`](#playship-generated-apks-list): List the APKs generated from an app bundle
@@ -799,6 +803,93 @@ playship edits validate [<edit>] [flags]
 | Flag | Description |
 | --- | --- |
 | `--edit string` | edit ID (or pass it as the argument) |
+
+### playship expansion-files
+
+Read, upload and share APK expansion files: the main and patch .obb
+files an APK can carry for content too large for the APK itself.
+
+Expansion files belong to APKs. Apps published with Android App Bundles
+cannot use them and deliver large content with Play Asset Delivery
+instead. Each APK has at most one main and one patch file, either
+uploaded to it or referenced from another APK of the same app.
+
+### playship expansion-files get
+
+Show an APK's main or patch expansion file: its size if a file was
+uploaded to the APK, or the version code of the APK whose file it
+references.
+
+```
+playship expansion-files get [flags]
+```
+
+Examples:
+
+```bash
+playship expansion-files get --version-code 42 --type main
+```
+
+| Flag | Description |
+| --- | --- |
+| `--edit string` | read from this open edit instead of the live app state |
+| `--type string` | expansion file type: main or patch |
+| `--version-code int` | version code of the APK |
+
+### playship expansion-files reference
+
+Make an APK use the main or patch expansion file of another APK of the
+same app, instead of uploading the file again. The other APK must have
+the file uploaded to it, not referenced.
+
+```
+playship expansion-files reference [flags]
+```
+
+Examples:
+
+```bash
+playship expansion-files reference --version-code 43 --type main --from-version-code 42 --confirm
+```
+
+| Flag | Description |
+| --- | --- |
+| `--changes-not-sent-for-review` | commit without sending the changes for review; send them later from Play Console |
+| `--confirm` | apply the change to Google Play |
+| `--dry-run` | validate the change with Google Play, then discard it |
+| `--edit string` | stage the change in this open edit instead of committing it |
+| `--error-if-in-review` | fail instead of cancelling changes that are already in review |
+| `--from-version-code int` | version code of the APK whose expansion file to use |
+| `--type string` | expansion file type: main or patch |
+| `--version-code int` | version code of the APK |
+
+### playship expansion-files upload
+
+Upload a main or patch expansion file, up to 2 GiB, and attach it to an
+APK. The APK must have been uploaded in the same edit or before.
+Google Play serves the file with the APK once a release includes it.
+
+```
+playship expansion-files upload [flags]
+```
+
+Examples:
+
+```bash
+playship expansion-files upload --version-code 42 --type main --file main.42.com.example.app.obb --confirm
+playship expansion-files upload --version-code 42 --type patch --file patch.obb --edit <id>
+```
+
+| Flag | Description |
+| --- | --- |
+| `--changes-not-sent-for-review` | commit without sending the changes for review; send them later from Play Console |
+| `--confirm` | apply the change to Google Play |
+| `--dry-run` | validate the change with Google Play, then discard it |
+| `--edit string` | stage the change in this open edit instead of committing it |
+| `--error-if-in-review` | fail instead of cancelling changes that are already in review |
+| `--file string` | path to the .obb file |
+| `--type string` | expansion file type: main or patch |
+| `--version-code int` | version code of the APK |
 
 ### playship generated-apks
 
