@@ -113,6 +113,7 @@ Track names come from your app, so run `playship tracks list` to see them. The e
 | Wait in CI until a release is live | `playship releases wait --track production --timeout 2h` |
 | Download the universal APK Google Play built and signed from a bundle | `playship generated-apks download --version-code 42 --universal --out app.apk` |
 | Ask users stuck on a broken version to update | `playship app-recovery create --version-code 41 --all-users --confirm`, then `playship app-recovery deploy --recovery-id <id> --confirm` |
+| Update the data safety form from the CSV Play Console exports | `playship data-safety update --file data_safety.csv --confirm` |
 | Share a build with testers via a link | `playship internal-sharing upload --aab app.aab --confirm` |
 | Keep the store listing in git, text and screenshots | `playship metadata pull --dir metadata --images`, then `playship metadata push --dir metadata --images --confirm` |
 | Replace screenshots | `playship images upload --language en-US --type phoneScreenshots --file 1.png --file 2.png --replace --confirm` |
@@ -289,7 +290,10 @@ Coming from fastlane supply or the `r0adkll/upload-google-play` action? [docs/MI
 
 Not built yet, and good places to contribute:
 
-- Data safety forms
+- System APKs, for apps preinstalled on devices
+- External transactions, for alternative and user choice billing
+- APK expansion files, and a command for a track's country availability
+- App signing: enrolling an app and rotating its signing key
 
 Until a command exists, `playship api` can call any method directly.
 

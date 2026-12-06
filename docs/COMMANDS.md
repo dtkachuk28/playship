@@ -37,6 +37,8 @@ Every command also documents itself: `playship <command> --help`.
 - [`playship bundles`](#playship-bundles): List and upload Android App Bundles
   - [`playship bundles list`](#playship-bundles-list): List uploaded app bundles
   - [`playship bundles upload`](#playship-bundles-upload): Upload an app bundle without releasing it
+- [`playship data-safety`](#playship-data-safety): Update the data safety form
+  - [`playship data-safety update`](#playship-data-safety-update): Replace the data safety form with a CSV file
 - [`playship details`](#playship-details): Read and update app contact details
   - [`playship details get`](#playship-details-get): Show contact details and default language
   - [`playship details update`](#playship-details-update): Update contact details or the default language
@@ -557,6 +559,39 @@ playship bundles upload --aab app/build/outputs/bundle/release/app-release.aab -
 | `--dry-run` | validate the change with Google Play, then discard it |
 | `--edit string` | stage the change in this open edit instead of committing it |
 | `--error-if-in-review` | fail instead of cancelling changes that are already in review |
+
+### playship data-safety
+
+Update the app's data safety form: what user data it collects and
+shares, and how it handles it, as shown in the Data safety section of
+its store listing.
+
+The form is sent as the CSV file that the Data safety page in Play
+Console exports ("Export to CSV"); its format is described at
+https://support.google.com/googleplay/android-developer/answer/10787469.
+Google Play has no method to read the form back, so keep the CSV in
+version control.
+
+### playship data-safety update
+
+Replace the app's data safety form with the answers in a CSV file
+exported from Play Console and edited. The whole form is replaced at
+once and there is no dry run, so this needs --confirm.
+
+```
+playship data-safety update [flags]
+```
+
+Examples:
+
+```bash
+playship data-safety update --file data_safety.csv --confirm
+```
+
+| Flag | Description |
+| --- | --- |
+| `--confirm` | apply the change |
+| `--file string` | CSV file exported from Play Console, or - for standard input |
 
 ### playship details
 
