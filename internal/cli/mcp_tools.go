@@ -191,14 +191,15 @@ var mcpTools = []toolSpec{
 
 	// Changing Google Play through an edit: dry run unless apply is set.
 	{Name: "publish", Title: "Upload a build and release it", Mode: toolEdit, Command: []string{"publish"},
-		Desc: "Upload an app bundle (or APK) and release it on a track, in one atomic change.",
+		Desc: "Upload one or more app bundles (or APKs) and release them on a track, in one atomic change.",
 		Params: []toolParam{
-			str("aab", "aab", "Path on this machine to the .aab file."),
-			str("apk", "apk", "Path on this machine to an .apk file, instead of aab."),
+			{Name: "aab", Flag: "aab", Type: typeArray, Desc: "Paths on this machine to .aab files; one path for a single build."},
+			{Name: "apk", Flag: "apk", Type: typeArray, Desc: "Paths on this machine to .apk files, instead of aab."},
 			req(paramTrack), paramStatus, paramRollout, paramName, paramNotes,
 			str("notes_dir", "notes-dir", "Directory of release notes: <language>.txt, <language>/changelogs/<versionCode>.txt or whatsnew-<language> files."),
-			str("mapping", "mapping", "Path to the R8/ProGuard mapping.txt for this build."),
-			str("native_symbols", "native-symbols", "Path to the native debug symbols .zip for this build."),
+			{Name: "mapping", Flag: "mapping", Type: typeArray, Desc: "R8/ProGuard mapping.txt paths, one per build, in the order of the builds."},
+			{Name: "native_symbols", Flag: "native-symbols", Type: typeArray, Desc: "Native debug symbols .zip paths, one per build, in the order of the builds."},
+			{Name: "retain_version_codes", Flag: "retain-version-code", Type: typeArray, Desc: "Version codes from earlier releases to keep in this release, e.g. a Wear or expansion-file APK."},
 			{Name: "priority", Flag: "priority", Type: typeInteger, Desc: "In-app update priority, 0 to 5."},
 		}},
 	{Name: "releases_create", Title: "Release an uploaded build", Mode: toolEdit, Command: []string{"releases", "create"},

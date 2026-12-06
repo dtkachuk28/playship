@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
+	"strconv"
 
 	"github.com/spf13/cobra"
 
@@ -13,7 +15,10 @@ import (
 )
 
 func newPublishCmd(a *app) *cobra.Command {
-	var aab, apk, track, mapping, nativeSymbols, deviceTierConfig string
+	var (
+		aabs, apks, mappings, symbols, retain []string
+		track, deviceTierConfig               string
+	)
 	rf := &releaseFlags{}
 	flags := &editFlags{}
 	cmd := &cobra.Command{
@@ -25,6 +30,13 @@ does.
 
 With --dry-run the build is uploaded into a temporary edit, the whole
 change is validated by Google Play, and the edit is discarded.
+
+A release can hold several builds: repeat --aab, or --apk for an app
+that publishes several APKs. Give --mapping and --native-symbols once
+per build, in the same order. --retain-version-code keeps builds from an
+earlier release in this one, such as an APK whose expansion files the
+new builds still need. During a staged rollout of the new release, the
+completed release on the track keeps serving everyone else.
 
 ` + trackHelp,
 		Example: `  # Ship to internal testing
@@ -38,10 +50,14 @@ change is validated by Google Play, and the edit is discarded.
   playship publish --aab app-release.aab --track production --status draft --confirm
 
   # Check that Google Play would accept the release
-  playship publish --aab app-release.aab --track production --dry-run`,
+  playship publish --aab app-release.aab --track production --dry-run
+
+  # Release two APKs, each with its mapping file, and keep version code 30
+  playship publish --apk phone.apk --apk tablet.apk --mapping phone-mapping.txt \
+      --mapping tablet-mapping.txt --retain-version-code 30 --track production --confirm`,
 		Args: noArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			kind, file, contentType, err := pickArtifact(aab, apk)
+			builds, err := publishBuilds(aabs, apks, mappings, symbols)
 			if err != nil {
 				return err
 			}
@@ -51,15 +67,15 @@ change is validated by Google Play, and the edit is discarded.
 			if err := a.checkTrackPolicy(track); err != nil {
 				return err
 			}
+			retained, err := retainedCodes(retain)
+			if err != nil {
+				return err
+			}
 			// Validate the release flags before uploading anything.
 			if err := rf.preflight(cmd); err != nil {
 				return err
 			}
-			collection := "bundles"
-			if kind == "apk" {
-				collection = "apks"
-			}
-			query, err := bundleUploadQuery(kind, deviceTierConfig)
+			query, err := bundleUploadQuery(builds[0].kind, deviceTierConfig)
 			if err != nil {
 				return err
 			}
@@ -69,31 +85,42 @@ change is validated by Google Play, and the edit is discarded.
 				if err := refuseStagedFirstRelease(ctx, c, pkg, editID, track, rf.rollout); err != nil {
 					return nil, err
 				}
-				uploaded, err := a.uploadFile(ctx, c, play.EditPath(pkg, editID, collection), query, contentType, file)
-				if err != nil {
-					return nil, err
-				}
-				obj, err := play.DecodeObject(uploaded)
-				if err != nil {
-					return nil, err
-				}
-				versionCode := play.String(obj, "versionCode")
-				if versionCode == "" {
-					return nil, errors.New("upload response has no versionCode")
-				}
-				a.notef("Uploaded version code %s.", versionCode)
-
-				for fileType, path := range map[string]string{"proguard": mapping, "nativeCode": nativeSymbols} {
-					if path == "" {
-						continue
+				uploaded := map[string][]json.RawMessage{}
+				var versionCodes []string
+				for _, b := range builds {
+					raw, err := a.uploadFile(ctx, c, play.EditPath(pkg, editID, b.collection()), query, b.contentType(), b.file)
+					if err != nil {
+						return nil, err
 					}
-					apiPath := play.EditPath(pkg, editID, "apks", versionCode, "deobfuscationFiles", fileType)
-					if _, err := a.uploadFile(ctx, c, apiPath, nil, contentTypeBinary, path); err != nil {
-						return nil, fmt.Errorf("upload %s deobfuscation file: %w", fileType, err)
+					obj, err := play.DecodeObject(raw)
+					if err != nil {
+						return nil, err
+					}
+					versionCode := play.String(obj, "versionCode")
+					if versionCode == "" {
+						return nil, errors.New("upload response has no versionCode")
+					}
+					a.notef("Uploaded version code %s.", versionCode)
+					uploaded[b.kind] = append(uploaded[b.kind], raw)
+					versionCodes = append(versionCodes, versionCode)
+
+					for fileType, path := range map[string]string{"proguard": b.mapping, "nativeCode": b.symbols} {
+						if path == "" {
+							continue
+						}
+						apiPath := play.EditPath(pkg, editID, "apks", versionCode, "deobfuscationFiles", fileType)
+						if _, err := a.uploadFile(ctx, c, apiPath, nil, contentTypeBinary, path); err != nil {
+							return nil, fmt.Errorf("upload %s deobfuscation file for version code %s: %w", fileType, versionCode, err)
+						}
+					}
+				}
+				for _, code := range retained {
+					if !slices.Contains(versionCodes, code) {
+						versionCodes = append(versionCodes, code)
 					}
 				}
 
-				spec, err := rf.spec(cmd, []string{versionCode})
+				spec, err := rf.spec(cmd, versionCodes)
 				if err != nil {
 					return nil, err
 				}
@@ -101,7 +128,15 @@ change is validated by Google Play, and the edit is discarded.
 				if err != nil {
 					return nil, err
 				}
-				return json.Marshal(map[string]json.RawMessage{kind: uploaded, "track": updated})
+				out := map[string]any{"track": updated}
+				if len(builds) == 1 {
+					out[builds[0].kind] = uploaded[builds[0].kind][0]
+				} else {
+					for kind, list := range uploaded {
+						out[kind+"s"] = list
+					}
+				}
+				return json.Marshal(out)
 			})
 			if err != nil {
 				return err
@@ -116,13 +151,92 @@ change is validated by Google Play, and the edit is discarded.
 		},
 	}
 	fl := cmd.Flags()
-	fl.StringVar(&aab, "aab", "", "path to the .aab file")
-	fl.StringVar(&apk, "apk", "", "path to an .apk file (instead of --aab)")
+	fl.StringArrayVar(&aabs, "aab", nil, "path to an .aab file (repeatable, for a release with several builds)")
+	fl.StringArrayVar(&apks, "apk", nil, "path to an .apk file (repeatable)")
 	fl.StringVar(&track, "track", "", "track to release on")
-	fl.StringVar(&mapping, "mapping", "", "path to the R8/ProGuard mapping.txt for this build")
-	fl.StringVar(&nativeSymbols, "native-symbols", "", "path to the native debug symbols .zip for this build")
+	fl.StringArrayVar(&mappings, "mapping", nil, "path to the R8/ProGuard mapping.txt for a build; with several builds, one per build in order (repeatable)")
+	fl.StringArrayVar(&symbols, "native-symbols", nil, "path to the native debug symbols .zip for a build; with several builds, one per build in order (repeatable)")
+	fl.StringSliceVar(&retain, "retain-version-code", nil, "version code from an earlier release to keep in this one (repeatable or comma-separated)")
 	fl.StringVar(&deviceTierConfig, "device-tier-config", "", deviceTierConfigHelp)
 	rf.register(cmd)
 	flags.register(cmd, true)
 	return cmd
+}
+
+// publishBuild is one file publish uploads, with the debug files that go
+// with it.
+type publishBuild struct {
+	kind, file, mapping, symbols string
+}
+
+func (b publishBuild) collection() string {
+	if b.kind == "apk" {
+		return "apks"
+	}
+	return "bundles"
+}
+
+func (b publishBuild) contentType() string {
+	if b.kind == "apk" {
+		return contentTypeAPK
+	}
+	return contentTypeBinary
+}
+
+// publishBuilds checks the build flags before anything is sent. The builds
+// are all bundles or all APKs, in the order given; --mapping and
+// --native-symbols pair with them in that order.
+func publishBuilds(aabs, apks, mappings, symbols []string) ([]publishBuild, error) {
+	var builds []publishBuild
+	for _, f := range aabs {
+		if err := requireExt("aab", f, ".aab"); err != nil {
+			return nil, err
+		}
+		builds = append(builds, publishBuild{kind: "bundle", file: f})
+	}
+	for _, f := range apks {
+		if err := requireExt("apk", f, ".apk"); err != nil {
+			return nil, err
+		}
+		builds = append(builds, publishBuild{kind: "apk", file: f})
+	}
+	if len(aabs) > 0 && len(apks) > 0 {
+		return nil, usagef("pass either --aab or --apk, not both")
+	}
+	if len(builds) == 0 {
+		return nil, usagef("--aab or --apk is required")
+	}
+	for _, pair := range []struct {
+		flag  string
+		files []string
+		set   func(*publishBuild, string)
+	}{
+		{"mapping", mappings, func(b *publishBuild, f string) { b.mapping = f }},
+		{"native-symbols", symbols, func(b *publishBuild, f string) { b.symbols = f }},
+	} {
+		if len(pair.files) == 0 {
+			continue
+		}
+		if len(pair.files) != len(builds) {
+			return nil, usagef("give one --%s per build: %d for %d builds. They pair with the builds in the order given", pair.flag, len(pair.files), len(builds))
+		}
+		for i, f := range pair.files {
+			pair.set(&builds[i], f)
+		}
+	}
+	return builds, nil
+}
+
+// retainedCodes checks --retain-version-code values.
+func retainedCodes(values []string) ([]string, error) {
+	var codes []string
+	for _, v := range values {
+		if n, err := strconv.ParseInt(v, 10, 64); err != nil || n < 1 {
+			return nil, usagef("--retain-version-code %q is not a version code", v)
+		}
+		if !slices.Contains(codes, v) {
+			codes = append(codes, v)
+		}
+	}
+	return codes, nil
 }
