@@ -145,6 +145,7 @@ Every command also documents itself: `playship <command> --help`.
   - [`playship testers get`](#playship-testers-get): Show the tester groups of a track
   - [`playship testers update`](#playship-testers-update): Set the tester groups of a track
 - [`playship tracks`](#playship-tracks): List and inspect release tracks
+  - [`playship tracks availability`](#playship-tracks-availability): Show the countries where a track's releases are available
   - [`playship tracks create`](#playship-tracks-create): Create a closed testing track
   - [`playship tracks get`](#playship-tracks-get): Show one track and its releases
   - [`playship tracks list`](#playship-tracks-list): List all tracks and their releases
@@ -2838,6 +2839,35 @@ Track identifiers are defined by Google Play. Run "playship tracks list" to
 see the ones your app has: production, the open testing track, the internal
 testing track, and any closed testing tracks you created. Form factor
 tracks carry a prefix, for example wear:production or tv:production.
+
+### playship tracks availability
+
+Show the countries and regions where the releases on a track are
+available, whether they are available in the rest of the world, and
+whether the track uses the production track's countries.
+
+A track that syncs with production reports production's countries. A
+country is listed even if only some carriers in it are targeted. The
+table shortens a long country list; --output json has all of it. The
+internal testing track has no country availability.
+
+Google Play has no method to change country availability; change it in
+Play Console.
+
+```
+playship tracks availability [flags]
+```
+
+Examples:
+
+```bash
+playship tracks availability --track production
+```
+
+| Flag | Description |
+| --- | --- |
+| `--edit string` | read from this open edit instead of the live app state |
+| `--track string` | track identifier |
 
 ### playship tracks create
 
