@@ -394,6 +394,7 @@ These take effect at once and have no dry run, so each needs --confirm.`)
 	}
 	planIDs := []string{"product-id", "base-plan-id"}
 	basePlans.AddCommand(
+		newMigratePricesCmd(a),
 		productAction{
 			use: "activate", short: "Make a base plan available to new subscribers",
 			long:    "Activate a base plan. Once active it can be bought, and it can no longer be deleted.",

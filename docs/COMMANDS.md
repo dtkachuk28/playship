@@ -76,6 +76,19 @@ Every command also documents itself: `playship <command> --help`.
   - [`playship products delete`](#playship-products-delete): Delete a one-time product
   - [`playship products get`](#playship-products-get): Show one one-time product
   - [`playship products list`](#playship-products-list): List one-time products
+  - [`playship products offers`](#playship-products-offers): Manage the offers of one-time products
+    - [`playship products offers activate`](#playship-products-offers-activate): Make an offer available
+    - [`playship products offers cancel`](#playship-products-offers-cancel): Cancel a pre-order offer
+    - [`playship products offers create`](#playship-products-offers-create): Create an offer from a JSON file
+    - [`playship products offers deactivate`](#playship-products-offers-deactivate): Stop an offer
+    - [`playship products offers delete`](#playship-products-offers-delete): Delete an offer
+    - [`playship products offers get`](#playship-products-offers-get): Show one offer of a one-time product
+    - [`playship products offers list`](#playship-products-offers-list): List offers of one-time products
+    - [`playship products offers update`](#playship-products-offers-update): Update an offer from a JSON file
+  - [`playship products purchase-options`](#playship-products-purchase-options): Activate, deactivate and delete purchase options
+    - [`playship products purchase-options activate`](#playship-products-purchase-options-activate): Make a purchase option available to buy
+    - [`playship products purchase-options deactivate`](#playship-products-purchase-options-deactivate): Stop selling a purchase option
+    - [`playship products purchase-options delete`](#playship-products-purchase-options-delete): Delete a purchase option
   - [`playship products update`](#playship-products-update): Update a one-time product from a JSON file
 - [`playship publish`](#playship-publish): Upload a build and release it on a track in one step
 - [`playship purchases`](#playship-purchases): Look up purchases, cancel or revoke subscriptions, list voided purchases
@@ -107,6 +120,7 @@ Every command also documents itself: `playship <command> --help`.
     - [`playship subscriptions base-plans activate`](#playship-subscriptions-base-plans-activate): Make a base plan available to new subscribers
     - [`playship subscriptions base-plans deactivate`](#playship-subscriptions-base-plans-deactivate): Stop selling a base plan to new subscribers
     - [`playship subscriptions base-plans delete`](#playship-subscriptions-base-plans-delete): Delete a draft base plan
+    - [`playship subscriptions base-plans migrate-prices`](#playship-subscriptions-base-plans-migrate-prices): Move subscribers on older prices to a base plan's current price
   - [`playship subscriptions create`](#playship-subscriptions-create): Create a subscription from a JSON file
   - [`playship subscriptions delete`](#playship-subscriptions-delete): Delete a subscription
   - [`playship subscriptions get`](#playship-subscriptions-get): Show one subscription
@@ -1279,6 +1293,274 @@ playship products list --paginate
 | `--page-token string` | page token from a previous response's nextPageToken |
 | `--paginate` | fetch all pages and merge them |
 
+### playship products offers
+
+List, read, create and change the offers of a one-time product's purchase
+options: discounted offers, pre-orders and game reward offers.
+
+Every change takes effect at once and has no dry run, so each needs
+--confirm. Offers are created in the draft state; activate them with
+`playship products offers activate`.
+
+### playship products offers activate
+
+Activate an offer of a one-time product, so eligible users get it. Requires --confirm.
+
+```
+playship products offers activate [flags]
+```
+
+Examples:
+
+```bash
+playship products offers activate --product-id coins --purchase-option-id buy --offer-id launch --confirm
+```
+
+| Flag | Description |
+| --- | --- |
+| `--confirm` | apply the change |
+| `--offer-id string` | offer ID |
+| `--product-id string` | product ID |
+| `--purchase-option-id string` | purchase option ID |
+
+### playship products offers cancel
+
+Cancel a pre-order offer. Its pending pre-orders are cancelled too, and
+the offer cannot be made available again. Requires --confirm.
+
+```
+playship products offers cancel [flags]
+```
+
+Examples:
+
+```bash
+playship products offers cancel --product-id album --purchase-option-id buy --offer-id preorder --confirm
+```
+
+| Flag | Description |
+| --- | --- |
+| `--confirm` | apply the change |
+| `--offer-id string` | offer ID |
+| `--product-id string` | product ID |
+| `--purchase-option-id string` | purchase option ID |
+
+### playship products offers create
+
+Create an offer of a one-time product's purchase option. The file is a
+OneTimeProductOffer resource: one of discountedOffer, preOrderOffer or
+gameRewardOffer, and regionalPricingAndAvailabilityConfigs. It is created
+as a draft. If the offer already exists it is updated instead: the API has
+one method for both. Requires --confirm.
+
+```
+playship products offers create [flags]
+```
+
+Examples:
+
+```bash
+playship products offers create --file launch.json --confirm
+```
+
+| Flag | Description |
+| --- | --- |
+| `--confirm` | apply the change |
+| `--file string` | JSON file with the resource, or - for standard input |
+| `--offer-id string` | offer ID (default: the file's offerId) |
+| `--product-id string` | one-time product ID (default: the file's productId) |
+| `--purchase-option-id string` | purchase option ID (default: the file's purchaseOptionId) |
+| `--regions-version string` | version of Google's list of regions, e.g. 2026/01 (default: ask Google for the current one) |
+| `--update-mask string` | comma-separated fields to write (default: the fields present in the file) |
+
+### playship products offers deactivate
+
+Deactivate a discounted or game reward offer of a one-time product. Users no longer get it. Requires --confirm.
+
+```
+playship products offers deactivate [flags]
+```
+
+Examples:
+
+```bash
+playship products offers deactivate --product-id coins --purchase-option-id buy --offer-id launch --confirm
+```
+
+| Flag | Description |
+| --- | --- |
+| `--confirm` | apply the change |
+| `--offer-id string` | offer ID |
+| `--product-id string` | product ID |
+| `--purchase-option-id string` | purchase option ID |
+
+### playship products offers delete
+
+Delete an offer of a one-time product. It cannot be undone. Requires --confirm.
+
+```
+playship products offers delete [flags]
+```
+
+Examples:
+
+```bash
+playship products offers delete --product-id coins --purchase-option-id buy --offer-id launch --confirm
+```
+
+| Flag | Description |
+| --- | --- |
+| `--confirm` | apply the change |
+| `--offer-id string` | offer ID |
+| `--product-id string` | product ID |
+| `--purchase-option-id string` | purchase option ID |
+
+### playship products offers get
+
+Show one offer. The output is the OneTimeProductOffer resource, so it can
+be edited and sent back with "playship products offers update".
+
+```
+playship products offers get [flags]
+```
+
+Examples:
+
+```bash
+playship products offers get --product-id coins --purchase-option-id buy --offer-id launch > launch.json
+```
+
+| Flag | Description |
+| --- | --- |
+| `--offer-id string` | offer ID |
+| `--product-id string` | one-time product ID |
+| `--purchase-option-id string` | purchase option ID |
+
+### playship products offers list
+
+List offers. Without flags it lists every offer of the app; --product-id
+narrows it to one product, and --purchase-option-id to one of its
+purchase options.
+
+```
+playship products offers list [flags]
+```
+
+Examples:
+
+```bash
+playship products offers list --paginate
+playship products offers list --product-id coins --purchase-option-id buy
+```
+
+| Flag | Description |
+| --- | --- |
+| `--page-size int` | items per page (API default: 50) |
+| `--page-token string` | page token from a previous response's nextPageToken |
+| `--paginate` | fetch all pages and merge them |
+| `--product-id string` | only this one-time product's offers |
+| `--purchase-option-id string` | only this purchase option's offers (needs --product-id) |
+
+### playship products offers update
+
+Update an offer of a one-time product's purchase option. Only the fields
+in the file are written, or those named by --update-mask. Requires
+--confirm.
+
+```
+playship products offers update [flags]
+```
+
+Examples:
+
+```bash
+playship products offers get --product-id coins --purchase-option-id buy --offer-id launch > launch.json
+playship products offers update --file launch.json --confirm
+```
+
+| Flag | Description |
+| --- | --- |
+| `--allow-missing` | create the resource if it does not exist |
+| `--confirm` | apply the change |
+| `--file string` | JSON file with the resource, or - for standard input |
+| `--offer-id string` | offer ID (default: the file's offerId) |
+| `--product-id string` | one-time product ID (default: the file's productId) |
+| `--purchase-option-id string` | purchase option ID (default: the file's purchaseOptionId) |
+| `--regions-version string` | version of Google's list of regions, e.g. 2026/01 (default: ask Google for the current one) |
+| `--update-mask string` | comma-separated fields to write (default: the fields present in the file) |
+
+### playship products purchase-options
+
+Change the state of a one-time product's purchase options. A purchase
+option is one way to buy the product (buy, or rent, with its prices and
+availability). To add one or change its prices, update the product with
+`playship products update`.
+
+These take effect at once and have no dry run, so each needs --confirm.
+
+### playship products purchase-options activate
+
+Activate a purchase option of a one-time product, so users can buy the product with it. Requires --confirm.
+
+```
+playship products purchase-options activate [flags]
+```
+
+Examples:
+
+```bash
+playship products purchase-options activate --product-id coins --purchase-option-id buy --confirm
+```
+
+| Flag | Description |
+| --- | --- |
+| `--confirm` | apply the change |
+| `--product-id string` | product ID |
+| `--purchase-option-id string` | purchase option ID |
+
+### playship products purchase-options deactivate
+
+Deactivate a purchase option of a one-time product. Users can no longer buy the product with it; past purchases are not affected. Requires --confirm.
+
+```
+playship products purchase-options deactivate [flags]
+```
+
+Examples:
+
+```bash
+playship products purchase-options deactivate --product-id coins --purchase-option-id buy --confirm
+```
+
+| Flag | Description |
+| --- | --- |
+| `--confirm` | apply the change |
+| `--product-id string` | product ID |
+| `--purchase-option-id string` | purchase option ID |
+
+### playship products purchase-options delete
+
+Delete a purchase option of a one-time product. It cannot be undone. If
+the purchase option has offers, Google Play refuses unless --force is
+given, which deletes the offers too. Requires --confirm.
+
+```
+playship products purchase-options delete [flags]
+```
+
+Examples:
+
+```bash
+playship products purchase-options delete --product-id coins --purchase-option-id rent --confirm
+```
+
+| Flag | Description |
+| --- | --- |
+| `--confirm` | apply the change |
+| `--force` | also delete the purchase option's offers |
+| `--product-id string` | product ID |
+| `--purchase-option-id string` | purchase option ID |
+
 ### playship products update
 
 Update a one-time product. The fields present in the file are written;
@@ -2027,6 +2309,45 @@ playship subscriptions base-plans delete --product-id premium --base-plan-id mon
 | `--base-plan-id string` | base plan ID |
 | `--confirm` | apply the change |
 | `--product-id string` | product ID |
+
+### playship subscriptions base-plans migrate-prices
+
+Move the subscribers of a base plan who pay an older price (a legacy
+price cohort) to its current price, in the given regions. Change the
+price first with "playship subscriptions update"; this then applies it
+to existing subscribers.
+
+Subscribers who joined before --before are moved; newer ones already pay
+the current price. Google Play notifies them. A price decrease applies at
+their next billing date; an increase after a notice period that depends
+on the region and on --increase-type: opt-in (they must accept it, or the
+subscription is cancelled) or opt-out (they are notified but need not
+accept it). An opt-out increase beyond Google Play's regional, frequency
+or amount limits proceeds as opt-in, and an app's first opt-out increase
+must be started in Play Console.
+
+It takes effect at once and cannot be undone, so it needs --confirm.
+
+```
+playship subscriptions base-plans migrate-prices [flags]
+```
+
+Examples:
+
+```bash
+playship subscriptions base-plans migrate-prices --product-id premium --base-plan-id monthly \
+  --region US --region CA --before 2026-12-01T00:00:00Z --confirm
+```
+
+| Flag | Description |
+| --- | --- |
+| `--base-plan-id string` | base plan ID |
+| `--before string` | move subscribers whose price is older than this time (RFC 3339) |
+| `--confirm` | apply the change |
+| `--increase-type string` | for a price increase: opt-in or opt-out (default: Google Play's) |
+| `--product-id string` | subscription product ID |
+| `--region stringSlice` | region code to migrate, e.g. US (repeatable) |
+| `--regions-version string` | version of Google's list of regions, e.g. 2026/01 (default: ask Google for the current one) |
 
 ### playship subscriptions create
 

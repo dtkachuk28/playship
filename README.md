@@ -121,6 +121,8 @@ Track names come from your app, so run `playship tracks list` to see them. The e
 | See who has access, invite a user, give them one app | `playship users list`, `playship users create --email dev@example.com --confirm`, `playship grants create --email dev@example.com --permission CAN_MANAGE_TRACK_APKS --confirm` |
 | See subscriptions, base plans, offers and one-time products | `playship subscriptions list`, `playship subscriptions offers`, `playship products list` |
 | Create or change a subscription, offer or product from a JSON file | `playship subscriptions get --product-id premium > premium.json`, edit, then `playship subscriptions update --file premium.json --confirm` |
+| Run a discount or pre-order on a one-time product | `playship products offers create --file launch.json --confirm`, then `playship products offers activate --product-id coins --purchase-option-id buy --offer-id launch --confirm` |
+| Move existing subscribers to a new price | `playship subscriptions base-plans migrate-prices --product-id premium --base-plan-id monthly --region US --before 2026-12-01T00:00:00Z --confirm` |
 | Turn a base plan or offer on or off | `playship subscriptions base-plans activate --product-id premium --base-plan-id monthly --confirm` |
 | Look up an order or a customer's subscription, refund or cancel it | `playship orders get --order-id GPA.1234-5678-9012-34567`, `playship orders refund --order-id <id> --confirm`, `playship purchases subscriptions cancel --token <token> --type USER_REQUESTED_STOP_RENEWALS --confirm` |
 | Download Play Console's reports (installs, ratings, reviews, earnings) | `playship auth update --reports-bucket gs://pubsite_prod_rev_<id>` once, then `playship reports download --type installs --month 2026-11 --dir reports --utf8` |
@@ -286,9 +288,7 @@ Coming from fastlane supply or the `r0adkll/upload-google-play` action? [docs/MI
 
 Not built yet, and good places to contribute:
 
-- Purchase options and offers of one-time products as commands of their own, and price migrations
 - App recovery, data safety forms
-- A Homebrew formula
 
 Until a command exists, `playship api` can call any method directly.
 

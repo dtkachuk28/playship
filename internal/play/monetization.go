@@ -67,10 +67,14 @@ func ConvertPricesPath(pkg string) string {
 
 var convertPrices = regexp.MustCompile(`^` + regexp.QuoteMeta(APIPrefix) + `/applications/[^/]+/pricing:convertRegionPrices$`)
 
+// offersBatchGet reads one-time product offers; the API makes it a POST.
+var offersBatchGet = regexp.MustCompile(`^` + regexp.QuoteMeta(APIPrefix) + `/applications/[^/]+/oneTimeProducts/[^/]+/purchaseOptions/[^/]+/offers:batchGet$`)
+
 // IsReadOnlyPost reports whether a request is one of the POSTs that only
-// read: a vitals metric query, or a regional price calculation.
+// read: a vitals metric query, a regional price calculation, or reading
+// one-time product offers.
 func IsReadOnlyPost(method, path string) bool {
-	return method == http.MethodPost && (metricQuery.MatchString(path) || convertPrices.MatchString(path))
+	return method == http.MethodPost && (metricQuery.MatchString(path) || convertPrices.MatchString(path) || offersBatchGet.MatchString(path))
 }
 
 // CurrentRegionsVersion asks Google Play which version of its list of
@@ -116,7 +120,7 @@ func DecodeResource(data []byte) (Object, error) {
 // notUpdatable are fields that identify a resource or that only Google
 // sets. They never belong in an update mask.
 var notUpdatable = map[string]bool{
-	"packageName": true, "productId": true, "basePlanId": true, "offerId": true,
+	"packageName": true, "productId": true, "basePlanId": true, "offerId": true, "purchaseOptionId": true,
 	"state": true, "archived": true, "regionsVersion": true,
 }
 

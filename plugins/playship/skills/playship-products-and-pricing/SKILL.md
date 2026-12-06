@@ -55,6 +55,31 @@ playship subscriptions base-plans activate --product-id premium --base-plan-id m
 playship subscriptions base-plans deactivate --product-id premium --base-plan-id monthly --confirm
 ```
 
+## One-time product purchase options and offers
+
+A one-time product's purchase options (buy, rent) are part of the product: add one or change its prices with `products update`. Their state and their offers (discounts, pre-orders, game rewards) have commands of their own:
+
+```bash
+playship products purchase-options activate --product-id coins --purchase-option-id buy --confirm
+playship products offers list --product-id coins
+playship products offers get --product-id coins --purchase-option-id buy --offer-id launch > launch.json
+playship products offers update --file launch.json --confirm
+playship products offers activate --product-id coins --purchase-option-id buy --offer-id launch --confirm
+```
+
+`products offers cancel` ends a pre-order offer and cancels its pending pre-orders; it cannot be undone. `products purchase-options delete` fails while the option has offers, unless `--force` deletes them too.
+
+## Move existing subscribers to a new price
+
+After a base plan's price is changed, existing subscribers keep paying their old price until they are migrated:
+
+```bash
+playship subscriptions base-plans migrate-prices --product-id premium --base-plan-id monthly \
+  --region US --region CA --before 2026-12-01T00:00:00Z --confirm
+```
+
+Subscribers whose price is older than `--before` are moved, and Google Play notifies them. An increase follows a notice period, and with `--increase-type opt-in` subscribers who do not accept it lose the subscription. This cannot be undone. Run it only when the user asked for this migration, for these regions, and state who is affected and how before running it.
+
 ## What cannot be undone
 
 - **An activated base plan cannot be deleted**, only deactivated. Check the plan's price and period before activating.
