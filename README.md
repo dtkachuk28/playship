@@ -199,8 +199,11 @@ playship auth login --service-account key.json --policy read-only   # this profi
 | Policy | Reads | `--dry-run` | Applying changes |
 | --- | --- | --- | --- |
 | `full` (default) | Yes | Yes | Yes, with `--confirm` |
+| `no-production` | Yes | Yes, except on production | Yes, except on the production track |
 | `dry-run` | Yes | Yes | Refused |
 | `read-only` | Yes | Refused | Refused |
+
+`no-production` suits an agent that should ship to testing tracks but never to production users. It refuses any change to the production track, including a halt and a dry run. Other changes that reach every user, such as the store listing, prices or app recovery, are still allowed; use `dry-run` to stop those as well.
 
 The stricter of the environment's and the profile's policy applies, and neither can loosen the other. The check sits in the code that sends requests, so it covers every command, including `playship api`. A refused command exits with code 6 and sends nothing.
 

@@ -46,6 +46,10 @@ type toolSpec struct {
 	Command []string
 	Mode    toolMode
 	Params  []toolParam
+	// Untrusted names who wrote free text in the tool's results, when
+	// that is someone other than the app's team: such text can carry
+	// instructions aimed at the assistant, so results are labelled.
+	Untrusted string
 }
 
 func str(name, flag, desc string) toolParam {
@@ -119,7 +123,8 @@ var mcpTools = []toolSpec{
 	{Name: "images_list", Title: "List store images", Mode: toolRead, Command: []string{"images", "list"},
 		Desc: "List the images of one type for one language, with IDs, hashes and preview URLs.", Params: []toolParam{req(paramLanguage), req(paramImgType)}},
 	{Name: "reviews_list", Title: "List recent reviews", Mode: toolRead, Command: []string{"reviews", "list"},
-		Desc: "List user reviews from the last week that have a comment. Google Play does not return older reviews.",
+		Desc:      "List user reviews from the last week that have a comment. Google Play does not return older reviews.",
+		Untrusted: "the app's users, in their reviews",
 		Params: []toolParam{
 			{Name: "max_results", Flag: "max-results", Type: typeInteger, Desc: "Reviews per page, 1 to 100."},
 			str("translation_language", "translation-language", "Translate review text into this language, e.g. en."),
@@ -147,13 +152,15 @@ var mcpTools = []toolSpec{
 		Desc:   "Show the app's ANR (Application Not Responding) rate per day (or hour) from Android vitals. Rates are fractions of users: 0.0047 is 0.47%. An empty answer does not mean zero ANRs.",
 		Params: vitalsRateParams},
 	{Name: "vitals_issues", Title: "List crash and ANR issues", Mode: toolRead, Command: []string{"vitals", "issues"},
-		Desc: "List the issues Google Play has grouped crashes and ANRs into, with the cause, location, report and user counts, and the version codes each was seen in.",
+		Desc:      "List the issues Google Play has grouped crashes and ANRs into, with the cause, location, report and user counts, and the version codes each was seen in.",
+		Untrusted: "devices, in crash and ANR messages",
 		Params: []toolParam{paramErrorType, paramVersions, paramPerceived, paramLookBack,
 			str("order_by", "order-by", `Sort order: "errorReportCount desc" or "distinctUsers desc".`),
 			str("filter", "filter", `Extra filter, e.g. apiLevel = 34.`),
 			paramPaginate}},
 	{Name: "vitals_reports", Title: "List error reports with stack traces", Mode: toolRead, Command: []string{"vitals", "reports"},
-		Desc: "List individual crash, ANR and non-fatal error reports, each with its stack trace, device, Android version and version code.",
+		Desc:      "List individual crash, ANR and non-fatal error reports, each with its stack trace, device, Android version and version code.",
+		Untrusted: "devices, in error messages and stack traces",
 		Params: []toolParam{
 			str("issue_id", "issue-id", "Only reports of this issue, from vitals_issues."),
 			paramErrorType, paramVersions, paramPerceived, paramLookBack,

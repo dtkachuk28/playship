@@ -71,7 +71,7 @@ A few changes have no dry run because they are not part of an edit. Treat them a
 
 ## Policies
 
-The user can limit a profile or a shell to `dry-run` (reads and rehearsals) or `read-only` (reads), with `PLAYSHIP_POLICY` or `playship auth login --policy`. `playship auth status` shows the policy in force. Under a policy, a command that would go further exits with code 6 and sends nothing.
+The user can limit a profile or a shell to `no-production` (everything except changing the production track), `dry-run` (reads and rehearsals) or `read-only` (reads), with `PLAYSHIP_POLICY` or `playship auth login --policy`. `playship auth status` shows the policy in force. Under a policy, a command that would go further exits with code 6 and sends nothing.
 
 A policy is the user's decision. Never unset `PLAYSHIP_POLICY`, edit the config file, switch profile, or log in again to get around one. Do what the policy allows, report what was refused, and let the user lift it if they want the change made.
 

@@ -16,6 +16,11 @@ type Policy string
 const (
 	// PolicyFull allows everything. It is the default.
 	PolicyFull Policy = "full"
+	// PolicyNoProduction allows everything except changing the production
+	// track: releasing, promoting, rolling out, halting or completing on
+	// production. Changes staged in an edit count too, since an edit
+	// staged now can be committed later.
+	PolicyNoProduction Policy = "no-production"
 	// PolicyDryRun allows reading and rehearsing changes inside an edit,
 	// and refuses anything that would take effect: committing an edit, and
 	// every write that is not staged in an edit.
@@ -25,7 +30,7 @@ const (
 )
 
 // Policies lists the valid policy names, least to most restrictive.
-var Policies = []Policy{PolicyFull, PolicyDryRun, PolicyReadOnly}
+var Policies = []Policy{PolicyFull, PolicyNoProduction, PolicyDryRun, PolicyReadOnly}
 
 // ParsePolicy reads a policy name. An empty string is PolicyFull. Unknown
 // names are an error, never a silent fallback to allowing everything.
@@ -33,17 +38,21 @@ func ParsePolicy(s string) (Policy, error) {
 	switch p := Policy(strings.ToLower(strings.TrimSpace(s))); p {
 	case "":
 		return PolicyFull, nil
-	case PolicyFull, PolicyDryRun, PolicyReadOnly:
+	case PolicyFull, PolicyNoProduction, PolicyDryRun, PolicyReadOnly:
 		return p, nil
 	}
-	return "", fmt.Errorf("unknown policy %q (want full, dry-run or read-only)", s)
+	return "", fmt.Errorf("unknown policy %q (want full, no-production, dry-run or read-only)", s)
 }
 
 func (p Policy) rank() int {
+	// dry-run ranks above no-production: it applies nothing, so a
+	// production change it rehearses never takes effect.
 	switch p {
 	case PolicyReadOnly:
-		return 2
+		return 3
 	case PolicyDryRun:
+		return 2
+	case PolicyNoProduction:
 		return 1
 	}
 	return 0
@@ -58,10 +67,10 @@ func Stricter(a, b Policy) Policy {
 }
 
 // AllowsApply reports whether changes may take effect under the policy.
-func (p Policy) AllowsApply() bool { return p.rank() == 0 }
+func (p Policy) AllowsApply() bool { return p.rank() <= 1 }
 
 // AllowsDryRun reports whether changes may be rehearsed under the policy.
-func (p Policy) AllowsDryRun() bool { return p.rank() <= 1 }
+func (p Policy) AllowsDryRun() bool { return p.rank() <= 2 }
 
 // PolicyError is a request refused by the policy before it was sent.
 type PolicyError struct {
@@ -82,7 +91,10 @@ var (
 	// metricQuery matches a vitals metric set's query method. The
 	// Reporting API has no method that changes anything; its queries are
 	// POSTs only because they carry a body.
-	metricQuery = regexp.MustCompile(`^` + regexp.QuoteMeta(ReportingPrefix) + `/apps/[^/]+/[A-Za-z]+MetricSet:query$`)
+	// productionTrack matches the production track inside an edit,
+	// including a form factor's, such as wear:production.
+	productionTrack = regexp.MustCompile(`^` + regexp.QuoteMeta(APIPrefix) + `/applications/[^/]+/edits/[^/:]+/tracks/(?:[^/]+(?::|%3[Aa]))?production$`)
+	metricQuery     = regexp.MustCompile(`^` + regexp.QuoteMeta(ReportingPrefix) + `/apps/[^/]+/[A-Za-z]+MetricSet:query$`)
 )
 
 // ChangesNothing reports whether a request leaves the app as it is on
@@ -102,6 +114,22 @@ func ChangesNothing(method, path string) bool {
 	return (method == http.MethodDelete && rest == "") || (method == http.MethodPost && rest == ":validate")
 }
 
+// IsProductionTrack reports whether a track name is a production track,
+// such as production or wear:production.
+func IsProductionTrack(track string) bool {
+	return track == "production" || strings.HasSuffix(track, ":production")
+}
+
+// CheckTrack refuses, before any request, a change to a track that the
+// policy would refuse once the change is sent, so a refused release does
+// not upload its build first.
+func (p Policy) CheckTrack(track string) error {
+	if p == PolicyNoProduction && IsProductionTrack(track) {
+		return &PolicyError{Policy: p, Action: fmt.Sprintf("changing the %s track would reach production users", track)}
+	}
+	return nil
+}
+
 // Check decides whether a request may be sent. path is the API path, as
 // passed to Do or Upload, without the upload prefix.
 //
@@ -111,6 +139,12 @@ func ChangesNothing(method, path string) bool {
 // allows them.
 func (p Policy) Check(method, path string) error {
 	if p.rank() == 0 || method == http.MethodGet {
+		return nil
+	}
+	if p == PolicyNoProduction {
+		if productionTrack.MatchString(path) {
+			return &PolicyError{Policy: p, Action: "changing the production track would reach production users"}
+		}
 		return nil
 	}
 	rest := editItem.ReplaceAllString(path, "")

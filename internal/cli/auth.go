@@ -81,9 +81,13 @@ account can read that app.
 
 --policy limits what the profile may do, whatever flags a command is given:
 
-  read-only   reading only
-  dry-run     reading, and rehearsing changes with --dry-run
-  full        everything (the default)
+  read-only      reading only
+  dry-run        reading, and rehearsing changes with --dry-run
+  no-production  everything except changing the production track:
+                 releasing, promoting, rolling out, halting or
+                 completing there, even as a dry run. Other changes,
+                 such as the store listing or prices, are allowed.
+  full           everything (the default)
 
 The PLAYSHIP_POLICY environment variable sets the same limit for a shell or
 a CI job. The stricter of the two applies, and no flag can loosen either.`,
@@ -207,7 +211,7 @@ a CI job. The stricter of the two applies, and no flag can loosen either.`,
 	cmd.Flags().BoolVar(&useKeychain, "keychain", false, "store the key in the system keychain instead of recording the file path (macOS Keychain, Windows Credential Manager, or the Linux Secret Service)")
 	cmd.Flags().StringVar(&keyCommand, "key-command", "", "shell command that prints the key file's content, raw or base64")
 	cmd.Flags().BoolVar(&skipValidation, "skip-validation", false, "save the profile without contacting Google")
-	cmd.Flags().StringVar(&policyName, "policy", "", "limit what this profile may do: full (default), dry-run or read-only")
+	cmd.Flags().StringVar(&policyName, "policy", "", "limit what this profile may do: full (default), no-production, dry-run or read-only")
 	cmd.Flags().StringVar(&reportsBucket, "reports-bucket", "", "the developer account's reports bucket, as a name or a gs:// URI, used by playship reports")
 	return cmd
 }

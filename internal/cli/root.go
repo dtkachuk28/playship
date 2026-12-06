@@ -38,7 +38,8 @@ const (
 	// EnvStorageBaseURL does the same for the Cloud Storage API, where
 	// Play Console's bulk reports are.
 	EnvStorageBaseURL = "PLAYSHIP_STORAGE_API_BASE_URL"
-	// EnvPolicy limits what playship may do: full, dry-run or read-only.
+	// EnvPolicy limits what playship may do: full, no-production, dry-run or
+	// read-only.
 	EnvPolicy = "PLAYSHIP_POLICY"
 )
 
@@ -409,6 +410,16 @@ func (a *app) connect(ctx context.Context, opts auth.Options) (*play.Client, err
 }
 
 const policyHint = "The policy is set by " + EnvPolicy + " or by the profile (`playship auth status` shows which). It is there on purpose; if this action is really wanted, the person who set the policy has to lift it."
+
+// checkTrackPolicy refuses a change to a track the policy protects, before
+// anything is sent.
+func (a *app) checkTrackPolicy(track string) error {
+	policy, err := a.policy()
+	if err != nil {
+		return err
+	}
+	return policy.CheckTrack(track)
+}
 
 // policy returns the policy in force: the stricter of the environment's and
 // the active profile's. Neither can loosen the other, and no flag can

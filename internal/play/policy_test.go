@@ -159,3 +159,35 @@ func TestClientRefusesBeforeSending(t *testing.T) {
 		t.Errorf("calls = %d, want 2", calls)
 	}
 }
+
+func TestNoProductionPolicy(t *testing.T) {
+	edit := APIPrefix + "/applications/com.example.app/edits/e1"
+	refused := []struct{ method, path string }{
+		{http.MethodPut, edit + "/tracks/production"},
+		{http.MethodPatch, edit + "/tracks/production"},
+		{http.MethodPut, edit + "/tracks/wear:production"},
+		{http.MethodPut, edit + "/tracks/wear%3Aproduction"},
+	}
+	for _, r := range refused {
+		var pe *PolicyError
+		if err := PolicyNoProduction.Check(r.method, r.path); !errors.As(err, &pe) {
+			t.Errorf("%s %s: %v, want a PolicyError", r.method, r.path, err)
+		}
+	}
+	allowed := []struct{ method, path string }{
+		{http.MethodGet, edit + "/tracks/production"},
+		{http.MethodPut, edit + "/tracks/internal"},
+		{http.MethodPut, edit + "/tracks/production-candidates"},
+		{http.MethodPost, edit + ":commit"},
+		{http.MethodPut, edit + "/listings/en-US"},
+		{http.MethodPost, APIPrefix + "/applications/com.example.app/reviews/r1:reply"},
+	}
+	for _, r := range allowed {
+		if err := PolicyNoProduction.Check(r.method, r.path); err != nil {
+			t.Errorf("%s %s: %v", r.method, r.path, err)
+		}
+	}
+	if !PolicyNoProduction.AllowsApply() || Stricter(PolicyNoProduction, PolicyDryRun) != PolicyDryRun || Stricter(PolicyFull, PolicyNoProduction) != PolicyNoProduction {
+		t.Error("no-production ranks between full and dry-run")
+	}
+}
