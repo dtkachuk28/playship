@@ -10,7 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"path/filepath"
+	"path"
 	"regexp"
 	"sort"
 	"strings"
@@ -140,7 +140,7 @@ that are no longer on Google Play are left alone, and listed.`,
 					if err := writePrivateFile(sub, name, append(data, '\n')); err != nil {
 						return err
 					}
-					written = append(written, filepath.Join(kind.dir, name))
+					written = append(written, path.Join(kind.dir, name))
 				}
 				local, err := catalogLocalNames(root, kind.dir)
 				if err != nil {
@@ -148,7 +148,7 @@ that are no longer on Google Play are left alone, and listed.`,
 				}
 				for _, id := range local {
 					if _, ok := remote[kind.dir][id]; !ok {
-						a.notef("%s: not on Google Play; left as it is.", filepath.Join(kind.dir, id+".json"))
+						a.notef("%s: not on Google Play; left as it is.", path.Join(kind.dir, id+".json"))
 					}
 				}
 			}
@@ -352,7 +352,7 @@ func catalogLocal(dir, pkg string) (map[string]map[string]play.Object, error) {
 			return nil, err
 		}
 		for _, id := range ids {
-			name := filepath.Join(kind.dir, id+".json")
+			name := path.Join(kind.dir, id+".json")
 			data, err := root.ReadFile(name)
 			if err != nil {
 				return nil, usagef("cannot read %s: %v", name, err)

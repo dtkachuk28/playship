@@ -3,6 +3,7 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -28,8 +29,12 @@ func TestCatalogPull(t *testing.T) {
 	if err != nil || !strings.Contains(string(data), `"title": "Premium"`) {
 		t.Fatalf("premium.json = %s (%v)", data, err)
 	}
-	if info, _ := os.Stat(filepath.Join(dir, "products", "coins.json")); info == nil || info.Mode().Perm() != 0o600 {
-		t.Errorf("coins.json mode = %v", info)
+	info, err := os.Stat(filepath.Join(dir, "products", "coins.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
+		t.Errorf("coins.json mode = %v", info.Mode())
 	}
 	// A file for an item no longer on Google Play is kept, and named.
 	if _, err := os.Stat(filepath.Join(dir, "products", "old.json")); err != nil || !strings.Contains(res.stderr, "products/old.json: not on Google Play") {
