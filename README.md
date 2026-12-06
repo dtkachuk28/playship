@@ -111,6 +111,7 @@ Track names come from your app, so run `playship tracks list` to see them. The e
 | Halt, resume or finish a rollout | `playship releases halt` / `resume` / `complete --track production --confirm` |
 | See which countries a track is available in | `playship tracks availability --track production` |
 | See whether a release is in review | `playship releases status --track production` |
+| Get the next unused version code for a CI build | `playship releases next-version-code` |
 | Wait in CI until a release is live | `playship releases wait --track production --timeout 2h` |
 | Attach a main or patch expansion file (.obb) to an APK | `playship expansion-files upload --version-code 42 --type main --file main.obb --confirm` |
 | Download the universal APK Google Play built and signed from a bundle | `playship generated-apks download --version-code 42 --universal --out app.apk` |

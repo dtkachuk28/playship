@@ -115,6 +115,7 @@ Every command also documents itself: `playship <command> --help`.
   - [`playship releases complete`](#playship-releases-complete): Roll a release out to all users
   - [`playship releases create`](#playship-releases-create): Create a release from builds that are already uploaded
   - [`playship releases halt`](#playship-releases-halt): Halt a release so it is no longer served to new users
+  - [`playship releases next-version-code`](#playship-releases-next-version-code): Print the next unused version code
   - [`playship releases promote`](#playship-releases-promote): Release a build from one track on another track
   - [`playship releases resume`](#playship-releases-resume): Resume a halted release
   - [`playship releases rollout`](#playship-releases-rollout): Change the fraction of a staged rollout
@@ -2156,6 +2157,31 @@ playship releases halt --track production --confirm
 | `--error-if-in-review` | fail instead of cancelling changes that are already in review |
 | `--track string` | track identifier |
 | `--version-code string` | select the release containing this version code |
+
+### playship releases next-version-code
+
+Print the highest version code Google Play has for the app, and the next
+one, for a CI build to use. Google Play refuses a version code it has
+seen before, so this counts every release on every track and every
+uploaded app bundle and APK, released or not.
+
+This opens a temporary edit to read, as other reads do; run it before
+the build, not while another playship command is running for the app.
+
+```
+playship releases next-version-code [flags]
+```
+
+Examples:
+
+```bash
+playship releases next-version-code
+./gradlew bundleRelease -PversionCode=$(playship releases next-version-code -o json | jq -r .nextVersionCode)
+```
+
+| Flag | Description |
+| --- | --- |
+| `--edit string` | read from this open edit instead of the live app state |
 
 ### playship releases promote
 
