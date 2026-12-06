@@ -87,7 +87,7 @@ Every tool takes an optional `package`. Results are Google's JSON responses: the
 | --- | --- |
 | Account | `auth_status`, `users_list` |
 | Reports | `reports_list` |
-| Releases, read | `tracks_list`, `releases_status`, `bundles_list` |
+| Releases, read | `tracks_list`, `releases_status`, `bundles_list`, `generated_apks_list` |
 | Releases, change | `publish`, `releases_create`, `releases_promote`, `releases_rollout`, `releases_halt`, `releases_resume`, `releases_complete` |
 | Store listing, read | `listings_list`, `listings_get`, `details_get`, `images_list` |
 | Store listing, change | `listings_update`, `images_upload`, `metadata_push` |

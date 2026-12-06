@@ -222,6 +222,7 @@ Get started:
 		newPublishCmd(a),
 		newBundlesCmd(a),
 		newApksCmd(a),
+		newGeneratedAPKsCmd(a),
 		newInternalSharingCmd(a),
 		newListingsCmd(a),
 		newMetadataCmd(a),

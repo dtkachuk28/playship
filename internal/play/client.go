@@ -193,6 +193,9 @@ func (c *Client) send(req *http.Request) (int, []byte, error) {
 	if req.Body != nil && req.Body != http.NoBody && req.Header.Get("Content-Type") != "application/json" {
 		timeout = uploadTimeout // a simple media upload
 	}
+	if req.URL.Query().Get("alt") == "media" {
+		timeout = uploadTimeout // a file download, such as an APK or a report
+	}
 	ctx, cancel := context.WithTimeout(req.Context(), timeout)
 	defer cancel()
 	resp, err := c.HTTP.Do(req.WithContext(ctx))
