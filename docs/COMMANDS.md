@@ -689,7 +689,11 @@ testers. Shared builds skip review and do not need a new version code.
 
 ### playship internal-sharing upload
 
-Upload a build and print its download URL
+Upload a build to internal app sharing and print its download URL. The
+build is shared as soon as it is uploaded, and anyone who has the link
+and is an internal app sharing tester can install it, so this requires
+--confirm. There is no dry run: Google Play has nothing to validate
+without sharing the build.
 
 ```
 playship internal-sharing upload [flags]
@@ -698,13 +702,14 @@ playship internal-sharing upload [flags]
 Examples:
 
 ```bash
-playship internal-sharing upload --aab app-release.aab | jq -r .downloadUrl
+playship internal-sharing upload --aab app-release.aab --confirm | jq -r .downloadUrl
 ```
 
 | Flag | Description |
 | --- | --- |
 | `--aab string` | path to an .aab file |
 | `--apk string` | path to an .apk file |
+| `--confirm` | upload and share the build |
 
 ### playship listings
 
@@ -1203,11 +1208,13 @@ Examples:
 
 ```bash
 playship purchases products get --token <purchase token>
+playship purchases products get --token-file token.txt
 ```
 
 | Flag | Description |
 | --- | --- |
 | `--token string` | purchase token |
+| `--token-file string` | read the purchase token from this file, or from standard input with - |
 
 ### playship purchases subscriptions
 
@@ -1241,6 +1248,7 @@ playship purchases subscriptions cancel --token <purchase token> --type USER_REQ
 | --- | --- |
 | `--confirm` | cancel the subscription |
 | `--token string` | purchase token |
+| `--token-file string` | read the purchase token from this file, or from standard input with - |
 | `--type string` | USER_REQUESTED_STOP_RENEWALS or DEVELOPER_REQUESTED_STOP_PAYMENTS |
 
 ### playship purchases subscriptions get
@@ -1255,11 +1263,13 @@ Examples:
 
 ```bash
 playship purchases subscriptions get --token <purchase token>
+playship purchases subscriptions get --token-file - < token.txt
 ```
 
 | Flag | Description |
 | --- | --- |
 | `--token string` | purchase token |
+| `--token-file string` | read the purchase token from this file, or from standard input with - |
 
 ### playship purchases subscriptions revoke
 
@@ -1288,6 +1298,7 @@ playship purchases subscriptions revoke --token <purchase token> --refund prorat
 | `--item-product-id string` | revoke only this item of a subscription with add-ons |
 | `--refund string` | how much to refund: full or prorated |
 | `--token string` | purchase token |
+| `--token-file string` | read the purchase token from this file, or from standard input with - |
 
 ### playship purchases voided
 
@@ -1611,6 +1622,10 @@ Report types:
 Download report files into a directory, each under its own file name.
 Choose them with --type and --month, as for `playship reports list`, or name
 them with --object.
+
+The files hold private data, such as sales and earnings, so each is saved
+readable by you only, and a --dir that does not exist yet is created the
+same way.
 
 Play Console's CSV reports are encoded as UTF-16, which many tools do not
 read. --utf8 converts them to UTF-8 on the way; other files, such as the

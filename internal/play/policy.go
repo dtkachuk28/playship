@@ -112,5 +112,5 @@ func (p Policy) Check(method, path string) error {
 	case inEdit:
 		return &PolicyError{Policy: p, Action: "changing an edit is not reading"}
 	}
-	return &PolicyError{Policy: p, Action: fmt.Sprintf("%s %s takes effect on Google Play at once", method, path)}
+	return &PolicyError{Policy: p, Action: fmt.Sprintf("%s %s takes effect on Google Play at once", method, RedactPath(path))}
 }

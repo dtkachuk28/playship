@@ -15,6 +15,7 @@ package metadata
 import (
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -52,11 +53,16 @@ func ReadListings(dir string) ([]Listing, error) {
 	if err != nil {
 		return nil, err
 	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, fmt.Errorf("read metadata directory: %w", err)
+	}
+	defer root.Close()
 	var out []Listing
 	for _, lang := range langs {
 		l := Listing{Language: lang, Fields: map[string]string{}}
 		for file, field := range ListingFiles {
-			text, ok, err := readText(filepath.Join(dir, lang, file))
+			text, ok, err := readText(root, filepath.Join(lang, file))
 			if err != nil {
 				return nil, err
 			}
@@ -78,8 +84,17 @@ func WriteListing(dir string, l Listing) error {
 	if !languageDir.MatchString(l.Language) {
 		return fmt.Errorf("refusing to write listing: %q is not a valid language tag", l.Language)
 	}
-	langDir := filepath.Join(dir, l.Language)
-	if err := os.MkdirAll(langDir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	// Everything below dir is written through a Root, so a symbolic link
+	// in the directory cannot send a write outside it.
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	if err := root.MkdirAll(l.Language, 0o755); err != nil {
 		return err
 	}
 	for file, field := range ListingFiles {
@@ -87,7 +102,7 @@ func WriteListing(dir string, l Listing) error {
 		if !ok {
 			continue
 		}
-		if err := os.WriteFile(filepath.Join(langDir, file), []byte(text+"\n"), 0o644); err != nil {
+		if err := root.WriteFile(filepath.Join(l.Language, file), []byte(text+"\n"), 0o644); err != nil {
 			return err
 		}
 	}
@@ -111,7 +126,12 @@ type Note struct {
 // falling back to default.txt. The third is the one the
 // r0adkll/upload-google-play action reads from its whatsNewDirectory.
 func ReadReleaseNotes(dir string, versionCodes []string) ([]Note, error) {
-	entries, err := os.ReadDir(dir)
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, fmt.Errorf("read release notes: %w", err)
+	}
+	defer root.Close()
+	entries, err := fs.ReadDir(root.FS(), ".")
 	if err != nil {
 		return nil, fmt.Errorf("read release notes: %w", err)
 	}
@@ -120,7 +140,7 @@ func ReadReleaseNotes(dir string, versionCodes []string) ([]Note, error) {
 		name := e.Name()
 		switch {
 		case !e.IsDir() && strings.HasSuffix(name, ".txt") && languageDir.MatchString(strings.TrimSuffix(name, ".txt")):
-			text, ok, err := readText(filepath.Join(dir, name))
+			text, ok, err := readText(root, name)
 			if err != nil {
 				return nil, err
 			}
@@ -128,7 +148,7 @@ func ReadReleaseNotes(dir string, versionCodes []string) ([]Note, error) {
 				notes = append(notes, Note{Language: strings.TrimSuffix(name, ".txt"), Text: text})
 			}
 		case !e.IsDir() && strings.HasPrefix(name, whatsNewPrefix) && languageDir.MatchString(strings.TrimPrefix(name, whatsNewPrefix)):
-			text, ok, err := readText(filepath.Join(dir, name))
+			text, ok, err := readText(root, name)
 			if err != nil {
 				return nil, err
 			}
@@ -138,7 +158,7 @@ func ReadReleaseNotes(dir string, versionCodes []string) ([]Note, error) {
 		case e.IsDir() && languageDir.MatchString(name):
 			candidates := append(append([]string{}, versionCodes...), "default")
 			for _, c := range candidates {
-				text, ok, err := readText(filepath.Join(dir, name, "changelogs", c+".txt"))
+				text, ok, err := readText(root, filepath.Join(name, "changelogs", c+".txt"))
 				if err != nil {
 					return nil, err
 				}
@@ -172,15 +192,45 @@ func Languages(dir string) ([]string, error) {
 	return langs, nil
 }
 
-// readText reads a text file, trimming trailing line breaks. ok is false
-// when the file does not exist.
-func readText(path string) (text string, ok bool, err error) {
-	data, err := os.ReadFile(path)
+// readText reads a text file below root, trimming trailing line breaks. ok
+// is false when the file does not exist.
+func readText(root *os.Root, name string) (text string, ok bool, err error) {
+	data, ok, err := readRegular(root, name)
+	return strings.TrimRight(string(data), "\r\n"), ok, err
+}
+
+// readRegular reads a file below root. ok is false when the file does not
+// exist.
+//
+// What is read is sent to Google Play, so it must be the file it appears to
+// be: a symbolic link or a device is refused, and the Root refuses any path
+// that leads outside it, through a linked directory or otherwise.
+func readRegular(root *os.Root, name string) (data []byte, ok bool, err error) {
+	shown := filepath.Join(root.Name(), name)
+	info, err := root.Lstat(name)
 	if errors.Is(err, fs.ErrNotExist) {
-		return "", false, nil
+		return nil, false, nil
 	}
 	if err != nil {
-		return "", false, err
+		return nil, false, err
 	}
-	return strings.TrimRight(string(data), "\r\n"), true, nil
+	if !info.Mode().IsRegular() {
+		return nil, false, fmt.Errorf("%s is not a regular file; symbolic links and special files are not read", shown)
+	}
+	f, err := root.OpenFile(name, os.O_RDONLY, 0)
+	if err != nil {
+		return nil, false, err
+	}
+	defer f.Close()
+	// Check again what was opened, in case the file was swapped meanwhile.
+	if info, err := f.Stat(); err != nil {
+		return nil, false, err
+	} else if !info.Mode().IsRegular() {
+		return nil, false, fmt.Errorf("%s is not a regular file; symbolic links and special files are not read", shown)
+	}
+	data, err = io.ReadAll(f)
+	if err != nil {
+		return nil, false, err
+	}
+	return data, true, nil
 }

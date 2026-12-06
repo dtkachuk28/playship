@@ -2,9 +2,8 @@ version: 2
 
 project_name: playship
 
-before:
-  hooks:
-    - go mod tidy
+# No before hooks: the release builds the tagged tree exactly as it is.
+# `make check` in CI already fails when go.mod is not tidy.
 
 builds:
   - id: playship

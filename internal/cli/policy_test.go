@@ -53,7 +53,7 @@ func writeAttempts(t *testing.T) map[string][]string {
 		"stage in an explicit edit":           {"listings", "update", "--language", "en-US", "--title", "T", "--edit", "e1"},
 		"edits commit":                        {"edits", "commit", "--edit", "e1", "--confirm"},
 		"reviews reply":                       {"reviews", "reply", "--review-id", "r1", "--text", "Thanks", "--confirm"},
-		"internal-sharing upload":             {"internal-sharing", "upload", "--aab", aab},
+		"internal-sharing upload":             {"internal-sharing", "upload", "--aab", aab, "--confirm"},
 		"subscriptions create":                {"subscriptions", "create", "--file", product, "--regions-version", "2026/01", "--confirm"},
 		"subscriptions update":                {"subscriptions", "update", "--file", product, "--regions-version", "2026/01", "--confirm"},
 		"subscriptions delete":                {"subscriptions", "delete", "--product-id", "premium", "--confirm"},
@@ -273,10 +273,5 @@ func TestPolicyTestsCoverEveryWritingCommand(t *testing.T) {
 	walk(NewRootCmd("test", Streams{}))
 	if len(missing) > 0 {
 		t.Errorf("commands with --confirm that the policy tests do not exercise: %s", strings.Join(missing, ", "))
-	}
-	// internal-sharing upload writes without a --confirm flag; it must stay
-	// covered by name.
-	if !covered["internal-sharing upload"] {
-		t.Error("internal-sharing upload is not covered")
 	}
 }

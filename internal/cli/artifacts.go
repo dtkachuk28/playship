@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"os"
@@ -39,8 +40,13 @@ func (a *app) uploadFile(ctx context.Context, c *play.Client, apiPath string, qu
 	if info.Size() == 0 {
 		return nil, usagef("%s is empty", file)
 	}
-	name := filepath.Base(file)
-	a.notef("Uploading %s (%s)...", name, humanSize(info.Size()))
+	return a.upload(ctx, c, apiPath, query, contentType, filepath.Base(file), f, info.Size())
+}
+
+// upload sends size bytes from r, showing progress on a terminal. name is
+// what the progress note calls it.
+func (a *app) upload(ctx context.Context, c *play.Client, apiPath string, query url.Values, contentType, name string, r io.ReaderAt, size int64) (json.RawMessage, error) {
+	a.notef("Uploading %s (%s)...", name, humanSize(size))
 	var progress play.ProgressFunc
 	if a.IsTerminal {
 		progress = func(sent, total int64) {
@@ -50,7 +56,7 @@ func (a *app) uploadFile(ctx context.Context, c *play.Client, apiPath string, qu
 			}
 		}
 	}
-	return c.Upload(ctx, apiPath, query, contentType, f, info.Size(), progress)
+	return c.Upload(ctx, apiPath, query, contentType, r, size, progress)
 }
 
 func humanSize(n int64) string {
@@ -200,14 +206,28 @@ func newInternalSharingCmd(a *app) *cobra.Command {
 testers. Shared builds skip review and do not need a new version code.`)
 
 	var aab, apk string
+	var confirm bool
 	upload := &cobra.Command{
-		Use:     "upload",
-		Short:   "Upload a build and print its download URL",
-		Example: "  playship internal-sharing upload --aab app-release.aab | jq -r .downloadUrl",
+		Use:   "upload",
+		Short: "Upload a build and print its download URL",
+		Long: `Upload a build to internal app sharing and print its download URL. The
+build is shared as soon as it is uploaded, and anyone who has the link
+and is an internal app sharing tester can install it, so this requires
+--confirm. There is no dry run: Google Play has nothing to validate
+without sharing the build.`,
+		Example: "  playship internal-sharing upload --aab app-release.aab --confirm | jq -r .downloadUrl",
 		Args:    noArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			kind, file, contentType, err := pickArtifact(aab, apk)
 			if err != nil {
+				return err
+			}
+			if !confirm {
+				return usagef("this shares the build with testers at once; pass --confirm to upload it")
+			}
+			// Say no before reading the file; the client would refuse
+			// the request anyway.
+			if err := a.requireApply("uploading to internal app sharing shares the build at once"); err != nil {
 				return err
 			}
 			pkg, err := a.packageName()
@@ -229,6 +249,7 @@ testers. Shared builds skip review and do not need a new version code.`)
 	}
 	upload.Flags().StringVar(&aab, "aab", "", "path to an .aab file")
 	upload.Flags().StringVar(&apk, "apk", "", "path to an .apk file")
+	upload.Flags().BoolVar(&confirm, "confirm", false, "upload and share the build")
 	cmd.AddCommand(upload)
 	return cmd
 }

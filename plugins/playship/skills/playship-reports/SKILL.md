@@ -37,7 +37,7 @@ playship reports download --object <full object name from the list> --dir report
 
 - **Always pass `--utf8` for CSV reports.** Play Console writes them as UTF-16, which most tools do not read; `--utf8` converts them on the way.
 - Sales and earnings reports are zip files and are saved as they are.
-- Download into a directory of its own, and keep it out of version control: the files hold the app's business data.
+- Download into a directory of its own, and keep it out of version control: the files hold the app's business data. playship saves each file readable by the user only, and creates a missing directory the same way; it does not change the permissions of a directory that already exists.
 
 ## Read the files
 

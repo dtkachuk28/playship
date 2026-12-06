@@ -135,6 +135,47 @@ func TestSplitStore(t *testing.T) {
 	}
 }
 
+// failingItems fails every write after the first few.
+type failingItems struct {
+	*memoryItems
+	writesLeft int
+}
+
+func (f *failingItems) setItem(name string, secret []byte) error {
+	if f.writesLeft == 0 {
+		return errors.New("keychain is locked")
+	}
+	f.writesLeft--
+	return f.memoryItems.setItem(name, secret)
+}
+
+// A write that fails part way leaves no pieces of the key in the keychain,
+// and a key too large to store does not remove the one that is there.
+func TestSplitStoreFailedSet(t *testing.T) {
+	for writes := 0; writes <= 3; writes++ {
+		items := &failingItems{memoryItems: &memoryItems{limit: 2560, items: map[string][]byte{}}, writesLeft: writes}
+		s := splitStore{items: items}
+		if err := s.Set("default", bytes.Repeat([]byte("k"), 3*partSize)); err == nil {
+			t.Fatalf("%d writes: Set succeeded", writes)
+		}
+		if len(items.items) != 0 {
+			t.Errorf("%d writes allowed: items left behind: %d", writes, len(items.items))
+		}
+	}
+
+	items := &memoryItems{limit: 2560, items: map[string][]byte{}}
+	s := splitStore{items: items}
+	if err := s.Set("default", []byte("old key")); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Set("default", bytes.Repeat([]byte("k"), (maxParts+1)*partSize)); err == nil {
+		t.Fatal("an oversized key was accepted")
+	}
+	if got, err := s.Get("default"); err != nil || string(got) != "old key" {
+		t.Errorf("after an oversized key: %q, %v", got, err)
+	}
+}
+
 // The real keychain is only touched on request: it belongs to the person
 // running the tests. Run with PLAYSHIP_TEST_KEYCHAIN=1 on macOS, Windows,
 // or a Linux session with a Secret Service. CI does, on all three.

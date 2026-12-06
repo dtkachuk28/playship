@@ -3,6 +3,7 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -162,4 +163,50 @@ func TestReportsUseCloudStorage(t *testing.T) {
 	}
 	publishing.assertCalls()
 	storage.assertCalls(bucketRoute)
+}
+
+// Reports hold sales, earnings and reviews: a directory made for them and
+// the files saved are the owner's only, and a link where a report goes is
+// replaced, not written through.
+func TestReportsDownloadIsPrivate(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Unix permissions")
+	}
+	f, srv := newFakePlay(t)
+	f.on("GET /storage/v1/b/"+testBucket+"/o/"+installsFile, 200, "Date,Installs\n")
+	dir := filepath.Join(t.TempDir(), "reports")
+	name := "installs_com.example.app_202611_country.csv"
+
+	if res := run(t, srv, "reports", "download", "--bucket", testBucket, "--object", installsFile, "--dir", dir); res.code != ExitOK {
+		t.Fatalf("exit %d: %s", res.code, res.stderr)
+	}
+	if info, err := os.Stat(dir); err != nil || info.Mode().Perm() != 0o700 {
+		t.Errorf("directory mode = %v, %v", info.Mode().Perm(), err)
+	}
+	if info, err := os.Stat(filepath.Join(dir, name)); err != nil || info.Mode().Perm() != 0o600 {
+		t.Errorf("file mode = %v, %v", info.Mode().Perm(), err)
+	}
+
+	outside := filepath.Join(t.TempDir(), "elsewhere.csv")
+	if err := os.WriteFile(outside, []byte("mine"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(dir, name)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(dir, name)); err != nil {
+		t.Fatal(err)
+	}
+	if res := run(t, srv, "reports", "download", "--bucket", testBucket, "--object", installsFile, "--dir", dir); res.code != ExitOK {
+		t.Fatalf("exit %d: %s", res.code, res.stderr)
+	}
+	if data, _ := os.ReadFile(outside); string(data) != "mine" {
+		t.Errorf("the link's target was overwritten: %q", data)
+	}
+	if info, err := os.Lstat(filepath.Join(dir, name)); err != nil || !info.Mode().IsRegular() || info.Mode().Perm() != 0o600 {
+		t.Errorf("saved file = %v, %v", info.Mode(), err)
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 1 {
+		t.Errorf("files left in the directory: %d", len(entries))
+	}
 }

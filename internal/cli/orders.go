@@ -3,8 +3,10 @@ package cli
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -154,17 +156,72 @@ not commands here; `+"`playship api`"+` can call them.
 	return cmd
 }
 
+// purchaseToken is a purchase token given on the command line or, so that
+// it stays out of the process list and shell history, read from a file or
+// standard input.
+type purchaseToken struct{ value, file string }
+
+func (t *purchaseToken) register(cmd *cobra.Command) {
+	cmd.Flags().StringVar(&t.value, "token", "", "purchase token")
+	cmd.Flags().StringVar(&t.file, "token-file", "", "read the purchase token from this file, or from standard input with -")
+}
+
+// read returns the token, checked before any network call.
+func (t *purchaseToken) read(a *app) (string, error) {
+	switch {
+	case t.value != "" && t.file != "":
+		return "", usagef("pass either --token or --token-file, not both")
+	case t.value != "":
+		return t.value, nil
+	case t.file == "":
+		return "", usagef("--token or --token-file is required")
+	}
+	var data []byte
+	var err error
+	if t.file == "-" {
+		data, err = io.ReadAll(io.LimitReader(a.In, maxTokenFile))
+	} else {
+		data, err = readLimited(t.file, maxTokenFile)
+	}
+	if err != nil {
+		return "", usagef("cannot read --token-file: %v", err)
+	}
+	token := strings.TrimSpace(string(data))
+	switch {
+	case token == "":
+		return "", usagef("--token-file is empty")
+	case strings.ContainsAny(token, " \t\r\n/?#"):
+		return "", usagef("--token-file must hold one purchase token and nothing else")
+	}
+	return token, nil
+}
+
+// maxTokenFile bounds what --token-file reads. Purchase tokens are a few
+// hundred characters.
+const maxTokenFile = 64 << 10
+
+func readLimited(name string, limit int64) ([]byte, error) {
+	f, err := os.Open(name)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return io.ReadAll(io.LimitReader(f, limit))
+}
+
 func newPurchasesProductCmd(a *app) *cobra.Command {
 	cmd := group("products", "Look up one-time product purchases", `Look up purchases of one-time products.`)
-	var token string
+	var token purchaseToken
 	get := &cobra.Command{
-		Use:     "get",
-		Short:   "Show a one-time product purchase",
-		Example: `  playship purchases products get --token <purchase token>`,
-		Args:    noArgs,
+		Use:   "get",
+		Short: "Show a one-time product purchase",
+		Example: `  playship purchases products get --token <purchase token>
+  playship purchases products get --token-file token.txt`,
+		Args: noArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if token == "" {
-				return usagef("--token is required")
+			token, err := token.read(a)
+			if err != nil {
+				return err
 			}
 			pkg, err := a.packageName()
 			if err != nil {
@@ -181,7 +238,7 @@ func newPurchasesProductCmd(a *app) *cobra.Command {
 			return a.print(raw, nil)
 		},
 	}
-	get.Flags().StringVar(&token, "token", "", "purchase token")
+	token.register(get)
 	cmd.AddCommand(get)
 	return cmd
 }
@@ -203,15 +260,17 @@ func newPurchasesSubscriptionCmd(a *app) *cobra.Command {
 		return play.AppPath(pkg, "purchases", "subscriptionsv2", "tokens", token)
 	}
 
-	var getToken string
+	var getToken purchaseToken
 	get := &cobra.Command{
-		Use:     "get",
-		Short:   "Show a subscription purchase",
-		Example: `  playship purchases subscriptions get --token <purchase token>`,
-		Args:    noArgs,
+		Use:   "get",
+		Short: "Show a subscription purchase",
+		Example: `  playship purchases subscriptions get --token <purchase token>
+  playship purchases subscriptions get --token-file - < token.txt`,
+		Args: noArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if getToken == "" {
-				return usagef("--token is required")
+			token, err := getToken.read(a)
+			if err != nil {
+				return err
 			}
 			pkg, err := a.packageName()
 			if err != nil {
@@ -221,16 +280,17 @@ func newPurchasesSubscriptionCmd(a *app) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			raw, err := c.Do(cmd.Context(), http.MethodGet, subscriptionPath(pkg, getToken), nil, nil)
+			raw, err := c.Do(cmd.Context(), http.MethodGet, subscriptionPath(pkg, token), nil, nil)
 			if err != nil {
 				return err
 			}
 			return a.print(raw, nil)
 		},
 	}
-	get.Flags().StringVar(&getToken, "token", "", "purchase token")
+	getToken.register(get)
 
-	var cancelToken, cancelType string
+	var cancelToken purchaseToken
+	var cancelType string
 	var cancelConfirm bool
 	cancel := &cobra.Command{
 		Use:   "cancel",
@@ -245,8 +305,9 @@ Requires --confirm.`,
 		Example: `  playship purchases subscriptions cancel --token <purchase token> --type USER_REQUESTED_STOP_RENEWALS --confirm`,
 		Args:    noArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if cancelToken == "" {
-				return usagef("--token is required")
+			token, err := cancelToken.read(a)
+			if err != nil {
+				return err
 			}
 			kind := strings.ToUpper(strings.TrimSpace(cancelType))
 			if _, ok := cancellationTypes[kind]; !ok {
@@ -263,7 +324,7 @@ Requires --confirm.`,
 			if err != nil {
 				return err
 			}
-			raw, err := c.Do(cmd.Context(), http.MethodPost, subscriptionPath(pkg, cancelToken)+":cancel", nil,
+			raw, err := c.Do(cmd.Context(), http.MethodPost, subscriptionPath(pkg, token)+":cancel", nil,
 				play.Object{"cancellationContext": play.Object{"cancellationType": kind}})
 			if err != nil {
 				return err
@@ -271,11 +332,12 @@ Requires --confirm.`,
 			return a.print(nonEmpty(raw), nil)
 		},
 	}
-	cancel.Flags().StringVar(&cancelToken, "token", "", "purchase token")
+	cancelToken.register(cancel)
 	cancel.Flags().StringVar(&cancelType, "type", "", "USER_REQUESTED_STOP_RENEWALS or DEVELOPER_REQUESTED_STOP_PAYMENTS")
 	cancel.Flags().BoolVar(&cancelConfirm, "confirm", false, "cancel the subscription")
 
-	var revokeToken, refundKind, itemProduct string
+	var revokeToken purchaseToken
+	var refundKind, itemProduct string
 	var revokeConfirm bool
 	revoke := &cobra.Command{
 		Use:   "revoke",
@@ -291,8 +353,9 @@ instead. Requires --confirm.`,
 		Example: `  playship purchases subscriptions revoke --token <purchase token> --refund prorated --confirm`,
 		Args:    noArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if revokeToken == "" {
-				return usagef("--token is required")
+			token, err := revokeToken.read(a)
+			if err != nil {
+				return err
 			}
 			var context play.Object
 			switch {
@@ -318,7 +381,7 @@ instead. Requires --confirm.`,
 			if err != nil {
 				return err
 			}
-			raw, err := c.Do(cmd.Context(), http.MethodPost, subscriptionPath(pkg, revokeToken)+":revoke", nil,
+			raw, err := c.Do(cmd.Context(), http.MethodPost, subscriptionPath(pkg, token)+":revoke", nil,
 				play.Object{"revocationContext": context})
 			if err != nil {
 				return err
@@ -326,7 +389,7 @@ instead. Requires --confirm.`,
 			return a.print(nonEmpty(raw), nil)
 		},
 	}
-	revoke.Flags().StringVar(&revokeToken, "token", "", "purchase token")
+	revokeToken.register(revoke)
 	revoke.Flags().StringVar(&refundKind, "refund", "", "how much to refund: full or prorated")
 	revoke.Flags().StringVar(&itemProduct, "item-product-id", "", "revoke only this item of a subscription with add-ons")
 	revoke.Flags().BoolVar(&revokeConfirm, "confirm", false, "revoke the subscription")

@@ -1,10 +1,12 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"path/filepath"
 
 	"github.com/spf13/cobra"
 
@@ -278,7 +280,9 @@ on disk. Image types with no files on disk are left alone.`,
 							return nil, err
 						}
 						for _, f := range g.files {
-							if _, err := a.uploadFile(ctx, c, path, nil, f.ContentType, f.Path); err != nil {
+							// Upload the bytes that were read and hashed, not
+							// whatever the path holds now.
+							if _, err := a.upload(ctx, c, path, nil, f.ContentType, filepath.Base(f.Path), bytes.NewReader(f.Data), int64(len(f.Data))); err != nil {
 								return nil, fmt.Errorf("%s %s: %w", g.language, g.imageType, err)
 							}
 						}

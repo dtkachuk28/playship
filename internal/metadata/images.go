@@ -92,11 +92,15 @@ type ImageFile struct {
 	// SHA256 is the hex digest of the file, comparable with the sha256
 	// field of the API's Image resource.
 	SHA256 string
+	// Data is the file's content, as read and hashed. Upload this rather
+	// than opening Path again, so that what is sent is what was checked.
+	Data []byte
 }
 
 // LocalImages returns the images on disk for one language and image type,
 // in upload order. An empty result means there is nothing on disk for that
-// type.
+// type. Symbolic links and other files that are not regular files are
+// refused, and nothing outside dir is ever read.
 func LocalImages(dir, language, imageType string) ([]ImageFile, error) {
 	if !languageDir.MatchString(language) {
 		return nil, fmt.Errorf("%q is not a valid language tag", language)
@@ -104,52 +108,62 @@ func LocalImages(dir, language, imageType string) ([]ImageFile, error) {
 	if !validImageType(imageType) {
 		return nil, fmt.Errorf("unknown image type %q", imageType)
 	}
-	base := filepath.Join(dir, language, "images")
-	var paths []string
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	base := filepath.Join(language, "images")
+	var names []string // relative to dir
 	if isSingleImageType(imageType) {
 		for ext := range ImageContentTypes {
 			p := filepath.Join(base, imageType+ext)
-			if _, err := os.Stat(p); err == nil {
-				paths = append(paths, p)
+			if _, err := root.Lstat(p); err == nil {
+				names = append(names, p)
 			} else if !errors.Is(err, fs.ErrNotExist) {
 				return nil, err
 			}
 		}
-		if len(paths) > 1 {
-			sort.Strings(paths)
-			return nil, fmt.Errorf("%s takes one image, but found %d: %s", imageType, len(paths), strings.Join(paths, ", "))
+		if len(names) > 1 {
+			sort.Strings(names)
+			shown := make([]string, len(names))
+			for i, n := range names {
+				shown[i] = filepath.Join(dir, n)
+			}
+			return nil, fmt.Errorf("%s takes one image, but found %d: %s", imageType, len(names), strings.Join(shown, ", "))
 		}
 	} else {
-		entries, err := os.ReadDir(filepath.Join(base, imageType))
+		entries, err := fs.ReadDir(root.FS(), filepath.ToSlash(filepath.Join(base, imageType)))
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil, nil
 		}
 		if err != nil {
 			return nil, err
 		}
-		var names []string
+		var files []string
 		for _, e := range entries {
 			if !e.IsDir() && isImageFile(e.Name()) {
-				names = append(names, e.Name())
+				files = append(files, e.Name())
 			}
 		}
-		sortNatural(names)
-		for _, n := range names {
-			paths = append(paths, filepath.Join(base, imageType, n))
+		sortNatural(files)
+		for _, n := range files {
+			names = append(names, filepath.Join(base, imageType, n))
 		}
 	}
 
-	files := make([]ImageFile, 0, len(paths))
-	for _, p := range paths {
-		data, err := os.ReadFile(p)
+	files := make([]ImageFile, 0, len(names))
+	for _, n := range names {
+		data, _, err := readRegular(root, n)
 		if err != nil {
 			return nil, err
 		}
 		sum := sha256.Sum256(data)
 		files = append(files, ImageFile{
-			Path:        p,
-			ContentType: ImageContentTypes[strings.ToLower(filepath.Ext(p))],
+			Path:        filepath.Join(dir, n),
+			ContentType: ImageContentTypes[strings.ToLower(filepath.Ext(n))],
 			SHA256:      hex.EncodeToString(sum[:]),
+			Data:        data,
 		})
 	}
 	return files, nil
@@ -158,7 +172,8 @@ func LocalImages(dir, language, imageType string) ([]ImageFile, error) {
 // WriteImages makes the files on disk for one language and image type
 // match images exactly: it writes them in order and removes image files
 // left over from before. Only image files in that type's own location are
-// ever removed. It returns the paths written.
+// ever removed, and nothing outside dir is touched, whatever symbolic
+// links the directory holds. It returns the paths written.
 func WriteImages(dir, language, imageType string, images [][]byte) ([]string, error) {
 	if !languageDir.MatchString(language) {
 		return nil, fmt.Errorf("refusing to write images: %q is not a valid language tag", language)
@@ -166,7 +181,7 @@ func WriteImages(dir, language, imageType string, images [][]byte) ([]string, er
 	if !validImageType(imageType) {
 		return nil, fmt.Errorf("unknown image type %q", imageType)
 	}
-	base := filepath.Join(dir, language, "images")
+	base := filepath.Join(language, "images") // relative to dir
 	single := isSingleImageType(imageType)
 	if single && len(images) > 1 {
 		return nil, fmt.Errorf("%s takes one image, got %d", imageType, len(images))
@@ -187,17 +202,26 @@ func WriteImages(dir, language, imageType string, images [][]byte) ([]string, er
 		}
 	}
 
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return nil, err
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+
 	// Remove what was there.
 	if single {
 		for ext := range ImageContentTypes {
-			if err := os.Remove(filepath.Join(base, imageType+ext)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			if err := root.Remove(filepath.Join(base, imageType+ext)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 				return nil, err
 			}
 		}
-	} else if entries, err := os.ReadDir(target); err == nil {
+	} else if entries, err := fs.ReadDir(root.FS(), filepath.ToSlash(target)); err == nil {
 		for _, e := range entries {
 			if !e.IsDir() && isImageFile(e.Name()) {
-				if err := os.Remove(filepath.Join(target, e.Name())); err != nil {
+				if err := root.Remove(filepath.Join(target, e.Name())); err != nil {
 					return nil, err
 				}
 			}
@@ -213,15 +237,17 @@ func WriteImages(dir, language, imageType string, images [][]byte) ([]string, er
 	if !single {
 		dirToMake = target
 	}
-	if err := os.MkdirAll(dirToMake, 0o755); err != nil {
+	if err := root.MkdirAll(dirToMake, 0o755); err != nil {
 		return nil, err
 	}
+	paths := make([]string, len(images))
 	for i, data := range images {
-		if err := os.WriteFile(names[i], data, 0o644); err != nil {
+		if err := root.WriteFile(names[i], data, 0o644); err != nil {
 			return nil, err
 		}
+		paths[i] = filepath.Join(dir, names[i])
 	}
-	return names, nil
+	return paths, nil
 }
 
 // sortNatural orders names so that numbered files sort by number: 2.png
