@@ -224,6 +224,7 @@ Get started:
 		newApksCmd(a),
 		newGeneratedAPKsCmd(a),
 		newDeviceTierConfigsCmd(a),
+		newAppRecoveryCmd(a),
 		newInternalSharingCmd(a),
 		newListingsCmd(a),
 		newMetadataCmd(a),
