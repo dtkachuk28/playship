@@ -16,7 +16,7 @@ playship publish --aab app-release.aab --track production --rollout 0.1 \
 - **Errors that say what is wrong.** Google Play often answers with a terse message and a misleading status. playship recognises the common ones and prints the real cause and the next step; see [docs/ERRORS.md](docs/ERRORS.md).
 - **Faithful to the API.** JSON output is Google's response, unmodified, so the [API reference](https://developers.google.com/android-publisher/api-ref/rest) documents it.
 
-> **Status: early.** Every command is covered by tests against a fake API server. Against a live app, these have been verified: reads, dry runs, Android vitals, the price conversion, a committed store listing change (new screenshots and feature graphic, staged in one edit and committed), a committed release of a new build (an app bundle and its mapping file published to internal testing, promoted to closed testing and then to production at 100%, and followed through review with `releases status` and `releases wait`), looking up orders and voided purchases, and listing and downloading reports (install and store performance statistics, with and without `--utf8`). Not yet verified live: staged rollouts, halting and resuming a release, the sales and earnings reports, and the commands that change users, subscriptions, products, orders and purchases. Try `--dry-run` first and please [report](https://github.com/dtkachuk28/playship/issues) anything that behaves differently from Play Console.
+> **Status: early.** Every command is covered by tests against a fake API server. Against a live app, these have been verified: reads, dry runs, Android vitals, the price conversion, a committed store listing change (new screenshots and feature graphic, staged in one edit and committed), a committed release of a new build (an app bundle and its mapping file published to internal testing, promoted to closed testing and then to production at 100%, and followed through review with `releases status` and `releases wait`), a staged rollout on a testing track (created at 20%, halted, resumed, widened to 50% and completed), `--notes-dir`, looking up orders and voided purchases, reading a purchase token from `--token-file` (a file or standard input) with the token kept out of `--debug` output, the refusals of `internal-sharing upload` without `--confirm` and under the `dry-run` and `read-only` policies, and listing and downloading reports (install and store performance statistics, with and without `--utf8`). Not yet verified live: a successful `internal-sharing upload`, the sales and earnings reports, and the commands that change users, subscriptions, products, orders and purchases. Try `--dry-run` first and please [report](https://github.com/dtkachuk28/playship/issues) anything that behaves differently from Play Console.
 
 ## Install
 
@@ -24,6 +24,12 @@ playship publish --aab app-release.aab --track production --rollout 0.1 \
 
 ```bash
 brew install dtkachuk28/tap/playship
+```
+
+To upgrade, run `brew update` first: without it, Homebrew can report the installed version as the latest.
+
+```bash
+brew update && brew upgrade playship
 ```
 
 **Install script** (macOS, Linux, and Git Bash on Windows). Downloads the latest release for your machine, checks it against the release's published SHA-256 sums, and installs it to `~/.local/bin`. Nothing is installed if the check fails, and no `sudo` is used:
