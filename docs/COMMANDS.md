@@ -34,6 +34,10 @@ Every command also documents itself: `playship <command> --help`.
 - [`playship details`](#playship-details): Read and update app contact details
   - [`playship details get`](#playship-details-get): Show contact details and default language
   - [`playship details update`](#playship-details-update): Update contact details or the default language
+- [`playship device-tier-configs`](#playship-device-tier-configs): List and create device tier configs
+  - [`playship device-tier-configs create`](#playship-device-tier-configs-create): Create a device tier config from a JSON file
+  - [`playship device-tier-configs get`](#playship-device-tier-configs-get): Show one device tier config
+  - [`playship device-tier-configs list`](#playship-device-tier-configs-list): List device tier configs, newest first
 - [`playship edits`](#playship-edits): Work with edits, Google Play's change transactions
   - [`playship edits commit`](#playship-edits-commit): Commit an edit, making its changes live
   - [`playship edits create`](#playship-edits-create): Open a new edit
@@ -446,6 +450,82 @@ playship details update --contact-email support@example.com --confirm
 | `--dry-run` | validate the change with Google Play, then discard it |
 | `--edit string` | stage the change in this open edit instead of committing it |
 | `--error-if-in-review` | fail instead of cancelling changes that are already in review |
+
+### playship device-tier-configs
+
+List and create device tier configs. A config defines device groups (by
+RAM, system on chip or device model), the device tiers built from them,
+and user country sets. An app bundle targets them to deliver different
+assets to each tier or country set; see "Device targeting" in the Play
+Console help.
+
+Google Play keeps every config; there is no update or delete. A new
+config takes effect for app bundles uploaded after it is created.
+
+### playship device-tier-configs create
+
+Create a device tier config from a JSON file holding a DeviceTierConfig
+resource: deviceGroups, deviceTierSet and, optionally, userCountrySets.
+Google Play assigns the ID.
+
+A config cannot be changed or deleted once created, and there is no dry
+run, so this needs --confirm.
+
+```
+playship device-tier-configs create [flags]
+```
+
+Examples:
+
+```bash
+playship device-tier-configs get --config-id 1234567890 > tiers.json
+# edit tiers.json
+playship device-tier-configs create --file tiers.json --confirm
+```
+
+| Flag | Description |
+| --- | --- |
+| `--allow-unknown-devices` | accept device IDs that Play's device catalog does not know |
+| `--confirm` | create the config |
+| `--file string` | JSON file with the DeviceTierConfig, or - for standard input |
+
+### playship device-tier-configs get
+
+Show one device tier config
+
+```
+playship device-tier-configs get [flags]
+```
+
+Examples:
+
+```bash
+playship device-tier-configs get --config-id 1234567890
+```
+
+| Flag | Description |
+| --- | --- |
+| `--config-id string` | device tier config ID |
+
+### playship device-tier-configs list
+
+List device tier configs, newest first
+
+```
+playship device-tier-configs list [flags]
+```
+
+Examples:
+
+```bash
+playship device-tier-configs list --paginate
+```
+
+| Flag | Description |
+| --- | --- |
+| `--page-size int` | items per page (API default: 50) |
+| `--page-token string` | page token from a previous response's nextPageToken |
+| `--paginate` | fetch all pages and merge them |
 
 ### playship edits
 
