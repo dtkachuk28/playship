@@ -21,7 +21,7 @@ tracks carry a prefix, for example wear:production or tv:production.`
 func newTracksCmd(a *app) *cobra.Command {
 	cmd := group("tracks", "List and inspect release tracks",
 		"List and inspect an app's release tracks and the releases on them.\n\n"+trackHelp)
-	cmd.AddCommand(newTracksListCmd(a), newTracksGetCmd(a), newTracksCreateCmd(a))
+	cmd.AddCommand(newTracksListCmd(a), newTracksGetCmd(a), newTracksAvailabilityCmd(a), newTracksCreateCmd(a))
 	return cmd
 }
 
@@ -151,4 +151,60 @@ func rolloutCell(rel play.Object) string {
 		return "100%"
 	}
 	return ""
+}
+
+// Country availability is read through an edit; the API has no method to
+// change it.
+// https://developers.google.com/android-publisher/api-ref/rest/v3/edits.countryavailability
+func newTracksAvailabilityCmd(a *app) *cobra.Command {
+	var track string
+	flags := &editFlags{}
+	cmd := &cobra.Command{
+		Use:   "availability",
+		Short: "Show the countries where a track's releases are available",
+		Long: `Show the countries and regions where the releases on a track are
+available, whether they are available in the rest of the world, and
+whether the track uses the production track's countries.
+
+A track that syncs with production reports production's countries. A
+country is listed even if only some carriers in it are targeted. The
+table shortens a long country list; --output json has all of it. The
+internal testing track has no country availability.
+
+Google Play has no method to change country availability; change it in
+Play Console.`,
+		Example: "  playship tracks availability --track production",
+		Args:    noArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if err := requireTrack(track); err != nil {
+				return err
+			}
+			raw, err := a.withEdit(cmd.Context(), flags, func(ctx context.Context, c *play.Client, pkg, editID string) (json.RawMessage, error) {
+				return c.Do(ctx, http.MethodGet, play.EditPath(pkg, editID, "countryAvailability", track), nil, nil)
+			})
+			if err != nil {
+				return err
+			}
+			return a.print(raw, func(obj play.Object) *output.TableData {
+				var codes []string
+				for _, c := range play.Objects(obj, "countries") {
+					codes = append(codes, play.String(c, "countryCode"))
+				}
+				return &output.TableData{
+					Headers: []string{"TRACK", "SYNCED WITH PRODUCTION", "REST OF WORLD", "COUNTRIES"},
+					Rows:    [][]string{{track, yesNo(obj["syncWithProduction"] == true), yesNo(obj["restOfWorld"] == true), fmt.Sprintf("%d: %s", len(codes), strings.Join(codes, ", "))}},
+				}
+			})
+		},
+	}
+	cmd.Flags().StringVar(&track, "track", "", "track identifier")
+	flags.register(cmd, false)
+	return cmd
+}
+
+func yesNo(b bool) string {
+	if b {
+		return "yes"
+	}
+	return "no"
 }

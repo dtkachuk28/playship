@@ -109,6 +109,7 @@ Track names come from your app, so run `playship tracks list` to see them. The e
 | Promote a tested build | `playship releases promote --from internal --to production --rollout 0.05 --confirm` |
 | Widen a staged rollout | `playship releases rollout --track production --fraction 0.5 --confirm` |
 | Halt, resume or finish a rollout | `playship releases halt` / `resume` / `complete --track production --confirm` |
+| See which countries a track is available in | `playship tracks availability --track production` |
 | See whether a release is in review | `playship releases status --track production` |
 | Wait in CI until a release is live | `playship releases wait --track production --timeout 2h` |
 | Download the universal APK Google Play built and signed from a bundle | `playship generated-apks download --version-code 42 --universal --out app.apk` |
@@ -292,7 +293,7 @@ Not built yet, and good places to contribute:
 
 - System APKs, for apps preinstalled on devices
 - External transactions, for alternative and user choice billing
-- APK expansion files, and a command for a track's country availability
+- APK expansion files
 - App signing: enrolling an app and rotating its signing key
 
 Until a command exists, `playship api` can call any method directly.
