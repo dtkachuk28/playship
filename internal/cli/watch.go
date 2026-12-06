@@ -275,6 +275,9 @@ func (a *app) watchedRelease(ctx context.Context, track, versionCode string) ([]
 			return nil, err
 		}
 		rel, err = play.SelectRelease(current, versionCode, play.StatusInProgress)
+		if err != nil && versionCode == "" {
+			err = fmt.Errorf("%w; to watch a release that is not a staged rollout, select it with --version-code", err)
+		}
 		return nil, err
 	})
 	if err != nil {
