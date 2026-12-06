@@ -40,6 +40,9 @@ Every command also documents itself: `playship <command> --help`.
   - [`playship edits delete`](#playship-edits-delete): Abandon an edit and discard its changes
   - [`playship edits get`](#playship-edits-get): Show an edit and when it expires
   - [`playship edits validate`](#playship-edits-validate): Check that an edit can be committed
+- [`playship generated-apks`](#playship-generated-apks): List and download the APKs Google Play generated from a bundle
+  - [`playship generated-apks download`](#playship-generated-apks-download): Download one APK generated from an app bundle
+  - [`playship generated-apks list`](#playship-generated-apks-list): List the APKs generated from an app bundle
 - [`playship grants`](#playship-grants): Manage a user's access to one app
   - [`playship grants create`](#playship-grants-create): Give a user access to the app
   - [`playship grants delete`](#playship-grants-delete): Take away a user's access to the app
@@ -531,6 +534,62 @@ playship edits validate [<edit>] [flags]
 | Flag | Description |
 | --- | --- |
 | `--edit string` | edit ID (or pass it as the argument) |
+
+### playship generated-apks
+
+List and download the APKs that Google Play generated and signed from an
+uploaded app bundle: the universal APK, split APKs, standalone APKs for
+older devices, asset pack slices and recovery modules.
+
+They are signed with the app signing key, so they are the same files
+Google Play serves: useful for testing on a device, or for distribution
+outside Google Play.
+
+### playship generated-apks download
+
+Download one APK generated from an app bundle, by its download ID from
+"playship generated-apks list", or the universal APK with --universal.
+
+The file is written to --out through a temporary file that is renamed
+into place, so an interrupted download leaves no partial APK behind. It
+is readable by you only.
+
+```
+playship generated-apks download [flags]
+```
+
+Examples:
+
+```bash
+playship generated-apks download --version-code 21 --universal --out app-universal.apk
+playship generated-apks download --version-code 21 --download-id <id> --out base-arm64.apk
+```
+
+| Flag | Description |
+| --- | --- |
+| `--download-id string` | download ID from "playship generated-apks list" |
+| `--out string` | file to save the APK as |
+| `--universal` | download the universal APK |
+| `--version-code int` | version code of the app bundle |
+
+### playship generated-apks list
+
+List the APKs generated from an app bundle, grouped by the key they are
+signed with. Each has a download ID for "playship generated-apks download".
+
+```
+playship generated-apks list [flags]
+```
+
+Examples:
+
+```bash
+playship generated-apks list --version-code 21
+```
+
+| Flag | Description |
+| --- | --- |
+| `--version-code int` | version code of the app bundle |
 
 ### playship grants
 
