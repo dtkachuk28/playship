@@ -174,7 +174,7 @@ command fails with exit code 1, because nothing could be checked.`
 			if paginate && pageToken != "" {
 				return usagef("--paginate starts from the first page, so it cannot be combined with --page-token")
 			}
-			limit, hasLimit, err := parseLimit(failAbove)
+			limit, hasLimit, err := parseLimit("fail-above", failAbove)
 			if err != nil {
 				return err
 			}
@@ -341,16 +341,16 @@ func metricsTable(rows []play.MetricsRow, dimensions, metrics []string) *output.
 	return t
 }
 
-// parseLimit reads a --fail-above value: a plain number in the metric's own
-// unit, or a percentage.
-func parseLimit(s string) (limit float64, ok bool, err error) {
+// parseLimit reads a limit flag such as --fail-above: a plain number in the
+// metric's own unit, or a percentage.
+func parseLimit(flag, s string) (limit float64, ok bool, err error) {
 	if s == "" {
 		return 0, false, nil
 	}
 	number, percent := strings.CutSuffix(strings.TrimSpace(s), "%")
 	limit, err = strconv.ParseFloat(strings.TrimSpace(number), 64)
 	if err != nil || limit < 0 {
-		return 0, false, usagef("--fail-above %q is not a limit; want a number such as 0.0109, or a percentage such as 1.09%%", s)
+		return 0, false, usagef("--%s %q is not a limit; want a number such as 0.0109, or a percentage such as 1.09%%", flag, s)
 	}
 	if percent {
 		limit /= 100

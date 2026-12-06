@@ -30,6 +30,7 @@ A release has one of four statuses:
 	cmd.AddCommand(
 		newReleasesStatusCmd(a),
 		newReleasesWaitCmd(a),
+		newReleasesWatchCmd(a),
 		newReleasesNextVersionCodeCmd(a),
 		newReleasesCreateCmd(a),
 		newReleasesPromoteCmd(a),
@@ -356,7 +357,18 @@ func (a *app) changeRelease(cmd *cobra.Command, flags *editFlags, track, version
 	if err := a.checkTrackPolicy(track); err != nil {
 		return err
 	}
-	raw, err := a.withEdit(cmd.Context(), flags, func(ctx context.Context, c *play.Client, pkg, editID string) (json.RawMessage, error) {
+	raw, err := a.editRelease(cmd.Context(), flags, track, versionCode, statuses, change)
+	if err != nil {
+		return err
+	}
+	return a.print(raw, trackTable)
+}
+
+// editRelease reads the track in an edit, picks a release, changes it, and
+// sends only that release back. It returns the track as Google Play sent
+// it.
+func (a *app) editRelease(ctx context.Context, flags *editFlags, track, versionCode string, statuses []string, change func(play.Object) error) (json.RawMessage, error) {
+	return a.withEdit(ctx, flags, func(ctx context.Context, c *play.Client, pkg, editID string) (json.RawMessage, error) {
 		current, err := getTrack(ctx, c, pkg, editID, track)
 		if err != nil {
 			return nil, err
@@ -370,10 +382,6 @@ func (a *app) changeRelease(cmd *cobra.Command, flags *editFlags, track, version
 		}
 		return putTrack(ctx, c, pkg, editID, track, rel)
 	})
-	if err != nil {
-		return err
-	}
-	return a.print(raw, trackTable)
 }
 
 func rolloutFlags(cmd *cobra.Command, track, versionCode *string, flags *editFlags) {

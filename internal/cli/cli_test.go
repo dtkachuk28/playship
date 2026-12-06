@@ -302,6 +302,7 @@ func TestMutationsNeedConfirmation(t *testing.T) {
 		{"publish", "--aab", aab, "--track", "internal", "--edit", "e1", "--confirm"},
 		{"releases", "rollout", "--track", "production", "--fraction", "0.5"},
 		{"releases", "halt", "--track", "production"},
+		{"releases", "watch", "--track", "production", "--crash-rate-above", "1%", "--halt"},
 		{"releases", "create", "--track", "internal", "--version-code", "1"},
 		{"listings", "update", "--language", "en-US", "--title", "T"},
 		{"images", "delete", "--language", "en-US", "--type", "icon", "--all"},

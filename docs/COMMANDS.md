@@ -124,6 +124,7 @@ Every command also documents itself: `playship <command> --help`.
   - [`playship releases rollout`](#playship-releases-rollout): Change the fraction of a staged rollout
   - [`playship releases status`](#playship-releases-status): Show the review and publishing state of a track's releases
   - [`playship releases wait`](#playship-releases-wait): Wait until a release is approved or published
+  - [`playship releases watch`](#playship-releases-watch): Watch a staged rollout's crash and ANR rates, and halt it if they get too high
 - [`playship reports`](#playship-reports): List and download Play Console's bulk reports
   - [`playship reports download`](#playship-reports-download): Download report files
   - [`playship reports list`](#playship-reports-list): List the report files in the bucket
@@ -2430,6 +2431,72 @@ playship releases wait --track production --version-code 42 --until approved
 | `--track string` | track identifier |
 | `--until string` | state to wait for: published or approved |
 | `--version-code string` | watch the release containing this version code (default: the highest on the track) |
+
+### playship releases watch
+
+Check the crash and ANR rates of a track's staged rollout at intervals,
+and stop if a rate goes above its limit. With --halt, the release is
+halted at that point, so it reaches no more users.
+
+Limits are on the user-perceived rates, the ones Play Console's bad
+behaviour thresholds use (1.09% for crashes, 0.47% for ANRs overall):
+
+  --crash-rate-above   limit on userPerceivedCrashRate
+  --anr-rate-above     limit on userPerceivedAnrRate
+
+Give a limit as the metric's own value (0.0109) or with a percent sign
+(1.09%). Each check reads hourly data, in UTC, for the release's version
+codes only, and compares the newest hour Google Play has. --min-users skips
+an hour with fewer users than that, because one crash among ten users is
+a 10% crash rate.
+
+The release watched is the track's in-progress rollout unless
+--version-code selects another. The watch ends after --duration. Exit
+codes:
+
+  0   every limit was checked and none was exceeded
+  7   a limit was exceeded (and, with --halt, the release was halted)
+  1   a limit could never be checked: Google Play had no data, or too few
+      users, for the whole watch. No data is not a pass.
+
+Halting changes your app on Google Play, so --halt needs --confirm, or
+--dry-run to have Google Play validate the halt and discard it. Before
+the watch starts, the halt is rehearsed as a dry run, so a missing
+permission or a release that cannot be halted shows up at once and not
+hours later. The policy of the profile applies: under no-production,
+--halt is refused for the production track. Without --halt the command
+only reads.
+
+Data arrives an hour or more late, and Google Play leaves out hours with
+too few users, so a rollout to a small fraction may show nothing for a
+while. Run this in CI after "playship publish" or "playship releases
+rollout", with a duration that covers the time you want to watch.
+
+```
+playship releases watch [flags]
+```
+
+Examples:
+
+```bash
+playship releases watch --track production --crash-rate-above 1.09% --duration 24h
+
+playship releases watch --track production --crash-rate-above 1% \
+    --anr-rate-above 0.47% --min-users 500 --duration 48h --halt --confirm
+```
+
+| Flag | Description |
+| --- | --- |
+| `--anr-rate-above string` | limit on the user-perceived ANR rate, e.g. 0.47% or 0.0047 |
+| `--confirm` | with --halt, really halt the release |
+| `--crash-rate-above string` | limit on the user-perceived crash rate, e.g. 1.09% or 0.0109 |
+| `--dry-run` | with --halt, have Google Play validate the halt and discard it |
+| `--duration duration` | how long to watch, e.g. 6h or 48h |
+| `--halt` | halt the release when a limit is exceeded (needs --confirm or --dry-run) |
+| `--interval duration` | time between checks, at least 10m |
+| `--min-users int` | ignore an hour with fewer users than this |
+| `--track string` | track identifier |
+| `--version-code string` | watch the release containing this version code (default: the track's in-progress rollout) |
 
 ### playship reports
 

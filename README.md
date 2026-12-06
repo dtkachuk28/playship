@@ -123,6 +123,7 @@ Track names come from your app, so run `playship tracks list` to see them. The e
 | Replace screenshots | `playship images upload --language en-US --type phoneScreenshots --file 1.png --file 2.png --replace --confirm` |
 | Reply to a review | `playship reviews reply --review-id <id> --text "Thanks!" --confirm` |
 | Check crash and ANR rates, and stop a pipeline when they are too high | `playship vitals crashes --version-code 42 --fail-above 1.09%` |
+| Watch a staged rollout and halt it if it crashes too often | `playship releases watch --track production --crash-rate-above 1.09% --duration 24h --halt --confirm` |
 | See the top crashes of a release, with stack traces | `playship vitals issues --type crash --version-code 42 --days 7`, then `playship vitals reports --issue-id <id>` |
 | See who has access, invite a user, give them one app | `playship users list`, `playship users create --email dev@example.com --confirm`, `playship grants create --email dev@example.com --permission CAN_MANAGE_TRACK_APKS --confirm` |
 | See subscriptions, base plans, offers and one-time products | `playship subscriptions list`, `playship subscriptions offers`, `playship products list` |
@@ -237,6 +238,8 @@ What to know about the numbers:
 
 `--fail-above` turns a rate into a gate: the command prints the data and exits with code 7 when the newest value is above the limit, and with code 1 when there was no data to judge. See [docs/CI.md](docs/CI.md#checking-vitals-before-widening-a-rollout).
 
+`releases watch` keeps checking a staged rollout's hourly crash and ANR rates for as long as you say, and with `--halt --confirm` halts the release when a rate goes above its limit. See [docs/CI.md](docs/CI.md#watching-a-rollout-and-halting-it).
+
 ## Output and scripting
 
 - **Format:** JSON when stdout is piped, a table in a terminal. Override with `--output json|table` or `PLAYSHIP_OUTPUT`. Add `--pretty` to indent JSON.
@@ -252,7 +255,7 @@ What to know about the numbers:
   | 4 | Google Play API rejected the request |
   | 5 | `releases wait` timed out before the release reached the target |
   | 6 | Refused by the policy in force (`PLAYSHIP_POLICY` or the profile) |
-  | 7 | A vitals metric was above the limit given with `--fail-above` |
+  | 7 | A vitals metric was above its limit (`--fail-above`, or a `releases watch` limit) |
 
 ```bash
 # Version codes on the production track

@@ -54,8 +54,8 @@ const (
 	ExitTimeout = 5
 	// ExitPolicy means the policy in force refused the action.
 	ExitPolicy = 6
-	// ExitThreshold means a vitals metric was above the limit given with
-	// --fail-above.
+	// ExitThreshold means a vitals metric was above its limit: --fail-above,
+	// or a releases watch limit.
 	ExitThreshold = 7
 )
 
