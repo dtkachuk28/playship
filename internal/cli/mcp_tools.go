@@ -9,7 +9,7 @@ package cli
 type toolMode int
 
 const (
-	// toolRead only reads from Google Play.
+	// toolRead inspects Play or local data without writing files or applying changes.
 	toolRead toolMode = iota
 	// toolLocal reads from Google Play and writes files on this machine.
 	toolLocal
@@ -74,7 +74,7 @@ var (
 	paramImgType  = str("type", "type", "Image type: phoneScreenshots, sevenInchScreenshots, tenInchScreenshots, tvScreenshots, wearScreenshots, icon, featureGraphic or tvBanner.")
 
 	paramMetadataDir = req(str("dir", "dir", "Directory to read, e.g. metadata."))
-	paramLanguages   = toolParam{Name: "languages", Flag: "language", Type: typeArray, Desc: "Exact language tags. Each must have input on Play for pull, or locally for diff and push. Include images for image-only folders. Omit to include every language."}
+	paramLanguages   = toolParam{Name: "languages", Flag: "language", Type: typeArray, Desc: "Exact language tags. Each must have input on Play for pull, or locally for lint, diff and push. Include images for image-only folders. Omit to include every language."}
 	paramReadEdit    = str("edit", "edit", "Read this open edit and leave it open. Otherwise a temporary edit invalidates any existing edit for the same account and app.")
 
 	paramVersions  = toolParam{Name: "version_codes", Flag: "version-code", Type: typeArray, Desc: "Only count these version codes, as strings."}
@@ -199,6 +199,11 @@ var mcpTools = []toolSpec{
 			str("month", "month", "Only reports for this month, YYYY-MM. Needs type."),
 			paramPaginate,
 		}},
+
+	{Name: "metadata_lint", Title: "Check local store listing files", Mode: toolRead, Command: []string{"metadata", "lint"},
+		Desc:      "Check local listing files offline without credentials or a package. Returns error and warning counts and issues with relative paths. Draft text is omitted. Check the counts even when this call succeeds.",
+		Untrusted: "the authors of local file names",
+		Params:    []toolParam{paramMetadataDir, paramImages, paramLanguages}},
 
 	{Name: "metadata_diff", Title: "Preview store listing changes", Mode: toolRead, Command: []string{"metadata", "diff"},
 		Desc:   "Compare local files with Google Play without uploading or staging changes. Returns changed field names and image counts without listing text. Images for new languages are pending until push creates the listing.",

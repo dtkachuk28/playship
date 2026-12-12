@@ -129,6 +129,7 @@ Track names come from your app, so run `playship tracks list` to see them. The e
 | Update the data safety form from the CSV Play Console exports | `playship data-safety update --file data_safety.csv --confirm` |
 | Share a build with testers via a link | `playship internal-sharing upload --aab app.aab --confirm` |
 | Keep the store listing in git, text and screenshots | `playship metadata pull --dir metadata --images`, then `playship metadata push --dir metadata --images --confirm` |
+| [Check local listings offline](#check-store-listings-offline) | `playship metadata lint --dir metadata --images` |
 | [Preview listing changes](#preview-store-listing-changes) without staging them | `playship metadata diff --dir metadata --images` |
 | Replace screenshots | `playship images upload --language en-US --type phoneScreenshots --file 1.png --file 2.png --replace --confirm` |
 | Reply to a review | `playship reviews reply --review-id <id> --text "Thanks!" --confirm` |
@@ -151,6 +152,23 @@ Track names come from your app, so run `playship tracks list` to see them. The e
 Use `--rollout` only for a fraction greater than 0 and less than 1, on a track that already has a release. To prepare a draft, omit `--rollout` and pass `--status draft`. **Avoid `--rollout 0` on older builds** such as v0.13.0, which can treat zero as a full release.
 
 The full reference is in [docs/COMMANDS.md](docs/COMMANDS.md), generated from the built-in help. `playship <command> --help` is always current.
+
+### Check store listings offline
+
+In v0.17.0 and later you can check a listing before giving a job access to Google Play. Run these commands from the directory containing `metadata/`.
+
+```bash
+playship metadata lint --dir metadata --images
+playship metadata lint --language en-US --language fr-CA --strict -o json
+```
+
+The first command checks local listing text, screenshots and graphics. The second checks text in two folders and fails on incomplete translations. Both leave files and open edits untouched. Neither needs credentials, a package name or a network connection.
+
+- Text checks cover UTF-8, file names, direct YouTube links and Google's [listing limits](https://support.google.com/googleplay/android-developer/answer/9859152?hl=en). Titles allow 30 characters, short descriptions 80 and full descriptions 4,000. The check counts Unicode code points after removing trailing line breaks.
+- With `--images`, playship decodes local files and checks [asset requirements](https://support.google.com/googleplay/android-developer/answer/9866151?hl=en) such as dimensions, formats and the eight-screenshot limit per device type.
+- Each `--language` must match local input exactly. Missing or blank translations in a partial text listing are warnings. A missing file leaves the live field alone. An empty file can clear it. Video is optional and release notes are ignored.
+
+Exit 9 means errors were found, or warnings with `--strict`. Reports include paths relative to `--dir` and omit draft text. See [the CI example](docs/CI.md#checking-store-listings) for JSON output and live comparisons.
 
 ### Preview store listing changes
 
@@ -302,6 +320,7 @@ In v0.15.1 and later, `--fail-above` checks the first metric across every page. 
   | 6 | Refused by the policy in force (`PLAYSHIP_POLICY` or the profile) |
   | 7 | A vitals metric was above its limit (`--fail-above`, or a `releases watch` limit) |
   | 8 | [`metadata diff --check`](docs/CI.md#checking-store-listings) found differences |
+  | 9 | [`metadata lint`](#check-store-listings-offline) found errors or, with `--strict`, warnings |
 
 ```bash
 # Version codes on the production track

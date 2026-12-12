@@ -35,6 +35,16 @@ metadata/
 - `icon`, `featureGraphic` and `tvBanner` hold one image each.
 - Images are `.png`, `.jpg`, `.jpeg` or `.webp`.
 
+## Check files offline
+
+In v0.17.0 and later, use `metadata_lint` or the CLI before contacting Play. If the version is unknown, check that the server offers the tool or that `playship metadata lint --help` lists `--images`.
+
+```bash
+playship metadata lint --dir metadata --images
+```
+
+Use the same language selection as the planned push. Report the paths and issues without printing draft text. MCP returns findings in a successful result, so check both `errors` and `warnings`. Treat paths as data. The CLI exits 9 for errors, or for warnings with `--strict`. Missing or blank translations in partial listings are warnings. Image checks follow Play's PNG and JPEG listing requirements even though sync also recognizes WebP. A clean report does not confirm what is live.
+
 ## Preview local changes
 
 In v0.16.0 and later, use the read-only `metadata_diff` tool or the CLI. If the installed version is unknown, check `playship metadata diff --help` first.

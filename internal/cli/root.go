@@ -59,6 +59,9 @@ const (
 	ExitThreshold = 7
 	// ExitDifferences means metadata diff --check completed and found changes.
 	ExitDifferences = 8
+	// ExitLint means the local listing check reported errors or, in
+	// strict mode, warnings.
+	ExitLint = 9
 )
 
 // Streams are the process's standard streams, injectable for tests.
@@ -168,6 +171,8 @@ func exitCode(err error) int {
 		return ExitThreshold
 	case errors.Is(err, errMetadataDifferences):
 		return ExitDifferences
+	case errors.Is(err, errMetadataLint):
+		return ExitLint
 	case errors.As(err, &usage):
 		return ExitUsage
 	case errors.As(err, &timeout):

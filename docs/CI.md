@@ -66,6 +66,36 @@ curl -fsSL https://raw.githubusercontent.com/dtkachuk28/playship/main/install.sh
 
 ## Checking store listings
 
+### Check files without secrets
+
+After checking out the files and installing playship v0.17.0 or later, run this step on pull requests. The check runs offline. It needs no Play credentials or package name and leaves local files and open edits alone.
+
+```yaml
+      - name: Check local listing files
+        run: playship metadata lint --dir metadata --images --strict -o json
+```
+
+To require particular translations, add `--language en-US --language fr-CA`. A missing selection is an error. Without a selector, lint checks the local languages it finds. An empty directory is an error. A folder containing only release notes has no listing input.
+
+The report on stdout uses paths relative to `--dir` and omits draft text. For example, a title with 31 characters in an otherwise complete listing produces this report.
+
+```json
+{
+  "languages": ["en-US"],
+  "errors": 1,
+  "warnings": 0,
+  "issues": [
+    {"path":"en-US/title.txt","severity":"error","code":"too_long","message":"31 characters. Maximum 30."}
+  ]
+}
+```
+
+- Exit 0 means there were no errors. Missing or blank text fields and a single local screenshot across all device types for one language produce warnings because other files may already be on Play. Use `--strict` to fail on warnings too.
+- Exit 9 means the check completed and found errors or, in strict mode, warnings. Both modes produce the same report. Bad flags and an inaccessible metadata root exit 2.
+- Lint checks local text files up to 64 KiB each. It checks a preview link's shape, leaving playback and visibility to YouTube. With `--images` it checks local PNG and JPEG assets. The [Play listing guidance](https://support.google.com/googleplay/android-developer/answer/9866151?hl=en) specifies PNG or JPEG even though the sync commands also recognize WebP.
+
+### Compare with Google Play
+
 In v0.16.0 and later, use `metadata diff --check` to catch differences between the listing files in git and Google Play.
 
 ```yaml
@@ -154,5 +184,5 @@ This path has not been tested end to end yet. If you try it, please [open an iss
 - **Budget the wait.** In v0.15.0 and later, `--timeout` includes token requests, API calls, retries and pauses. Leave time for local credential helpers such as the system keychain to return and for the job to handle exit 5. The default polling interval is five minutes. No extra check starts at the deadline. Avoid polling `releases status` in a loop because Google Play limits how often you can list releases.
 - **Handle quota errors.** From v0.16.1 each release check makes one listing request. `releases wait` doubles the delay on quota errors up to 15 minutes, preserving longer configured intervals and longer `Retry-After` delays. The next successful check restores your interval. A timeout still exits 5 even if the server requested a longer pause.
 - **One edit at a time.** Google Play allows one open edit per account and app. Do not run two `playship` jobs for the same app concurrently with the same service account.
-- **Exit codes.** See the [exit code table](../README.md#output-and-scripting) to distinguish command failures from a vitals breach (7) or listing differences (8).
+- **Exit codes.** See the [exit code table](../README.md#output-and-scripting) to distinguish command failures from a vitals breach (7), listing differences (8) or local lint findings (9).
 - **Debugging.** Set `PLAYSHIP_DEBUG=1` to log each HTTP request and status code to stderr. Credentials are never logged.
