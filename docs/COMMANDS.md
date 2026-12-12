@@ -81,6 +81,7 @@ Every command also documents itself: `playship <command> --help`.
 - [`playship mcp`](#playship-mcp): Run as an MCP server, so AI assistants can use playship
 - [`playship metadata`](#playship-metadata): Sync store listings with files in your repository
   - [`playship metadata diff`](#playship-metadata-diff): Preview store listing changes without staging them
+  - [`playship metadata lint`](#playship-metadata-lint): Check local store listing files offline
   - [`playship metadata pull`](#playship-metadata-pull): Download store listings into a directory
   - [`playship metadata push`](#playship-metadata-push): Upload store listings from a directory
 - [`playship orders`](#playship-orders): Look up and refund orders
@@ -1382,7 +1383,7 @@ Play validates a change and discards it. It cannot apply anything.
   --allow-apply   let the assistant apply changes when it passes
                   "apply": true on a tool call, and offer the tools that
                   have no dry run (replying to reviews)
-  --read-only     offer only tools that read from Google Play
+  --read-only     offer only tools that read Play or local files
 
 The server uses the same credentials and package as the command line: the
 active profile, or the PLAYSHIP_* environment variables.
@@ -1407,7 +1408,7 @@ playship mcp --allow-apply
 | Flag | Description |
 | --- | --- |
 | `--allow-apply` | let the assistant apply changes to Google Play |
-| `--read-only` | offer only tools that read from Google Play |
+| `--read-only` | offer only tools that read Play or local files |
 
 ### playship metadata
 
@@ -1479,6 +1480,47 @@ playship metadata diff --edit 12345 --images --check
 | `--images` | include screenshots and graphics |
 | `--language stringArray` | only include these languages (repeatable or comma-separated, no blank entries) |
 | `--show-text` | include current and proposed text in the output |
+
+### playship metadata lint
+
+Check listing files on this machine. No Play account, package or network
+is needed. This command never opens an edit or changes files.
+
+Check UTF-8, language folders, file names, YouTube links and the length
+of titles (30 characters), short descriptions (80) and full descriptions
+(4000). Missing or blank translations are warnings because a push can
+update a single field. Video is optional. Release notes are ignored.
+
+Use --images to check local screenshots and graphics. The checks cover
+file size, image format, dimensions, screenshot counts and damaged files.
+Only files on disk are checked. Play still validates the complete listing.
+
+Repeat --language to check specific folders by exact tag. An explicitly
+selected language without matching input is an error. For image-only
+folders include --images.
+
+JSON includes languages, error and warning counts and an issues array.
+Reports show paths relative to --dir and omit listing text. Exit 9 means
+errors were found, or warnings with --strict. Exit 2 means invalid flags
+or an inaccessible metadata directory.
+
+```
+playship metadata lint [flags]
+```
+
+Examples:
+
+```bash
+playship metadata lint --dir metadata --images
+playship metadata lint --language en-US --language fr-CA --strict -o json
+```
+
+| Flag | Description |
+| --- | --- |
+| `--dir string` | local metadata directory |
+| `--images` | include screenshots and graphics |
+| `--language stringArray` | only include these languages (repeatable or comma-separated, no blank entries) |
+| `--strict` | also exit 9 for warnings, including incomplete translations |
 
 ### playship metadata pull
 

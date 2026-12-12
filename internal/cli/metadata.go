@@ -41,7 +41,7 @@ With --images, screenshots and graphics are synced too:
 Screenshots are uploaded in file name order, with numbers sorted
 numerically. This is the per-language layout fastlane supply uses, so an
 existing fastlane/metadata/android directory works as --dir.`)
-	cmd.AddCommand(newMetadataPullCmd(a), newMetadataDiffCmd(a), newMetadataPushCmd(a))
+	cmd.AddCommand(newMetadataPullCmd(a), newMetadataLintCmd(a), newMetadataDiffCmd(a), newMetadataPushCmd(a))
 	return cmd
 }
 

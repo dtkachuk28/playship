@@ -101,6 +101,7 @@ playship auth status --validate   # also confirm they work and can read the app
 | 6 | Refused by a policy | The user limited this profile or shell on purpose; see below |
 | 7 | A vitals metric is above its limit (`--fail-above`, or a `releases watch` limit) | Not an error in the command; report the numbers |
 | 8 | `metadata diff --check` found differences | Summarize the changes. The preview uploaded nothing. |
+| 9 | `metadata lint` found errors or, with `--strict`, warnings | Read `issues` for relative paths and fixes. The check was offline. |
 
 ## Limits set by Google Play
 

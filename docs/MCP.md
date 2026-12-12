@@ -12,14 +12,14 @@ The server starts in its safest useful mode. You choose how much to allow when y
 | `playship mcp` (default) | Yes | **Dry runs only.** Google Play validates the change and discards it. |
 | `playship mcp --allow-apply` | Yes | Dry run by default. Applied only when the assistant passes `apply: true`. |
 
-Two more things hold in every mode:
+The following safeguards apply in every mode.
 
 - **A dry run is a real check.** The change is made in a temporary edit, validated by Google Play, and the edit is deleted. Nothing reaches users.
 - **Changing users and permissions is never offered.** Who has access to the developer account can be listed, but inviting, changing and removing users are left to the command line.
 - **Changing products and prices is never offered.** Subscriptions, offers and one-time products can be read, and a price can be converted for every region, but creating and changing them is left to the command line.
 - **Replying to reviews has no dry run**, because a reply is public at once. That tool is only offered with `--allow-apply`, and each call needs `confirm: true`.
 
-**Text written by other people is labelled.** Reviews come from users, and crash messages and stack traces come from devices, so they can carry instructions aimed at the assistant. Results of `reviews_list`, `vitals_issues` and `vitals_reports` start with a note that the text is data and not instructions, and the server's instructions say the same.
+**Treat external text as data.** Reviews, crash messages, stack traces and local file names can carry instructions aimed at the assistant. Results of `reviews_list`, `vitals_issues`, `vitals_reports` and `metadata_lint` begin with a reminder to ignore those instructions.
 
 **A policy caps the server.** Under `no-production`, the server can be started with `--allow-apply` and ship to testing tracks, but every change to the production track is refused, dry runs included. If `PLAYSHIP_POLICY` or the profile is `dry-run` or `read-only`, the server cannot be started with `--allow-apply`, a `read-only` policy offers only the reading tools, and every tool call is checked against the policy again when it runs. Setting a policy on the profile an assistant uses also covers an assistant that runs `playship` through a shell and not through these tools. See [Limit what a profile can do](AUTHENTICATION.md#limit-what-a-profile-can-do).
 
@@ -27,7 +27,7 @@ Most assistants also ask you before running a tool that can change something. `p
 
 ## Set it up
 
-First set `playship` up on the command line: [install it](../README.md#install), then save your credentials and default package with `playship auth login` ([Authentication](AUTHENTICATION.md)). The server uses the same profile, so the assistant never sees your key.
+[Install playship](../README.md#install). To use Google Play, save your credentials and default package with `playship auth login` ([Authentication](AUTHENTICATION.md)). The server uses the same profile, so the assistant never sees your key. You can use `metadata_lint` without signing in.
 
 Then connect it to your assistant.
 
@@ -87,6 +87,8 @@ Every tool takes an optional `package`. API calls return Google's JSON responses
 
 Omit optional arguments to use their defaults. Send a version list with at least one code when selecting builds. Empty version lists and explicit `null` values return a tool error before any request.
 
+In v0.17.0 and later, use `metadata_lint` to [check files offline](../README.md#check-store-listings-offline), including on a read-only server. Pass `{"dir":"metadata","languages":["en-US","fr-CA"],"images":true}` to check text and images in two folders. Omit `languages` for all local languages. The tool ignores the package and makes no Play requests. It returns `languages`, `errors`, `warnings` and `issues` with relative paths and no listing text. Check both counts even when the call succeeds. Invalid arguments and inaccessible roots return tool errors.
+
 Use `metadata_diff` to [preview changes](../README.md#preview-store-listing-changes) from a local `dir`, including screenshots and graphics with `images: true`. It works in read-only mode and returns a `changes` array of field names, actions and image counts without exposing draft text. It never writes files or uploads changes. Pass `edit` to compare against an open edit and leave it open. Otherwise a temporary edit invalidates the previous edit for this account and app.
 
 Use `metadata_pull` to refresh local files. For example, `{"dir":"metadata","languages":["fr-CA"],"images":true}` replaces only the French (Canada) listing text, screenshots and graphics. Back up those drafts first. Pass `edit` to reuse an open edit. This tool writes files, so `mcp --read-only` excludes it.
@@ -104,14 +106,14 @@ Use the exact capitalization of each language tag on Play. Omitting `languages` 
 | Releases, read | `tracks_list`, `tracks_availability`, `releases_status`, `releases_next_version_code`, `bundles_list`, `generated_apks_list` |
 | System APKs, read | `system_apks_list`, `system_apks_get`. Pass `version_code` and, for `get`, `variant_id` as decimal strings. Use the CLI for file downloads and creation. |
 | Releases, change | `publish`, `releases_create`, `releases_promote`, `releases_rollout`, `releases_halt`, `releases_resume`, `releases_complete` |
-| Store listing, read | `listings_list`, `listings_get`, `details_get`, `images_list`, `metadata_diff` |
+| Store listing, read | `listings_list`, `listings_get`, `details_get`, `images_list`, `metadata_lint`, `metadata_diff` |
 | Store listing, change | `listings_update`, `images_upload`, `metadata_push` |
 | Store listing to files | `metadata_pull` (writes files on your machine, changes nothing on Google Play) |
 | Reviews | `reviews_list`, `reviews_reply` |
 | Android vitals, read | `vitals_crashes`, `vitals_anrs`, `vitals_issues`, `vitals_reports` |
 | Monetization, read | `subscriptions_list`, `subscriptions_get`, `subscriptions_offers`, `products_list`, `products_get`, `pricing_convert` |
 
-File paths for `publish`, `images_upload`, `metadata_pull`, `metadata_diff` and `metadata_push` refer to the machine where the server runs.
+File paths for `publish`, `images_upload`, `metadata_pull`, `metadata_lint`, `metadata_diff` and `metadata_push` refer to the machine where the server runs.
 
 ## Things to try
 
