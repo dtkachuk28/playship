@@ -73,6 +73,17 @@ jobs:
         run: make tidy-check
       - name: Command reference is up to date
         run: make docs-check
+      - name: Verify draft PR listing annotations
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          go build -o "$RUNNER_TEMP/playship" ./cmd/playship
+          cd internal/cli/testdata
+          status=0
+          "$RUNNER_TEMP/playship" metadata lint --dir 'annotations, 100%' --images --github-annotations --strict -o json \
+            > "$RUNNER_TEMP/listing-lint.json" || status=$?
+          test "$status" = 9
+          jq -e '.errors == 1 and .warnings == 2 and .issues[2].path == "en-US/title.txt" and .issues[2].code == "too_long"' "$RUNNER_TEMP/listing-lint.json"
 
   release-config:
     # The release workflow only runs when a tag is pushed, so check its
