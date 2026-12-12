@@ -104,6 +104,10 @@ fastlane/metadata/android/
 - `playship metadata push --dir fastlane/metadata/android --images` uploads the text and images.
 - `playship publish --notes-dir fastlane/metadata/android` takes release notes from `changelogs/`. supply uploads changelogs as part of metadata; here they belong to the release.
 
+In v0.15.2 and later, `metadata push --images` and `metadata pull --images` require a valid SHA-256 hash for every remote image they check.
+
+Commit local drafts before pulling. A successful `metadata pull --images` replaces the local text and images for each language listed on Play.
+
 ## From r0adkll/upload-google-play
 
 ```yaml
@@ -122,7 +126,7 @@ fastlane/metadata/android/
 becomes:
 
 ```yaml
-- uses: dtkachuk28/playship@v0.15.1
+- uses: dtkachuk28/playship@v0.15.2
 
 - name: Publish
   env:

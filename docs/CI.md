@@ -30,7 +30,7 @@ jobs:
       - name: Build the app bundle
         run: ./gradlew bundleRelease
 
-      - uses: dtkachuk28/playship@v0.15.1
+      - uses: dtkachuk28/playship@v0.15.2
 
       - name: Publish
         run: |
@@ -44,7 +44,7 @@ jobs:
 When pinned to a release tag, the action downloads that release, verifies its checksums and puts `playship` on `PATH`. It works on Linux, macOS and Windows runners. The optional `version` input overrides the tag.
 
 ```yaml
-      - uses: dtkachuk28/playship@v0.15.1
+      - uses: dtkachuk28/playship@v0.15.2
         with:
           version: latest
 ```
