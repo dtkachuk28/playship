@@ -1434,9 +1434,9 @@ Download the listing text for every language into a directory.
 
 With --images, also download every screenshot and graphic at its original
 size. All downloads and image checks finish before any listing text or
-images are replaced. A failed download or hash mismatch leaves the local
-files unchanged. On success, local images match Google Play for each
-listed language and type.
+images are replaced. A failed download or a missing, invalid or mismatched
+SHA-256 hash leaves local files unchanged. On success, local images match
+Google Play for each listed language and type.
 
 ```
 playship metadata pull [flags]
@@ -1465,6 +1465,11 @@ image type that has files on disk, the files are compared with what is on
 Google Play by hash: if they are the same images in the same order nothing
 is uploaded, otherwise the images of that type are replaced with the files
 on disk. Image types with no files on disk are left alone.
+
+The push stops if a remote image has a missing or invalid SHA-256 hash.
+For a new language, playship creates the listing in the edit before
+checking its images. If a push with --edit fails, inspect the staged
+changes before committing.
 
 ```
 playship metadata push [flags]

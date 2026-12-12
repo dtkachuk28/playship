@@ -3,10 +3,13 @@ package cli
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"path/filepath"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -53,6 +56,75 @@ type remoteImage struct {
 	SHA256 string `json:"sha256"`
 }
 
+// Both directions use the list to decide what to replace. Google may omit
+// an empty array in {} or return only the listings response kind. An
+// unrelated object is not evidence that a language or image is absent.
+func readMetadataList[T any](ctx context.Context, c *play.Client, path, field string) ([]T, error) {
+	raw, err := c.Do(ctx, http.MethodGet, path, nil, nil)
+	if err != nil {
+		return nil, err
+	}
+	items, page, err := decodeList[T](raw, field)
+	if err != nil {
+		return nil, err
+	}
+	if rawKind, ok := page["kind"]; ok && field == "listings" {
+		var kind string
+		if json.Unmarshal(rawKind, &kind) != nil || kind != "androidpublisher#listingsListResponse" {
+			return nil, fmt.Errorf("unexpected listings response kind")
+		}
+		if len(page) == 1 {
+			return items, nil
+		}
+	}
+	if _, present := page[field]; !present && len(page) != 0 {
+		return nil, fmt.Errorf("expected %s in the API response", field)
+	}
+	return items, nil
+}
+
+func readRemoteListings(ctx context.Context, c *play.Client, pkg, editID string) ([]metadata.Listing, error) {
+	remote, err := readMetadataList[play.Object](ctx, c, play.EditPath(pkg, editID, "listings"), "listings")
+	if err != nil {
+		return nil, err
+	}
+	listings := make([]metadata.Listing, 0, len(remote))
+	for _, l := range remote {
+		lang, _ := l["language"].(string)
+		if err := metadata.CheckLanguage(lang); err != nil {
+			return nil, err
+		}
+		listing := metadata.Listing{Language: lang, Fields: map[string]string{}}
+		for _, field := range metadata.ListingFiles {
+			value, present := l[field]
+			text, ok := value.(string)
+			if present && !ok {
+				return nil, fmt.Errorf("%s: expected listing field %s to be a string", lang, field)
+			}
+			listing.Fields[field] = text
+		}
+		listings = append(listings, listing)
+	}
+	return listings, nil
+}
+
+// Check every hash before a pull can replace local files or a push can
+// decide that the remote images differ from the files on disk.
+func readRemoteImages(ctx context.Context, c *play.Client, pkg, editID, lang, imageType string) ([]remoteImage, error) {
+	path := play.EditPath(pkg, editID, "listings", lang, imageType)
+	images, err := readMetadataList[remoteImage](ctx, c, path, "images")
+	if err != nil {
+		return nil, fmt.Errorf("%s %s: %w", lang, imageType, err)
+	}
+	for i, image := range images {
+		digest, err := hex.DecodeString(image.SHA256)
+		if err != nil || len(digest) != sha256.Size {
+			return nil, fmt.Errorf("%s %s: image %d has no valid SHA-256 hash", lang, imageType, i+1)
+		}
+	}
+	return images, nil
+}
+
 func newMetadataPullCmd(a *app) *cobra.Command {
 	var dir string
 	var withImages bool
@@ -64,9 +136,9 @@ func newMetadataPullCmd(a *app) *cobra.Command {
 
 With --images, also download every screenshot and graphic at its original
 size. All downloads and image checks finish before any listing text or
-images are replaced. A failed download or hash mismatch leaves the local
-files unchanged. On success, local images match Google Play for each
-listed language and type.`,
+images are replaced. A failed download or a missing, invalid or mismatched
+SHA-256 hash leaves local files unchanged. On success, local images match
+Google Play for each listed language and type.`,
 		Example: `  playship metadata pull --dir metadata
   playship metadata pull --dir metadata --images`,
 		Args: noArgs,
@@ -75,40 +147,17 @@ listed language and type.`,
 			var listings []metadata.Listing
 			var groups []remoteImageGroup
 			_, err := a.withEdit(ctx, flags, func(ctx context.Context, c *play.Client, pkg, editID string) (json.RawMessage, error) {
-				raw, err := c.Do(ctx, http.MethodGet, play.EditPath(pkg, editID, "listings"), nil, nil)
-				if err != nil {
+				var err error
+				listings, err = readRemoteListings(ctx, c, pkg, editID)
+				if err != nil || !withImages {
 					return nil, err
 				}
-				remote, _, err := decodeList[play.Object](raw, "listings")
-				if err != nil {
-					return nil, err
-				}
-				for _, l := range remote {
-					lang, _ := l["language"].(string)
-					if err := metadata.CheckLanguage(lang); err != nil {
-						return nil, err
-					}
-					listing := metadata.Listing{Language: lang, Fields: map[string]string{}}
-					for _, field := range metadata.ListingFiles {
-						value, present := l[field]
-						text, ok := value.(string)
-						if present && !ok {
-							return nil, fmt.Errorf("%s: expected listing field %s to be a string", lang, field)
-						}
-						listing.Fields[field] = text
-					}
-					listings = append(listings, listing)
-					if !withImages {
-						continue
-					}
+				for _, l := range listings {
+					lang := l.Language
 					for _, imageType := range metadata.ImageTypes() {
-						res, err := c.Do(ctx, http.MethodGet, play.EditPath(pkg, editID, "listings", lang, imageType), nil, nil)
+						sources, err := readRemoteImages(ctx, c, pkg, editID, lang, imageType)
 						if err != nil {
 							return nil, err
-						}
-						sources, _, err := decodeList[remoteImage](res, "images")
-						if err != nil {
-							return nil, fmt.Errorf("%s %s: %w", lang, imageType, err)
 						}
 						groups = append(groups, remoteImageGroup{language: lang, imageType: imageType, sources: sources})
 					}
@@ -191,7 +240,12 @@ With --images, also upload screenshots and graphics. For each language and
 image type that has files on disk, the files are compared with what is on
 Google Play by hash: if they are the same images in the same order nothing
 is uploaded, otherwise the images of that type are replaced with the files
-on disk. Image types with no files on disk are left alone.`,
+on disk. Image types with no files on disk are left alone.
+
+The push stops if a remote image has a missing or invalid SHA-256 hash.
+For a new language, playship creates the listing in the edit before
+checking its images. If a push with --edit fails, inspect the staged
+changes before committing.`,
 		Example: `  playship metadata push --dir metadata --dry-run
   playship metadata push --dir metadata --images --confirm
   playship metadata push --dir metadata --language en-US --confirm`,
@@ -215,11 +269,7 @@ on disk. Image types with no files on disk are left alone.`,
 			}
 
 			// Read and hash the local images before any network call.
-			type localGroup struct {
-				language, imageType string
-				files               []metadata.ImageFile
-			}
-			var groups []localGroup
+			var groups []localImageGroup
 			if withImages {
 				langs, err := metadata.Languages(dir)
 				if err != nil {
@@ -235,7 +285,7 @@ on disk. Image types with no files on disk are left alone.`,
 							return &usageError{msg: err.Error()}
 						}
 						if len(files) > 0 {
-							groups = append(groups, localGroup{lang, imageType, files})
+							groups = append(groups, localImageGroup{language: lang, imageType: imageType, files: files})
 						}
 					}
 				}
@@ -248,36 +298,54 @@ on disk. Image types with no files on disk are left alone.`,
 			}
 
 			raw, err := a.withEdit(cmd.Context(), flags, func(ctx context.Context, c *play.Client, pkg, editID string) (json.RawMessage, error) {
-				results := make([]json.RawMessage, 0, len(listings))
+				creating := map[string]bool{}
 				if len(listings) > 0 {
-					// PATCH needs an existing listing; a new language is created with PUT.
-					current, err := c.Do(ctx, http.MethodGet, play.EditPath(pkg, editID, "listings"), nil, nil)
+					current, err := readRemoteListings(ctx, c, pkg, editID)
 					if err != nil {
 						return nil, err
-					}
-					obj, err := play.DecodeObject(nonEmpty(current))
-					if err != nil {
-						return nil, err
-					}
-					existing := map[string]bool{}
-					for _, l := range play.Objects(obj, "listings") {
-						existing[play.String(l, "language")] = true
 					}
 					for _, l := range listings {
-						body := play.Object{}
-						for field, text := range l.Fields {
-							body[field] = text
-						}
-						method := http.MethodPatch
-						if !existing[l.Language] {
-							method = http.MethodPut
-							body["language"] = l.Language
-						}
-						res, err := c.Do(ctx, method, play.EditPath(pkg, editID, "listings", l.Language), nil, body)
-						if err != nil {
-							return nil, err
-						}
-						results = append(results, res)
+						creating[l.Language] = true
+					}
+					for _, l := range current {
+						delete(creating, l.Language)
+					}
+				}
+
+				// Check every existing group before staging any changes. A
+				// new language may need its listing before images can be read.
+				var afterCreate []*localImageGroup
+				for i := range groups {
+					g := &groups[i]
+					if creating[g.language] {
+						afterCreate = append(afterCreate, g)
+						continue
+					}
+					if err := g.compare(ctx, c, pkg, editID); err != nil {
+						return nil, err
+					}
+				}
+
+				results := make([]json.RawMessage, 0, len(listings))
+				for _, l := range listings {
+					body := play.Object{}
+					for field, text := range l.Fields {
+						body[field] = text
+					}
+					method := http.MethodPatch
+					if creating[l.Language] {
+						method = http.MethodPut
+						body["language"] = l.Language
+					}
+					res, err := c.Do(ctx, method, play.EditPath(pkg, editID, "listings", l.Language), nil, body)
+					if err != nil {
+						return nil, err
+					}
+					results = append(results, res)
+				}
+				for _, g := range afterCreate {
+					if err := g.compare(ctx, c, pkg, editID); err != nil {
+						return nil, err
 					}
 				}
 				out := map[string]any{"listings": results}
@@ -287,18 +355,10 @@ on disk. Image types with no files on disk are left alone.`,
 
 				imageResults := make([]any, 0, len(groups))
 				for _, g := range groups {
-					path := play.EditPath(pkg, editID, "listings", g.language, g.imageType)
-					res, err := c.Do(ctx, http.MethodGet, path, nil, nil)
-					if err != nil {
-						return nil, err
-					}
-					remote, err := play.DecodeObject(nonEmpty(res))
-					if err != nil {
-						return nil, err
-					}
 					action := "unchanged"
-					if !sameImages(g.files, play.Objects(remote, "images")) {
+					if g.replace {
 						action = "replaced"
+						path := play.EditPath(pkg, editID, "listings", g.language, g.imageType)
 						// The API cannot reorder or replace one image, so
 						// clear the type and upload the files in order.
 						if _, err := c.Do(ctx, http.MethodDelete, path, nil, nil); err != nil {
@@ -344,16 +404,27 @@ on disk. Image types with no files on disk are left alone.`,
 	return cmd
 }
 
-// sameImages reports whether the local files are the same images, in the
-// same order, as the Image resources on Google Play.
-func sameImages(local []metadata.ImageFile, remote []play.Object) bool {
-	if len(local) != len(remote) {
-		return false
+type localImageGroup struct {
+	language, imageType string
+	files               []metadata.ImageFile
+	replace             bool
+}
+
+// compare checks whether the local files match the remote images in order.
+func (g *localImageGroup) compare(ctx context.Context, c *play.Client, pkg, editID string) error {
+	remote, err := readRemoteImages(ctx, c, pkg, editID, g.language, g.imageType)
+	if err != nil {
+		return err
 	}
-	for i, f := range local {
-		if f.SHA256 != play.String(remote[i], "sha256") {
-			return false
+	g.replace = len(remote) != len(g.files)
+	if g.replace {
+		return nil
+	}
+	for i, image := range remote {
+		if !strings.EqualFold(g.files[i].SHA256, image.SHA256) {
+			g.replace = true
+			break
 		}
 	}
-	return true
+	return nil
 }
