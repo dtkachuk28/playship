@@ -9,7 +9,15 @@ git push origin v0.8.0
 
 Then write the release notes on the release page. With the secrets below in place, the release also signs and notarizes the macOS binaries and pushes the cask to the tap; check both in the run's log. The "Release config" job in CI checks `.goreleaser.yaml` and builds a snapshot on every pull request, so a mistake in the config shows up before a tag is pushed.
 
-After a stable release, check the published archives against `checksums.txt` and test `install.sh` with `PLAYSHIP_INSTALL_DIR` set to a temporary directory. Check that `playship --version` matches the tag. When the cask is published, compare its URLs and hashes with the release assets.
+After a stable release, check the published archives against `checksums.txt`. Test the default installer in a temporary directory and compare the reported version with the tag. Using the full path avoids picking up an older copy on `PATH`.
+
+```sh
+dir=$(mktemp -d) &&
+  PLAYSHIP_INSTALL_DIR="$dir" PLAYSHIP_VERSION=latest sh ./install.sh &&
+  "$dir/playship" --version
+```
+
+For a signed release, run `codesign --verify --strict -vvvv -R="notarized" --check-notarization "$dir/playship"` on macOS. Look for `explicit requirement satisfied` in [Apple's notarization check](https://developer.apple.com/videos/play/wwdc2019/703/?time=1968). When the cask is published, compare its URLs and hashes with the release assets.
 
 Once the downloads are available, update the `dtkachuk28/playship@v…` examples in [README.md](../README.md), [CI.md](CI.md) and [MIGRATING.md](MIGRATING.md). A pinned action installs the version named by its tag unless the workflow supplies a `version` input. Keep older minimum versions where they describe when a feature first shipped.
 
