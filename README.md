@@ -43,7 +43,7 @@ Set `PLAYSHIP_VERSION` to pin a version and `PLAYSHIP_INSTALL_DIR` to choose the
 **GitHub Actions.** One step installs it in a workflow; see [docs/CI.md](docs/CI.md):
 
 ```yaml
-- uses: dtkachuk28/playship@v0.14.0
+- uses: dtkachuk28/playship@v0.15.0
 ```
 
 **Prebuilt binary, by hand.** Download the archive for your system from the [latest release](https://github.com/dtkachuk28/playship/releases/latest), extract it, and put `playship` somewhere on your `PATH`. Archives are published for macOS, Linux and Windows, each for `amd64` and `arm64`, along with a `checksums.txt` of SHA-256 sums.
@@ -145,7 +145,7 @@ The full reference is in [docs/COMMANDS.md](docs/COMMANDS.md), generated from th
 
 ### System APKs
 
-For builds after v0.14.0, use `system-apks` to manage [system image variants](https://developers.google.com/android-publisher/api-ref/rest/v3/systemapks.variants) from an uploaded app bundle. Use the ID returned by `list` for the same version code.
+In v0.15.0 and later, use `system-apks` to manage [system image variants](https://developers.google.com/android-publisher/api-ref/rest/v3/systemapks.variants) from an uploaded app bundle. Use the ID returned by `list` for the same version code.
 
 ```bash
 playship system-apks list --version-code 42
@@ -295,7 +295,7 @@ playship auth login --service-account key.json --keychain --package com.example.
 playship auth login --key-command "op read op://Private/play/key.json"                # ask a password manager each time
 ```
 
-`playship auth status --validate` shows what is in use and checks that it works. To diagnose a failure, run `playship doctor` for a [step-by-step check](docs/AUTHENTICATION.md#diagnose-app-access) of the profile, policy, package, credentials and app read access. Add `--vitals` to check the Reporting API too. On v0.14.0 and earlier, use `auth status --validate`.
+Run `playship doctor` (v0.15.0 and later) for a [step-by-step check](docs/AUTHENTICATION.md#diagnose-app-access) of the profile, policy, package, credentials and app read access. Add `--vitals` to check the Reporting API too. To see which credentials are in use and validate them on older versions, run `playship auth status --validate`.
 
 Other environment variables: `PLAYSHIP_PACKAGE`, `PLAYSHIP_PROFILE`, `PLAYSHIP_POLICY`, `PLAYSHIP_OUTPUT`, `PLAYSHIP_DEBUG`, `PLAYSHIP_CONFIG`.
 

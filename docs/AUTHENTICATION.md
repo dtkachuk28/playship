@@ -92,7 +92,7 @@ Avoid editing profiles in parallel. If playship detects a change to the config d
 
 ## Diagnose app access
 
-Run `playship doctor` to find where setup fails. On v0.14.0 and earlier, use `playship auth status --validate`.
+In v0.15.0 and later, run `playship doctor` to find where setup fails. On older versions, use `playship auth status --validate`.
 
 ```bash
 playship doctor --offline                  # check profile, policy and package locally
@@ -121,7 +121,7 @@ playship auth login --name agent --service-account key.json --package com.exampl
 - `no-production`: everything except changing the production track. Releasing, promoting, rolling out, halting or completing on production is refused, even as a dry run. Other changes that reach every user, such as the store listing, prices or app recovery, are allowed.
 - `full`: everything, with `--confirm`. This is the default.
 
-On versions after v0.14.0, replacing a profile with `auth login` preserves its policy unless you specify `--policy`. Supply `--package` and `--reports-bucket` again if the new credentials should use the same defaults. On older versions, also repeat the policy when rotating credentials.
+In v0.15.0 and later, replacing a profile with `auth login` preserves its policy unless you specify `--policy`. Supply `--package` and `--reports-bucket` again if the new credentials should use the same defaults. On older versions, also repeat the policy when rotating credentials.
 
 `PLAYSHIP_POLICY` sets the same limit for a shell or a CI job. The stricter of the two applies, so neither can be used to loosen the other. `playship auth status` shows the policy in force, and a refused command exits with code 6 without sending anything.
 
