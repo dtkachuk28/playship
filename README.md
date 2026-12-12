@@ -123,7 +123,7 @@ Track names come from your app, so run `playship tracks list` to see them. The e
 | Keep the store listing in git, text and screenshots | `playship metadata pull --dir metadata --images`, then `playship metadata push --dir metadata --images --confirm` |
 | Replace screenshots | `playship images upload --language en-US --type phoneScreenshots --file 1.png --file 2.png --replace --confirm` |
 | Reply to a review | `playship reviews reply --review-id <id> --text "Thanks!" --confirm` |
-| Check crash and ANR rates, and stop a pipeline when they are too high | `playship vitals crashes --version-code 42 --fail-above 1.09%` |
+| Check crash and ANR rates, and stop a pipeline when they are too high | `playship vitals crashes --version-code 42 --paginate --fail-above 1.09%` |
 | Watch a staged rollout and halt it if it crashes too often | `playship releases watch --track production --crash-rate-above 1.09% --duration 24h --halt --confirm` |
 | See the top crashes of a release, with stack traces | `playship vitals issues --type crash --version-code 42 --days 7`, then `playship vitals reports --issue-id <id>` |
 | See who has access, invite a user, give them one app | `playship users list`, `playship users create --email dev@example.com --confirm`, `playship grants create --email dev@example.com --permission CAN_MANAGE_TRACK_APKS --confirm` |

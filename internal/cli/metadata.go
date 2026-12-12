@@ -41,12 +41,16 @@ existing fastlane/metadata/android directory works as --dir.`)
 	return cmd
 }
 
-// remoteImage is what pull needs from an Image resource.
+// Empty groups also matter. A successful pull removes stale images for them.
+type remoteImageGroup struct {
+	language, imageType string
+	sources             []remoteImage
+	files               [][]byte
+}
+
 type remoteImage struct {
-	language  string
-	imageType string
-	url       string
-	sha256    string
+	URL    string `json:"url"`
+	SHA256 string `json:"sha256"`
 }
 
 func newMetadataPullCmd(a *app) *cobra.Command {
@@ -59,86 +63,103 @@ func newMetadataPullCmd(a *app) *cobra.Command {
 		Long: `Download the listing text for every language into a directory.
 
 With --images, also download every screenshot and graphic at its original
-size. Each download is checked against the hash Google Play reports, and
-the image files on disk for each language and type are replaced so that
-they match Google Play exactly.`,
+size. All downloads and image checks finish before any listing text or
+images are replaced. A failed download or hash mismatch leaves the local
+files unchanged. On success, local images match Google Play for each
+listed language and type.`,
 		Example: `  playship metadata pull --dir metadata
   playship metadata pull --dir metadata --images`,
 		Args: noArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx := cmd.Context()
-			var images []remoteImage
-			var imageGroups [][2]string // every language and type listed, including empty ones
-			raw, err := a.withEdit(ctx, flags, func(ctx context.Context, c *play.Client, pkg, editID string) (json.RawMessage, error) {
+			var listings []metadata.Listing
+			var groups []remoteImageGroup
+			_, err := a.withEdit(ctx, flags, func(ctx context.Context, c *play.Client, pkg, editID string) (json.RawMessage, error) {
 				raw, err := c.Do(ctx, http.MethodGet, play.EditPath(pkg, editID, "listings"), nil, nil)
-				if err != nil || !withImages {
-					return raw, err
-				}
-				listings, err := play.DecodeObject(nonEmpty(raw))
 				if err != nil {
 					return nil, err
 				}
-				for _, l := range play.Objects(listings, "listings") {
-					lang := play.String(l, "language")
+				remote, _, err := decodeList[play.Object](raw, "listings")
+				if err != nil {
+					return nil, err
+				}
+				for _, l := range remote {
+					lang, _ := l["language"].(string)
+					if err := metadata.CheckLanguage(lang); err != nil {
+						return nil, err
+					}
+					listing := metadata.Listing{Language: lang, Fields: map[string]string{}}
+					for _, field := range metadata.ListingFiles {
+						value, present := l[field]
+						text, ok := value.(string)
+						if present && !ok {
+							return nil, fmt.Errorf("%s: expected listing field %s to be a string", lang, field)
+						}
+						listing.Fields[field] = text
+					}
+					listings = append(listings, listing)
+					if !withImages {
+						continue
+					}
 					for _, imageType := range metadata.ImageTypes() {
 						res, err := c.Do(ctx, http.MethodGet, play.EditPath(pkg, editID, "listings", lang, imageType), nil, nil)
 						if err != nil {
 							return nil, err
 						}
-						obj, err := play.DecodeObject(nonEmpty(res))
+						sources, _, err := decodeList[remoteImage](res, "images")
 						if err != nil {
-							return nil, err
+							return nil, fmt.Errorf("%s %s: %w", lang, imageType, err)
 						}
-						imageGroups = append(imageGroups, [2]string{lang, imageType})
-						for _, img := range play.Objects(obj, "images") {
-							images = append(images, remoteImage{lang, imageType, play.String(img, "url"), play.String(img, "sha256")})
-						}
+						groups = append(groups, remoteImageGroup{language: lang, imageType: imageType, sources: sources})
 					}
 				}
-				return raw, nil
+				return nil, nil
 			})
 			if err != nil {
 				return err
 			}
 
-			obj, err := play.DecodeObject(nonEmpty(raw))
-			if err != nil {
+			// Finish downloading and validating every type before replacing
+			// any local listing text or image, including earlier languages.
+			count := 0
+			for _, g := range groups {
+				count += len(g.sources)
+			}
+			if count > 0 {
+				a.notef("Downloading %d images...", count)
+			}
+			client := a.imageClient()
+			for i := range groups {
+				g := &groups[i]
+				for _, img := range g.sources {
+					data, err := play.DownloadImage(ctx, client, img.URL, img.SHA256)
+					if err != nil {
+						return fmt.Errorf("%s %s: %w", g.language, g.imageType, err)
+					}
+					g.files = append(g.files, data)
+				}
+				if err := metadata.CheckImages(g.language, g.imageType, g.files); err != nil {
+					return fmt.Errorf("%s: %w", g.language, err)
+				}
+			}
+			if err := ctx.Err(); err != nil {
 				return err
 			}
 			langs := []string{}
-			for _, l := range play.Objects(obj, "listings") {
-				listing := metadata.Listing{Language: play.String(l, "language"), Fields: map[string]string{}}
-				for _, field := range metadata.ListingFiles {
-					listing.Fields[field] = play.String(l, field)
-				}
+			for _, listing := range listings {
 				if err := metadata.WriteListing(dir, listing); err != nil {
 					return err
 				}
 				langs = append(langs, listing.Language)
 			}
 			result := map[string]any{"dir": dir, "languages": langs}
-
 			if withImages {
-				// Download everything before writing anything, so a failed
-				// download leaves the directory as it was.
-				downloaded := map[[2]string][][]byte{}
-				if len(images) > 0 {
-					a.notef("Downloading %d images...", len(images))
-				}
-				for _, img := range images {
-					data, err := play.DownloadImage(ctx, a.imageClient(), img.url, img.sha256)
-					if err != nil {
-						return fmt.Errorf("%s %s: %w", img.language, img.imageType, err)
-					}
-					key := [2]string{img.language, img.imageType}
-					downloaded[key] = append(downloaded[key], data)
-				}
-				for _, group := range imageGroups {
-					if _, err := metadata.WriteImages(dir, group[0], group[1], downloaded[group]); err != nil {
+				for _, g := range groups {
+					if _, err := metadata.WriteImages(dir, g.language, g.imageType, g.files); err != nil {
 						return err
 					}
 				}
-				result["images"] = len(images)
+				result["images"] = count
 			}
 			return a.printValue(result, nil)
 		},
@@ -176,7 +197,11 @@ on disk. Image types with no files on disk are left alone.`,
   playship metadata push --dir metadata --language en-US --confirm`,
 		Args: noArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			wanted := func(lang string) bool { return len(onlyLangs) == 0 || contains(onlyLangs, lang) }
+			selected, err := nonBlankList("language", onlyLangs)
+			if err != nil {
+				return err
+			}
+			wanted := func(lang string) bool { return len(selected) == 0 || contains(selected, lang) }
 
 			all, err := metadata.ReadListings(dir)
 			if err != nil {
@@ -313,7 +338,7 @@ on disk. Image types with no files on disk are left alone.`,
 		},
 	}
 	cmd.Flags().StringVar(&dir, "dir", "metadata", "directory to read")
-	cmd.Flags().StringSliceVar(&onlyLangs, "language", nil, "only push these languages (repeatable or comma-separated)")
+	cmd.Flags().StringArrayVar(&onlyLangs, "language", nil, "only push these languages (repeatable or comma-separated, no blank entries)")
 	cmd.Flags().BoolVar(&withImages, "images", false, "also upload screenshots and graphics")
 	flags.register(cmd, true)
 	return cmd

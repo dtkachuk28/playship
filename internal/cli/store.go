@@ -112,7 +112,7 @@ in Play Console.`)
 	update := &cobra.Command{
 		Use:   "update",
 		Short: "Set the tester groups of a track",
-		Long:  "Replace the track's tester groups with the given list. Pass --google-group once per group; pass none to clear the list.",
+		Long:  "Replace the track's tester groups with the given list. Omit --google-group to clear the list. A blank group is an error.",
 		Example: `  playship testers update --track internal \
       --google-group qa@example.com --google-group beta@example.com --confirm`,
 		Args: noArgs,
@@ -120,9 +120,12 @@ in Play Console.`)
 			if err := requireTrack(updTrack); err != nil {
 				return err
 			}
-			list := make([]any, len(groups))
-			for i, g := range groups {
-				list[i] = g
+			list, err := nonBlankList("google-group", groups)
+			if err != nil {
+				return err
+			}
+			if list == nil {
+				list = []string{} // An omitted flag clears the list with [], not null.
 			}
 			raw, err := a.withEdit(cmd.Context(), updFlags, func(ctx context.Context, c *play.Client, pkg, editID string) (json.RawMessage, error) {
 				return c.Do(ctx, http.MethodPut, play.EditPath(pkg, editID, "testers", updTrack), nil, play.Object{"googleGroups": list})
@@ -134,7 +137,7 @@ in Play Console.`)
 		},
 	}
 	update.Flags().StringVar(&updTrack, "track", "", "track identifier")
-	update.Flags().StringSliceVar(&groups, "google-group", nil, "Google Group email address (repeatable or comma-separated)")
+	update.Flags().StringArrayVar(&groups, "google-group", nil, "Google Group email address (repeatable or comma-separated)")
 	updFlags.register(update, true)
 
 	cmd.AddCommand(get, update)

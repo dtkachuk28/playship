@@ -73,11 +73,11 @@ When reporting an issue, give its cause and location, how many reports and users
 ## Failing a CI job on a bad number
 
 ```bash
-playship vitals crashes --version-code 42 --fail-above 1.09%
-playship vitals anrs --fail-above 0.47%
+playship vitals crashes --version-code 42 --paginate --fail-above 1.09%
+playship vitals anrs --paginate --fail-above 0.47%
 ```
 
-`--fail-above` checks the first metric on the newest day or hour returned. Above the limit, the command still prints the data and exits with code 7. With no data it exits with code 1, because nothing could be checked. Report both cases as they are; neither is a broken command.
+`--fail-above` checks the first metric on the newest day or hour returned. Include `--paginate` for compatibility with v0.15.0 and earlier so the check covers every page. A breach prints the data and exits with code 7. Missing data exits with code 1. Report a missing reading as an incomplete check.
 
 ## Guardrails
 

@@ -226,6 +226,71 @@ func TestVitalsPaginateDoesNotPrintPartialResults(t *testing.T) {
 	f.assertCalls("GET "+crashSet, crashQuery, crashQuery)
 }
 
+func TestVitalsFailAboveUsesEveryPage(t *testing.T) {
+	byVersion := func(version, rate string) string {
+		return strings.Replace(crashRow(1, rate), `"metrics":`, `"dimensions":[{"dimension":"versionCode","int64Value":"`+version+`"}],"metrics":`, 1)
+	}
+	low, high := byVersion("42", "0.004"), byVersion("43", "0.03")
+	missing := strings.Replace(high, "userPerceivedCrashRate", "crashRate", 1)
+	olderHigh := strings.Replace(high, `"month":12,"day":1`, `"month":11,"day":30`, 1)
+	olderLow := strings.Replace(low, `"month":12,"day":1`, `"month":11,"day":30`, 1)
+	for _, tc := range []struct {
+		name, first, second string
+		code                int
+	}{
+		{"breach on second page", low, high, ExitThreshold},
+		{"only newest day counts", olderHigh, low, ExitOK},
+		{"older rate cannot pass for missing latest rate", olderLow, missing, ExitError},
+		{"one version lacks latest rate", low, missing, ExitError},
+		{"one version has empty latest rate", byVersion("43", ""), low, ExitError},
+		{"known breach with missing rate", missing, byVersion("42", "0.03"), ExitThreshold},
+		{"known breach with invalid rate", byVersion("42", "NaN"), high, ExitThreshold},
+		{"older missing rate does not hide latest reading", strings.Replace(olderLow, "userPerceivedCrashRate", "crashRate", 1), high, ExitThreshold},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, srv := vitalsServer(t)
+			f.then(crashQuery, 200, `{"rows":[`+tc.first+`],"nextPageToken":"p2"}`)
+			f.on(crashQuery, 200, rows(tc.second))
+			res := run(t, srv, "vitals", "crashes", "--dimension", "versionCode", "--metric", "userPerceivedCrashRate", "--page-size", "1", "--fail-above", "1%")
+			if res.code != tc.code || res.stdout != rows(tc.first, tc.second)+"\n" {
+				t.Fatalf("exit %d, stdout %q, stderr %q", res.code, res.stdout, res.stderr)
+			}
+			f.assertCalls("GET "+crashSet, crashQuery, crashQuery)
+			f.assertBody(crashQuery, `{`+dailyWindow+`,"metrics":["userPerceivedCrashRate"],"dimensions":["versionCode"],"pageSize":1,"pageToken":"p2"}`)
+		})
+	}
+}
+
+func TestVitalsFailAboveRequiresCompleteResults(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		status int
+		body   string
+		code   int
+	}{
+		{"failed second page", 503, `{"error":{"message":"Try again"}}`, ExitAPI},
+		{"error in a successful HTTP response", 200, `{"error":{"code":502,"message":"Incomplete page"}}`, ExitError},
+		{"null page", 200, `null`, ExitError},
+		{"invalid rows", 200, `{"rows":null}`, ExitError},
+		{"row without a date", 200, rows(strings.Replace(crashRow(1, "0.03"), `"startTime"`, `"missing"`, 1)), ExitError},
+		{"invalid date", 200, rows(crashRow(32, "0.03")), ExitError},
+		{"null row", 200, `{"rows":[null]}`, ExitError},
+		{"repeated token", 200, `{"nextPageToken":"p2"}`, ExitError},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, srv := vitalsServer(t)
+			f.then(crashQuery, 200, `{"rows":[`+crashRow(1, "0.001")+`],"nextPageToken":"p2"}`)
+			f.then(crashQuery, tc.status, tc.body)
+			f.on(crashQuery, 400, `{}`)
+			res := run(t, srv, "vitals", "crashes", "--fail-above", "1%")
+			if res.code != tc.code || res.stdout != "" {
+				t.Errorf("exit %d, stdout %q, stderr %q", res.code, res.stdout, res.stderr)
+			}
+			f.assertCalls("GET "+crashSet, crashQuery, crashQuery)
+		})
+	}
+}
+
 func TestVitalsFailAbove(t *testing.T) {
 	rows := `{"rows":[` + crashRow(1, "0.0150") + `,` + strings.Replace(crashRow(30, "0.0500"), `"month":12`, `"month":11`, 1) + `]}`
 	tests := []struct {
@@ -244,6 +309,7 @@ func TestVitalsFailAbove(t *testing.T) {
 		{name: "equal decimal percent", rows: `{"rows":[` + crashRow(1, "0.0047") + `]}`, limit: "0.47%", code: ExitOK},
 		{name: "just above the limit", rows: `{"rows":[` + crashRow(1, "0.0047000000000000001") + `]}`, limit: "0.0047", code: ExitThreshold},
 		{name: "no data is not a pass", rows: `{}`, limit: "1.09%", code: ExitError, stderr: "could not be checked"},
+		{name: "single page keeps unknown fields", rows: `{"future":9007199254740993,"rows":[` + crashRow(1, "0.001") + `]}`, limit: "1%", code: ExitOK},
 		{name: "invalid rate is not a pass", rows: `{"rows":[` + crashRow(1, "NaN") + `]}`, limit: "1%", code: ExitError, stderr: "NaN"},
 	}
 	for _, tt := range tests {
@@ -290,6 +356,8 @@ func TestVitalsUsageErrorsMakeNoRequests(t *testing.T) {
 		"infinite limit":         {"vitals", "crashes", "--fail-above", "+Inf%"},
 		"bad version code":       {"vitals", "crashes", "--version-code", "42 OR apiLevel = 1"},
 		"paginate with token":    {"vitals", "crashes", "--paginate", "--page-token", "p2"},
+		"threshold with token":   {"vitals", "crashes", "--fail-above", "1%", "--page-token", "p2"},
+		"threshold blank token":  {"vitals", "crashes", "--fail-above", "1%", "--page-token="},
 		"hourly on a daily set":  {"vitals", "slow-starts", "--hourly"},
 		"positional argument":    {"vitals", "crashes", "now"},
 		"unknown subcommand":     {"vitals", "crash"},

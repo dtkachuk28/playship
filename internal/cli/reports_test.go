@@ -121,6 +121,62 @@ func TestReportsDownloadStaysInItsDirectory(t *testing.T) {
 	}
 }
 
+func TestReportDestinationsRespectFilesystemNames(t *testing.T) {
+	for _, tc := range []struct{ name, a, b string }{
+		{"case", "Sales.csv", "sales.csv"},
+		{"Unicode normalization", "caf\u00e9.csv", "cafe\u0301.csv"},
+		{"distinct", "sales.csv", "earnings.csv"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, srv := newFakePlay(t)
+			dir := t.TempDir()
+			first, second := filepath.Join(dir, tc.a), filepath.Join(dir, tc.b)
+			if err := os.WriteFile(first, []byte("previous"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			// Check the actual destination volume rather than assuming the
+			// default for this operating system.
+			_, err := os.Stat(second)
+			if err != nil && !os.IsNotExist(err) {
+				t.Fatal(err)
+			}
+			alias := err == nil
+			getA := bucketRoute + "/a/" + tc.a + "?alt=media"
+			getB := bucketRoute + "/b/" + tc.b + "?alt=media"
+			f.on(getA, 200, "A")
+			f.on(getB, 200, "B")
+			res := run(t, srv, "reports", "download", "--bucket", testBucket, "--dir", dir,
+				"--object", "a/"+tc.a, "--object", "b/"+tc.b)
+			if alias {
+				if res.code == ExitOK || res.stdout != "" || !strings.Contains(res.stderr, "separately") {
+					t.Errorf("conflicting names accepted: %+v", res)
+				}
+				f.assertCalls()
+				if b, err := os.ReadFile(first); err != nil || string(b) != "previous" {
+					t.Errorf("previous report lost: %q, %v", b, err)
+				}
+			} else {
+				if res.code != ExitOK {
+					t.Fatal(res.stderr)
+				}
+				f.assertCalls(getA, getB)
+				for path, want := range map[string]string{first: "A", second: "B"} {
+					if b, err := os.ReadFile(path); err != nil || string(b) != want {
+						t.Errorf("%s: got %q, %v", path, b, err)
+					}
+				}
+			}
+			want := 2
+			if alias {
+				want = 1
+			}
+			if entries, err := os.ReadDir(dir); err != nil || len(entries) != want {
+				t.Errorf("unexpected directory contents: %v, %v", entries, err)
+			}
+		})
+	}
+}
+
 func TestReportsUsageErrorsMakeNoRequests(t *testing.T) {
 	tests := map[string]struct {
 		args []string

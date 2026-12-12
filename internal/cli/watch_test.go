@@ -217,13 +217,20 @@ func TestReleasesWatchIncompleteFinalPoll(t *testing.T) {
 		{"failure cannot pass", "0.001", 503, ExitAPI},
 		{"quota cannot pass", "0.001", 429, ExitAPI},
 		{"known breach still counts", "0.05", 503, ExitThreshold},
+		{"page cycle cannot pass", "0.001", 200, ExitError},
+		{"page cycle cannot hide a breach", "0.05", 200, ExitThreshold},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f, srv := watchServer(t)
 			f.then(crashQuery, 200, rows(hourRow("userPerceivedCrashRate", 11, "0.001", "1200")))
 			newHour := hourRow("userPerceivedCrashRate", 12, tc.rate, "1200")
 			f.then(crashQuery, 200, `{"rows":[`+newHour+`],"nextPageToken":"more"}`)
-			f.on(crashQuery, tc.status, `{"error":{"message":"Try again"}}`)
+			if tc.status == 200 {
+				f.then(crashQuery, 200, `{"nextPageToken":"more"}`)
+				f.on(crashQuery, 400, `{}`)
+			} else {
+				f.on(crashQuery, tc.status, `{"error":{"message":"Try again"}}`)
+			}
 			res, _ := watch(t, srv, "--crash-rate-above", "1%", "--duration", "1h")
 			if res.code != tc.code || strings.Contains(res.stdout, watchPassed) {
 				t.Fatalf("exit %d, want %d: %s, %s", res.code, tc.code, res.stdout, res.stderr)

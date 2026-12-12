@@ -2,9 +2,9 @@ package cli
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"net/url"
 	"os"
 	"path"
@@ -129,30 +129,7 @@ func (f *reportFlags) resolve(a *app) (string, url.Values, error) {
 
 // listObjects fetches one page of a bucket listing, or every page.
 func listObjects(cmd *cobra.Command, c *play.Client, bucket string, query url.Values, all bool) (json.RawMessage, error) {
-	path := play.BucketObjectsPath(bucket)
-	raw, err := c.Do(cmd.Context(), http.MethodGet, path, query, nil)
-	if err != nil || !all {
-		return raw, err
-	}
-	items := []json.RawMessage{}
-	for {
-		var page struct {
-			Items         []json.RawMessage `json:"items"`
-			NextPageToken string            `json:"nextPageToken"`
-		}
-		if err := json.Unmarshal(nonEmpty(raw), &page); err != nil {
-			return nil, fmt.Errorf("decode API response: %w", err)
-		}
-		items = append(items, page.Items...)
-		if page.NextPageToken == "" {
-			break
-		}
-		query.Set("pageToken", page.NextPageToken)
-		if raw, err = c.Do(cmd.Context(), http.MethodGet, path, query, nil); err != nil {
-			return nil, err
-		}
-	}
-	return json.Marshal(map[string]any{"items": items})
+	return getList(cmd.Context(), c, play.BucketObjectsPath(bucket), query, "items", "pageToken", all)
 }
 
 func newReportsListCmd(a *app) *cobra.Command {
@@ -219,10 +196,33 @@ func reportsFilesTable(obj play.Object) *output.TableData {
 // path element is used.
 func localReportName(object string) (string, error) {
 	name := path.Base(object)
-	if name == "." || name == "/" || name == ".." || strings.ContainsAny(name, `\`+"\x00") {
+	if name == "." || !filepath.IsLocal(name) || strings.ContainsAny(name, `\`+"\x00") {
 		return "", fmt.Errorf("object %q has no usable file name", object)
 	}
 	return name, nil
+}
+
+// A case-insensitive or Unicode-normalizing volume may give distinct
+// object names the same destination. Test the names in a private, empty
+// directory on that volume before downloading or replacing any report.
+func checkReportAliases(root *os.Root, names []string) error {
+	if len(names) < 2 {
+		return nil
+	}
+	probe := ".playship-names-" + rand.Text()
+	if err := root.Mkdir(probe, 0o700); err != nil {
+		return err
+	}
+	defer root.RemoveAll(probe)
+	for _, name := range names {
+		if err := root.Mkdir(filepath.Join(probe, name), 0o700); err != nil {
+			if os.IsExist(err) {
+				return fmt.Errorf("%q conflicts with another report name on this filesystem, download them separately", name)
+			}
+			return fmt.Errorf("check report name %q: %w", name, err)
+		}
+	}
+	return nil
 }
 
 func newReportsDownloadCmd(a *app) *cobra.Command {
@@ -241,6 +241,8 @@ The files hold private data, such as sales and earnings, so each is saved
 readable by you only, and a --dir that does not exist yet is created the
 same way.
 
+If two objects would have the same file name on the destination
+filesystem, the command stops before downloading either one.
 Downloads stream to private temporary files. Each report replaces its
 destination only after a complete download and any requested conversion.
 --utf8 converts UTF-16 CSV reports to UTF-8 and leaves other files, such
@@ -312,6 +314,9 @@ both the original and converted versions of one report.`,
 				return err
 			}
 			defer root.Close()
+			if err := checkReportAliases(root, names); err != nil {
+				return err
+			}
 			type saved struct {
 				Object    string `json:"object"`
 				Path      string `json:"path"`

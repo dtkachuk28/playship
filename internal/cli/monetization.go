@@ -3,7 +3,6 @@ package cli
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -57,36 +56,7 @@ func (f *pageFlags) listQuery(ctx context.Context, c *play.Client, path, items s
 	if f.token != "" {
 		query.Set("pageToken", f.token)
 	}
-	raw, err := c.Do(ctx, http.MethodGet, path, query, nil)
-	if err != nil || !f.paginate {
-		return raw, err
-	}
-	all := []json.RawMessage{}
-	for {
-		var page map[string]json.RawMessage
-		if err := json.Unmarshal(nonEmpty(raw), &page); err != nil {
-			return nil, fmt.Errorf("decode API response: %w", err)
-		}
-		var pageItems []json.RawMessage
-		if data, ok := page[items]; ok {
-			if err := json.Unmarshal(data, &pageItems); err != nil {
-				return nil, fmt.Errorf("decode API response: %w", err)
-			}
-		}
-		all = append(all, pageItems...)
-		var next string
-		if data, ok := page["nextPageToken"]; ok {
-			_ = json.Unmarshal(data, &next)
-		}
-		if next == "" {
-			break
-		}
-		query.Set("pageToken", next)
-		if raw, err = c.Do(ctx, http.MethodGet, path, query, nil); err != nil {
-			return nil, err
-		}
-	}
-	return json.Marshal(map[string]any{items: all})
+	return getList(ctx, c, path, query, items, "pageToken", f.paginate)
 }
 
 // languages lists the languageCode of each entry in a listings array.

@@ -71,7 +71,7 @@ completed release on the track keeps serving everyone else.
 			if err := a.checkEdit(flags); err != nil {
 				return err
 			}
-			retained, err := retainedCodes(versionCodeList(retain))
+			retained, err := retainedCodes(splitList(retain))
 			if err != nil {
 				return err
 			}

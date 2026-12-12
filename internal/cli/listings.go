@@ -14,7 +14,7 @@ import (
 )
 
 func requireLanguage(lang string) error {
-	if lang == "" {
+	if strings.TrimSpace(lang) == "" {
 		return usagef("--language is required (a BCP-47 tag such as en-US)")
 	}
 	return nil

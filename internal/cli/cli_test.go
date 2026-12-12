@@ -951,7 +951,7 @@ func TestAuthStatusValidate(t *testing.T) {
 
 func TestMetadataPullRejectsUnsafeLanguage(t *testing.T) {
 	f, srv := newFakePlay(t)
-	f.on("GET "+editPath+"/listings", 200, `{"listings":[{"language":"../escape","title":"x"}]}`)
+	f.on("GET "+editPath+"/listings", 200, `{"listings":[{"language":"en-US","title":"First"},{"language":"../escape","title":"x"}]}`)
 	parent := t.TempDir()
 	dir := filepath.Join(parent, "metadata")
 
@@ -961,6 +961,9 @@ func TestMetadataPullRejectsUnsafeLanguage(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(parent, "escape")); err == nil {
 		t.Error("wrote outside the metadata directory")
+	}
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Error("wrote earlier languages before validating the whole response")
 	}
 }
 
@@ -1504,26 +1507,73 @@ func TestMetadataPullImages(t *testing.T) {
 }
 
 func TestMetadataPullImagesLeavesTheDirectoryAloneOnAFailedDownload(t *testing.T) {
-	f, srv := newFakePlay(t)
-	serveListing(f)
-	f.on("GET "+editPath+"/listings/en-US/phoneScreenshots", 200, imageList(srv, [2]string{"a", shotA}, [2]string{"b", shotB}))
-	f.on("GET /img/a=s0", 200, shotA)
-	f.on("GET /img/b=s0", 200, "something else entirely")
-	dir := t.TempDir()
-	existing := filepath.Join(dir, "en-US", "images", "phoneScreenshots", "01.png")
-	if err := os.MkdirAll(filepath.Dir(existing), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(existing, []byte("my current screenshot"), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	for _, tc := range []struct {
+		name, original, served, want string
+	}{
+		{"hash mismatch", iconC, "something else entirely", "does not match the original"},
+		{"unsupported format", "not an image", "not an image", "unsupported image format"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, srv := newFakePlay(t)
+			serveListing(f)
+			// A later icon fails after a valid screenshot was downloaded.
+			f.on("GET "+editPath+"/listings/en-US/phoneScreenshots", 200, imageList(srv, [2]string{"a", shotA}))
+			f.on("GET "+editPath+"/listings/en-US/icon", 200, imageList(srv, [2]string{"b", tc.original}))
+			f.on("GET /img/a=s0", 200, shotA)
+			f.on("GET /img/b=s0", 200, tc.served)
+			dir := t.TempDir()
+			existing := map[string]string{
+				"en-US/title.txt":                      "local draft",
+				"en-US/images/phoneScreenshots/01.png": "my current screenshot",
+			}
+			writeImages(t, dir, existing)
 
-	res := run(t, srv, "metadata", "pull", "--dir", dir, "--images")
-	if res.code == ExitOK || !strings.Contains(res.stderr, "does not match the original") {
-		t.Errorf("exit %d, stderr %q", res.code, res.stderr)
+			res := run(t, srv, "metadata", "pull", "--dir", dir, "--images")
+			if res.code == ExitOK || !strings.Contains(res.stderr, tc.want) {
+				t.Errorf("exit %d, stderr %q", res.code, res.stderr)
+			}
+			if files := listDir(t, dir); len(files) != len(existing) {
+				t.Errorf("unexpected files after failed pull: %v", files)
+			}
+			for name, want := range existing {
+				if got, err := os.ReadFile(filepath.Join(dir, name)); err != nil || string(got) != want {
+					t.Errorf("%s after failed pull: %q, %v", name, got, err)
+				}
+			}
+		})
 	}
-	if got, _ := os.ReadFile(existing); string(got) != "my current screenshot" {
-		t.Errorf("an existing image was changed after a failed download: %q", got)
+}
+
+func TestMetadataPullRejectsMalformedListingsBeforeWriting(t *testing.T) {
+	for _, reply := range []string{`{"error":{"code":502}}`, `{"listings":null}`, `{"listings":[{"language":"en-US","title":42}]}`, ""} {
+		f, srv := newFakePlay(t)
+		f.on("GET "+editPath+"/listings", 200, reply)
+		dir := t.TempDir()
+		writeImages(t, dir, map[string]string{"en-US/title.txt": "draft"})
+		res := run(t, srv, "metadata", "pull", "--dir", dir)
+		if res.code != ExitError || res.stdout != "" {
+			t.Errorf("malformed listings %q: %+v", reply, res)
+		}
+		if got, err := os.ReadFile(filepath.Join(dir, "en-US", "title.txt")); err != nil || string(got) != "draft" {
+			t.Errorf("title after malformed listings %q: %q, %v", reply, got, err)
+		}
+	}
+}
+
+func TestMetadataPullInvalidImageListCannotClearFiles(t *testing.T) {
+	for _, reply := range []string{`null`, `{"error":{"message":"failed"}}`, `{"images":"invalid"}`, `{"images":null}`} {
+		f, srv := newFakePlay(t)
+		serveListing(f)
+		f.on("GET "+editPath+"/listings/en-US/icon", 200, reply)
+		dir := t.TempDir()
+		writeImages(t, dir, map[string]string{"en-US/images/icon.png": "draft"})
+		res := run(t, srv, "metadata", "pull", "--dir", dir, "--images")
+		if res.code == ExitOK || res.stdout != "" {
+			t.Fatalf("invalid image list %s: %+v", reply, res)
+		}
+		if files := listDir(t, dir); len(files) != 1 || files[0] != "en-US/images/icon.png" {
+			t.Errorf("files after invalid image list %s: %v", reply, files)
+		}
 	}
 }
 

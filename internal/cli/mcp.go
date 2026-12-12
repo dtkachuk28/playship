@@ -148,7 +148,7 @@ func (t toolSpec) tool(opts mcpOptions) *mcp.Tool {
 		prop := map[string]any{"type": p.Type, "description": p.Desc}
 		if p.Type == typeArray {
 			prop["items"] = map[string]any{"type": typeString}
-			if p.isVersionList() {
+			if p.isSelectorList() {
 				prop["minItems"] = 1
 			}
 		}
@@ -358,10 +358,10 @@ func boolArg(values map[string]any, name string) (bool, error) {
 	return b, nil
 }
 
-// An empty version list would emit no flags, dropping the requested
+// An empty list would emit no flags, dropping the language or version
 // filter or omitting the builds that should stay in a release.
-func (p toolParam) isVersionList() bool {
-	return p.Type == typeArray && (p.Flag == "version-code" || p.Flag == "retain-version-code")
+func (p toolParam) isSelectorList() bool {
+	return p.Type == typeArray && (p.Flag == "version-code" || p.Flag == "retain-version-code" || p.Flag == "language")
 }
 
 // flags renders one argument value as command-line flags. Values are
@@ -402,8 +402,8 @@ func (p toolParam) flags(v any) ([]string, error) {
 		if !ok {
 			return nil, fmt.Errorf("argument %q must be a list of strings", p.Name)
 		}
-		if len(items) == 0 && p.isVersionList() {
-			return nil, fmt.Errorf("argument %q must contain at least one version code", p.Name)
+		if len(items) == 0 && p.isSelectorList() {
+			return nil, fmt.Errorf("argument %q must contain at least one value", p.Name)
 		}
 		out := make([]string, 0, len(items))
 		for _, item := range items {

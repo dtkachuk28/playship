@@ -133,6 +133,14 @@ func (d DateTime) civil() time.Time {
 // IsZero reports whether no date is set.
 func (d DateTime) IsZero() bool { return d.Year == 0 && d.Month == 0 && d.Day == 0 }
 
+// HasPeriod reports whether a row can be ordered by day or hour.
+// DateTime allows partial dates, and time.Date normalizes invalid ones.
+func (d DateTime) HasPeriod() bool {
+	t := d.civil()
+	return d.Year > 0 && d.Year <= 9999 && t.Year() == d.Year &&
+		int(t.Month()) == d.Month && t.Day() == d.Day && t.Hour() == d.Hours
+}
+
 // Date formats the date as YYYY-MM-DD.
 func (d DateTime) Date() string { return d.civil().Format("2006-01-02") }
 

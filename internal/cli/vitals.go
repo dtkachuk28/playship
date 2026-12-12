@@ -134,11 +134,12 @@ not exist hourly.`
 	}
 	long += `
 
---fail-above sets a limit on the first metric, checked on the newest day
-or hour returned. Give it as the metric's own value (0.0109) or with a
-percent sign (1.09%). If any row is above the limit the command still
-prints the data and then exits with code 7. No data is not a pass: the
-command fails with exit code 1, because nothing could be checked.`
+--fail-above reads every page and checks the first metric on the newest
+day or hour returned. It cannot be combined with --page-token. Give the
+limit as the metric's own value (0.0109) or a percentage (1.09%). If any
+row exceeds the limit, the command prints the data and exits with code 7.
+If no breach is found but any row for that period lacks a reading, or
+there is no data, the command exits with code 1.`
 
 	cmd := &cobra.Command{
 		Use:   m.use,
@@ -179,7 +180,10 @@ command fails with exit code 1, because nothing could be checked.`
 			if err != nil {
 				return err
 			}
-			versions, err := play.VersionClause(versionCodeList(versionCodes))
+			if limit != nil && fl.Changed("page-token") {
+				return usagef("--fail-above checks every page, so it cannot be combined with --page-token")
+			}
+			versions, err := play.VersionClause(splitList(versionCodes))
 			if err != nil {
 				return usagef("--version-code: %v", err)
 			}
@@ -236,13 +240,20 @@ command fails with exit code 1, because nothing could be checked.`
 			}
 			a.notef("%s data from %s up to, not including, %s (%s).", unit, spec.StartTime, spec.EndTime, spec.StartTime.TimeZone.ID)
 
-			raw, err := queryMetrics(cmd.Context(), c, resource+":query", query, paginate)
+			raw, err := queryMetrics(cmd.Context(), c, resource+":query", query, paginate, limit != nil)
 			if err != nil {
 				return err
 			}
 			rows, err := play.DecodeMetricsRows(raw)
 			if err != nil {
 				return err
+			}
+			if limit != nil {
+				for _, row := range rows {
+					if !row.StartTime.HasPeriod() {
+						return fmt.Errorf("a row has no valid startTime, so the newest period cannot be checked")
+					}
+				}
 			}
 			if err := a.print(raw, func(play.Object) *output.TableData {
 				return metricsTable(rows, query.Dimensions, query.Metrics)
@@ -271,7 +282,7 @@ command fails with exit code 1, because nothing could be checked.`
 	fl.StringArrayVar(&versionCodes, "version-code", nil, "only count these version codes (repeatable or comma-separated)")
 	fl.StringVar(&filter, "filter", "", "extra filter on dimensions, e.g. 'countryCode = US OR countryCode = CA'")
 	fl.StringVar(&userCohort, "user-cohort", "", "whose data to read: OS_PUBLIC (default), APP_TESTERS or OS_BETA")
-	fl.StringVar(&failAbove, "fail-above", "", "exit with code 7 if the first metric's newest value is above this, e.g. 1.09% or 0.0109")
+	fl.StringVar(&failAbove, "fail-above", "", "read all pages and exit with code 7 if the first metric exceeds this on the newest day or hour, e.g. 1.09% or 0.0109")
 	fl.IntVar(&pageSize, "page-size", 0, "rows per page (API default: 1000, maximum 10000)")
 	fl.StringVar(&pageToken, "page-token", "", "page token from a previous response's nextPageToken")
 	fl.BoolVar(&paginate, "paginate", false, "fetch all pages and merge them")
@@ -291,40 +302,25 @@ func withRequired(dimensions, required []string) []string {
 
 // queryMetrics runs a metric query. One page is returned exactly as the
 // API sent it; merged pages keep each row's JSON unmodified.
-func queryMetrics(ctx context.Context, c *play.Client, path string, query play.MetricsQuery, paginate bool) (json.RawMessage, error) {
-	if !paginate {
+func queryMetrics(ctx context.Context, c *play.Client, path string, query play.MetricsQuery, paginate, checkLimit bool) (json.RawMessage, error) {
+	if !paginate && !checkLimit {
 		return c.Do(ctx, http.MethodPost, path, nil, query)
 	}
-	rows, err := queryMetricRows[json.RawMessage](ctx, c, path, query)
+	rows, single, err := queryMetricRows[json.RawMessage](ctx, c, path, query)
 	if err != nil {
 		return nil, err
+	}
+	if !paginate && single != nil {
+		return single, nil
 	}
 	return json.Marshal(map[string]any{"rows": rows})
 }
 
-// queryMetricRows returns the rows from successful pages even if a later
-// request fails. A watch can still act on a known breach. A vitals command
-// must only print a complete result.
-func queryMetricRows[T any](ctx context.Context, c *play.Client, path string, query play.MetricsQuery) ([]T, error) {
-	all := []T{}
-	for {
-		raw, err := c.Do(ctx, http.MethodPost, path, nil, query)
-		if err != nil {
-			return all, err
-		}
-		var page struct {
-			Rows          []T    `json:"rows"`
-			NextPageToken string `json:"nextPageToken"`
-		}
-		if err := json.Unmarshal(nonEmpty(raw), &page); err != nil {
-			return all, fmt.Errorf("decode API response: %w", err)
-		}
-		all = append(all, page.Rows...)
-		if page.NextPageToken == "" {
-			return all, nil
-		}
-		query.PageToken = page.NextPageToken
-	}
+func queryMetricRows[T any](ctx context.Context, c *play.Client, path string, query play.MetricsQuery) ([]T, json.RawMessage, error) {
+	return collectPages[T]("rows", "pageToken", query.PageToken, func(token string) (json.RawMessage, error) {
+		query.PageToken = token
+		return c.Do(ctx, http.MethodPost, path, nil, query)
+	})
 }
 
 // metricsTable shows one line per row, oldest first, with Google's own
@@ -384,22 +380,28 @@ func parseLimit(cmd *cobra.Command, flag, s string) (*big.Rat, error) {
 func checkLimit(rows []play.MetricsRow, metric string, limit *big.Rat, asGiven string) error {
 	var newest string
 	for _, r := range rows {
-		if _, ok := r.Metric(metric); ok && r.StartTime.String() > newest {
-			newest = r.StartTime.String()
-		}
+		newest = max(newest, r.StartTime.String())
 	}
 	if newest == "" {
 		return fmt.Errorf("Google Play returned no %s for this window, so the limit of %s could not be checked", metric, asGiven)
 	}
+	// A missing reading for one dimension prevents a pass, but should
+	// never hide a confirmed breach for another dimension.
+	var incomplete error
 	var over []string
 	for _, r := range rows {
+		if r.StartTime.String() != newest {
+			continue
+		}
 		raw, ok := r.Metric(metric)
-		if !ok || r.StartTime.String() != newest {
+		if !ok {
+			incomplete = fmt.Errorf("a row for %s has no %s, so the limit of %s could not be checked", newest, metric, asGiven)
 			continue
 		}
 		value, ok := metricNumber(raw)
 		if !ok {
-			return fmt.Errorf("Google Play sent %s = %q, which is not a finite number", metric, raw)
+			incomplete = fmt.Errorf("Google Play sent %s = %q, which is not a finite number", metric, raw)
+			continue
 		}
 		if value.Cmp(limit) > 0 {
 			where := ""
@@ -412,7 +414,7 @@ func checkLimit(rows []play.MetricsRow, metric string, limit *big.Rat, asGiven s
 	if len(over) > 0 {
 		return &thresholdError{msg: fmt.Sprintf("%s for %s is above the limit of %s: %s", metric, newest, asGiven, strings.Join(over, "; "))}
 	}
-	return nil
+	return incomplete
 }
 
 // errorSearchFlags are the flags shared by the issue and report searches.
@@ -457,7 +459,7 @@ func (f *errorSearchFlags) query(cmd *cobra.Command, now time.Time, extra ...str
 	if f.perceived {
 		perceived = "isUserPerceived"
 	}
-	versions, err := play.VersionClause(versionCodeList(f.versionCodes))
+	versions, err := play.VersionClause(splitList(f.versionCodes))
 	if err != nil {
 		return nil, usagef("--version-code: %v", err)
 	}

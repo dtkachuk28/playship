@@ -154,18 +154,6 @@ func checkVersionSelector(cmd *cobra.Command, code string) error {
 	return nil
 }
 
-// Use StringArray flags so pflag cannot discard an empty occurrence.
-// Keep empty entries for the caller's version code validation.
-func versionCodeList(values []string) []string {
-	var out []string
-	for _, v := range values {
-		for _, part := range strings.Split(v, ",") {
-			out = append(out, strings.TrimSpace(part))
-		}
-	}
-	return out
-}
-
 func putTrack(ctx context.Context, c *play.Client, pkg, editID, track string, releases ...play.Object) (json.RawMessage, error) {
 	return c.Do(ctx, http.MethodPut, play.EditPath(pkg, editID, "tracks", track), nil, play.TrackUpdate(track, releases...))
 }
@@ -264,7 +252,7 @@ has. To upload a build and release it in one step, use "playship publish".`,
 			if err := a.checkTrackPolicy(track); err != nil {
 				return err
 			}
-			spec, err := rf.spec(cmd, versionCodeList(versionCodes))
+			spec, err := rf.spec(cmd, splitList(versionCodes))
 			if err != nil {
 				return err
 			}
