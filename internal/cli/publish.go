@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"slices"
 	"strconv"
 
@@ -84,8 +85,8 @@ completed release on the track keeps serving everyone else.
 			}
 			// A missing file for a later build must not leave earlier
 			// uploads staged in a caller's edit.
-			for _, file := range slices.Concat(aabs, apks, mappings, symbols) {
-				if err := preflightUpload(file); err != nil {
+			for _, b := range builds {
+				if err := b.preflight(); err != nil {
 					return err
 				}
 			}
@@ -98,7 +99,7 @@ completed release on the track keeps serving everyone else.
 				uploaded := map[string][]json.RawMessage{}
 				var versionCodes []string
 				for _, b := range builds {
-					raw, err := a.uploadFile(ctx, c, play.EditPath(pkg, editID, b.collection()), query, b.contentType(), b.file)
+					raw, err := a.uploadPath(ctx, c, play.EditPath(pkg, editID, b.collection()), query, b.contentType(), b.file)
 					if err != nil {
 						return nil, err
 					}
@@ -114,12 +115,12 @@ completed release on the track keeps serving everyone else.
 					uploaded[b.kind] = append(uploaded[b.kind], raw)
 					versionCodes = append(versionCodes, versionCode)
 
-					for fileType, path := range map[string]string{"proguard": b.mapping, "nativeCode": b.symbols} {
-						if path == "" {
+					for fileType, file := range map[string]publishFile{"proguard": b.mapping, "nativeCode": b.symbols} {
+						if file.path == "" {
 							continue
 						}
 						apiPath := play.EditPath(pkg, editID, "apks", versionCode, "deobfuscationFiles", fileType)
-						if _, err := a.uploadFile(ctx, c, apiPath, nil, contentTypeBinary, path); err != nil {
+						if _, err := a.uploadPath(ctx, c, apiPath, nil, contentTypeBinary, file); err != nil {
 							return nil, fmt.Errorf("upload %s deobfuscation file for version code %s: %w", fileType, versionCode, err)
 						}
 					}
@@ -173,10 +174,43 @@ completed release on the track keeps serving everyone else.
 	return cmd
 }
 
+type publishFile struct {
+	path  string
+	limit int64
+}
+
+// A release can have many artifacts. Recheck each path as it is needed
+// so the whole set does not have to stay open throughout publication.
+func (a *app) uploadPath(ctx context.Context, c *play.Client, apiPath string, query url.Values, contentType string, file publishFile) (json.RawMessage, error) {
+	f, err := openUpload(file.path, file.limit)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return a.uploadFile(ctx, c, apiPath, query, contentType, f)
+}
+
 // publishBuild is one file publish uploads, with the debug files that go
 // with it.
 type publishBuild struct {
-	kind, file, mapping, symbols string
+	kind                   string
+	file, mapping, symbols publishFile
+}
+
+func (b publishBuild) preflight() error {
+	for _, file := range []publishFile{b.file, b.mapping, b.symbols} {
+		if file.path == "" {
+			continue
+		}
+		f, err := openUpload(file.path, file.limit)
+		if err != nil {
+			return err
+		}
+		if err := f.Close(); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (b publishBuild) collection() string {
@@ -202,13 +236,13 @@ func publishBuilds(aabs, apks, mappings, symbols []string) ([]publishBuild, erro
 		if err := requireExt("aab", f, ".aab"); err != nil {
 			return nil, err
 		}
-		builds = append(builds, publishBuild{kind: "bundle", file: f})
+		builds = append(builds, publishBuild{kind: "bundle", file: publishFile{f, maxBundleBytes}})
 	}
 	for _, f := range apks {
 		if err := requireExt("apk", f, ".apk"); err != nil {
 			return nil, err
 		}
-		builds = append(builds, publishBuild{kind: "apk", file: f})
+		builds = append(builds, publishBuild{kind: "apk", file: publishFile{f, maxAPKBytes}})
 	}
 	if len(aabs) > 0 && len(apks) > 0 {
 		return nil, usagef("pass either --aab or --apk, not both")
@@ -219,10 +253,10 @@ func publishBuilds(aabs, apks, mappings, symbols []string) ([]publishBuild, erro
 	for _, pair := range []struct {
 		flag  string
 		files []string
-		set   func(*publishBuild, string)
+		set   func(*publishBuild, publishFile)
 	}{
-		{"mapping", mappings, func(b *publishBuild, f string) { b.mapping = f }},
-		{"native-symbols", symbols, func(b *publishBuild, f string) { b.symbols = f }},
+		{"mapping", mappings, func(b *publishBuild, f publishFile) { b.mapping = f }},
+		{"native-symbols", symbols, func(b *publishBuild, f publishFile) { b.symbols = f }},
 	} {
 		if len(pair.files) == 0 {
 			continue
@@ -234,7 +268,7 @@ func publishBuilds(aabs, apks, mappings, symbols []string) ([]publishBuild, erro
 			if f == "" {
 				return nil, usagef("--%s needs a file path for build %d", pair.flag, i+1)
 			}
-			pair.set(&builds[i], f)
+			pair.set(&builds[i], publishFile{f, maxDebugFileBytes})
 		}
 	}
 	return builds, nil

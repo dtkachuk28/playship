@@ -223,17 +223,17 @@ func Languages(dir string) ([]string, error) {
 // readText reads a text file below root, trimming trailing line breaks. ok
 // is false when the file does not exist.
 func readText(root *os.Root, name string) (text string, ok bool, err error) {
-	data, ok, err := readRegular(root, name)
+	data, ok, err := readRegular(root, name, 0)
 	return strings.TrimRight(string(data), "\r\n"), ok, err
 }
 
 // readRegular reads a file below root. ok is false when the file does not
-// exist.
+// exist. A positive limit bounds the number of bytes read into memory.
 //
 // What is read is sent to Google Play, so it must be the file it appears to
 // be: a symbolic link or a device is refused, and the Root refuses any path
 // that leads outside it, through a linked directory or otherwise.
-func readRegular(root *os.Root, name string) (data []byte, ok bool, err error) {
+func readRegular(root *os.Root, name string, limit int64) (data []byte, ok bool, err error) {
 	shown := filepath.Join(root.Name(), name)
 	info, err := root.Lstat(name)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -255,10 +255,19 @@ func readRegular(root *os.Root, name string) (data []byte, ok bool, err error) {
 		return nil, false, err
 	} else if !info.Mode().IsRegular() {
 		return nil, false, fmt.Errorf("%s is not a regular file; symbolic links and special files are not read", shown)
+	} else if limit > 0 && info.Size() > limit {
+		return nil, false, fmt.Errorf("%s exceeds the upload limit of %d bytes", shown, limit)
 	}
-	data, err = io.ReadAll(f)
+	var r io.Reader = f
+	if limit > 0 {
+		r = io.LimitReader(f, limit+1)
+	}
+	data, err = io.ReadAll(r)
 	if err != nil {
 		return nil, false, err
+	}
+	if limit > 0 && int64(len(data)) > limit {
+		return nil, false, fmt.Errorf("%s exceeds the upload limit of %d bytes", shown, limit)
 	}
 	return data, true, nil
 }

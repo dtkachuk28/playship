@@ -127,6 +127,7 @@ This path has not been tested end to end yet. If you try it, please [open an iss
 
 ## Tips
 
+- **Keep upload files stable.** Finish generating builds, debug files and screenshots before starting an upload. On versions after v0.14.0, playship checks local files and upload size limits before opening an edit. When you supply `--edit`, a later network error or API rejection can leave partial changes staged. Check the edit before committing.
 - **Release notes from files.** `--notes-dir` reads `<language>.txt`, fastlane's `<language>/changelogs/<versionCode>.txt` or `whatsnew-<language>` files. For version-specific notes, provide `default.txt` as a fallback. Play returns the version code after upload, so a missing match can leave builds staged when you use `--edit`. See [MIGRATING.md](MIGRATING.md).
 - **Wait for review.** `playship releases wait --track production --timeout 2h` blocks until the release is live. It exits 0 when it is, 5 if the timeout runs out first, and 1 if the release was rejected or needs an action from you. Use `--until approved` to stop as soon as review passes. It reads live state without opening an edit. It checks every five minutes, because Google Play only allows a small number of release listings in a short time; avoid running `releases status` in a tight loop for the same reason.
 - **One edit at a time.** Google Play allows one open edit per account and app. Do not run two `playship` jobs for the same app concurrently with the same service account.

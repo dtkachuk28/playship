@@ -20,9 +20,22 @@ import (
 const (
 	contentTypeBinary = "application/octet-stream"
 	contentTypeAPK    = "application/vnd.android.package-archive"
+
+	// mediaUpload.maxSize from the Publisher discovery document. Internal
+	// app sharing accepts smaller builds than an edit does.
+	maxBundleBytes    = 50 << 30
+	maxAPKBytes       = 10 << 30
+	maxSharedBundle   = 10 << 30
+	maxSharedAPK      = 1 << 30
+	maxDebugFileBytes = 2000 << 20
 )
 
-func checkUploadFile(file string, info os.FileInfo) error {
+type uploadInput struct {
+	*os.File
+	size int64
+}
+
+func checkUploadFile(file string, info os.FileInfo, limit int64) error {
 	if info.IsDir() {
 		return usagef("%s is a directory", file)
 	}
@@ -32,42 +45,62 @@ func checkUploadFile(file string, info os.FileInfo) error {
 	if info.Size() == 0 {
 		return usagef("%s is empty", file)
 	}
+	if info.Size() > limit {
+		return usagef("%s exceeds the upload limit of %d bytes", file, limit)
+	}
 	return nil
 }
 
-// preflightUpload checks readability without keeping every file in a
-// multi-build release open. Check the type before opening a possible pipe.
-func preflightUpload(file string) error {
+// Check the type before opening a possible pipe, then check the actual
+// file descriptor so a replaced path cannot invalidate the size check.
+func openUpload(file string, limit int64) (*uploadInput, error) {
 	info, err := os.Stat(file)
 	if err != nil {
-		return usagef("cannot inspect upload file: %v", err)
+		return nil, usagef("cannot inspect upload file: %v", err)
 	}
-	if err := checkUploadFile(file, info); err != nil {
-		return err
+	if err := checkUploadFile(file, info, limit); err != nil {
+		return nil, err
 	}
-	f, err := os.Open(file)
-	if err != nil {
-		return usagef("cannot open file: %v", err)
-	}
-	return f.Close()
-}
-
-// uploadFile streams a local file to an upload-enabled API method, using a
-// resumable upload for anything larger than a few megabytes.
-func (a *app) uploadFile(ctx context.Context, c *play.Client, apiPath string, query url.Values, contentType, file string) (json.RawMessage, error) {
 	f, err := os.Open(file)
 	if err != nil {
 		return nil, usagef("cannot open file: %v", err)
 	}
-	defer f.Close()
-	info, err := f.Stat()
+	info, err = f.Stat()
 	if err != nil {
+		f.Close()
+		return nil, usagef("cannot inspect upload file: %v", err)
+	}
+	if err := checkUploadFile(file, info, limit); err != nil {
+		f.Close()
 		return nil, err
 	}
-	if err := checkUploadFile(file, info); err != nil {
+	return &uploadInput{File: f, size: info.Size()}, nil
+}
+
+type uploadEditFunc func(ctx context.Context, c *play.Client, pkg, editID string, files []*uploadInput) (json.RawMessage, error)
+
+// Open every input before opening an edit or deleting existing images in
+// a caller's edit. Stream from these handles even if a path changes later.
+func (a *app) withUploadEdit(ctx context.Context, flags *editFlags, paths []string, limit int64, fn uploadEditFunc) (json.RawMessage, error) {
+	if err := a.checkEdit(flags); err != nil {
 		return nil, err
 	}
-	return a.upload(ctx, c, apiPath, query, contentType, filepath.Base(file), f, info.Size())
+	files := make([]*uploadInput, 0, len(paths))
+	for _, path := range paths {
+		f, err := openUpload(path, limit)
+		if err != nil {
+			return nil, err
+		}
+		defer f.Close()
+		files = append(files, f)
+	}
+	return a.withEdit(ctx, flags, func(ctx context.Context, c *play.Client, pkg, editID string) (json.RawMessage, error) {
+		return fn(ctx, c, pkg, editID, files)
+	})
+}
+
+func (a *app) uploadFile(ctx context.Context, c *play.Client, apiPath string, query url.Values, contentType string, f *uploadInput) (json.RawMessage, error) {
+	return a.upload(ctx, c, apiPath, query, contentType, filepath.Base(f.Name()), f, f.size)
 }
 
 // upload sends size bytes from r, showing progress on a terminal. name is
@@ -167,8 +200,8 @@ until a release puts it on a track. To upload and release in one step, use
 			if err != nil {
 				return err
 			}
-			raw, err := a.withEdit(cmd.Context(), uploadFlags, func(ctx context.Context, c *play.Client, pkg, editID string) (json.RawMessage, error) {
-				return a.uploadFile(ctx, c, play.EditPath(pkg, editID, "bundles"), query, contentTypeBinary, aab)
+			raw, err := a.withUploadEdit(cmd.Context(), uploadFlags, []string{aab}, maxBundleBytes, func(ctx context.Context, c *play.Client, pkg, editID string, files []*uploadInput) (json.RawMessage, error) {
+				return a.uploadFile(ctx, c, play.EditPath(pkg, editID, "bundles"), query, contentTypeBinary, files[0])
 			})
 			if err != nil {
 				return err
@@ -216,8 +249,8 @@ App Bundles; see "playship bundles".`)
 			if err := requireExt("apk", apk, ".apk"); err != nil {
 				return err
 			}
-			raw, err := a.withEdit(cmd.Context(), uploadFlags, func(ctx context.Context, c *play.Client, pkg, editID string) (json.RawMessage, error) {
-				return a.uploadFile(ctx, c, play.EditPath(pkg, editID, "apks"), nil, contentTypeAPK, apk)
+			raw, err := a.withUploadEdit(cmd.Context(), uploadFlags, []string{apk}, maxAPKBytes, func(ctx context.Context, c *play.Client, pkg, editID string, files []*uploadInput) (json.RawMessage, error) {
+				return a.uploadFile(ctx, c, play.EditPath(pkg, editID, "apks"), nil, contentTypeAPK, files[0])
 			})
 			if err != nil {
 				return err
@@ -270,6 +303,15 @@ and only after receiving the whole file.`,
 			if err := a.requireApply("uploading to internal app sharing shares the build at once"); err != nil {
 				return err
 			}
+			limit := int64(maxSharedBundle)
+			if kind == "apk" {
+				limit = maxSharedAPK
+			}
+			input, err := openUpload(file, limit)
+			if err != nil {
+				return err
+			}
+			defer input.Close()
 			pkg, err := a.packageName()
 			if err != nil {
 				return err
@@ -280,7 +322,7 @@ and only after receiving the whole file.`,
 			}
 			// The method path is .../applications/internalappsharing/{package}/artifacts/{bundle|apk}.
 			apiPath := play.APIPrefix + "/applications/internalappsharing/" + url.PathEscape(pkg) + "/artifacts/" + kind
-			raw, err := a.uploadFile(cmd.Context(), c, apiPath, nil, contentType, file)
+			raw, err := a.uploadFile(cmd.Context(), c, apiPath, nil, contentType, input)
 			if err != nil {
 				return err
 			}
