@@ -59,7 +59,7 @@ Keep the file outside any repository and readable only by you (`chmod 600`).
 playship auth login --key-command "op read op://Private/play-key/key.json" --package com.example.app
 ```
 
-This works with any tool that can print a secret: 1Password's `op`, `pass`, `secret-tool` on Linux, a Vault client. The command runs through your shell, so treat it like any other command in your configuration. It is the way to avoid a key file on Windows and Linux, where `--keychain` is not available yet.
+This works with tools such as 1Password's `op`, `pass`, `secret-tool` on Linux, or a Vault client. The command runs through your shell, so treat it like any other command in your configuration.
 
 In every case the profile is saved in `~/.config/playship/config.json` and never contains the key. `login` requests an access token to confirm the key works and, when `--package` is given, confirms the account can read that app.
 
@@ -83,6 +83,22 @@ playship auth list
 playship auth use --name client-a
 playship tracks list --profile client-a
 ```
+
+## Diagnose app access
+
+Run `playship doctor` to find where setup fails. On v0.14.0 and earlier, use `playship auth status --validate`.
+
+```bash
+playship doctor --offline                  # check profile, policy and package locally
+playship doctor --package com.example.app  # also load credentials and read the app
+playship doctor --vitals                   # also check the Reporting API
+```
+
+The offline check skips key commands, the keychain and all network calls. If the default profile is missing, run `playship auth list` and select an existing profile with `playship auth use --name NAME`. A missing profile stops the check even when environment credentials are set.
+
+The online checks use the normal credential sources. They read device tier configurations and, with `--vitals`, the crash rate metric set. Neither opens an edit or needs any crash data. A successful read leaves publishing permissions untested.
+
+For CI, `playship doctor --output json` writes an `ok` boolean and a `checks` array to stdout even when a check fails. Each check has a `name`, a `status` (`ok`, `failed` or `skipped`) and a `detail`. A failed prerequisite stops dependent checks. The exit code reflects the first failure. The report includes the profile and package names, so review it before sharing.
 
 ## Limit what a profile can do
 

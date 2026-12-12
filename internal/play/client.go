@@ -117,8 +117,26 @@ func AppPath(pkg string, segs ...string) string {
 // lists device tier configs, a read that returns an empty object for most
 // apps and counts against the general publishing quota.
 func (c *Client) CheckAppAccess(ctx context.Context, pkg string) error {
-	_, err := c.Do(ctx, http.MethodGet, AppPath(pkg, "deviceTierConfigs"), url.Values{"pageSize": {"1"}}, nil)
-	return err
+	return c.checkReadAccess(ctx, AppPath(pkg, "deviceTierConfigs"), url.Values{"pageSize": {"1"}})
+}
+
+// CheckVitalsAccess reads metric set metadata without querying any rows.
+func (c *Client) CheckVitalsAccess(ctx context.Context, pkg string) error {
+	return c.checkReadAccess(ctx, ReportingAppPath(pkg, CrashRate.Resource), nil)
+}
+
+func (c *Client) checkReadAccess(ctx context.Context, path string, query url.Values) error {
+	raw, err := c.Do(ctx, http.MethodGet, path, query, nil)
+	if err != nil {
+		return err
+	}
+	// An empty object is normal. A proxy's HTML login page or an error
+	// envelope with a 200 status is not evidence of access.
+	var obj map[string]json.RawMessage
+	if json.Unmarshal(raw, &obj) != nil || obj == nil || obj["error"] != nil {
+		return errors.New("unexpected response to access check: expected a Google Play JSON object")
+	}
+	return nil
 }
 
 // EditPath builds a path below an edit.

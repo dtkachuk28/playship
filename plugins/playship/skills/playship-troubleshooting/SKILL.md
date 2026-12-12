@@ -36,6 +36,8 @@ The message reads "refused by the no-production policy", "refused by the dry-run
 
 ## Credentials and permissions (exit 3)
 
+When available, use `playship doctor` to identify the failed check. Add `--vitals` for Reporting API problems. Use `--offline` for local configuration only, without accessing credentials. A passing check confirms only the reads it performed. On older versions use the following command.
+
 ```bash
 playship auth status --validate
 ```

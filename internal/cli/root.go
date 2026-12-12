@@ -155,8 +155,11 @@ func exitCode(err error) int {
 		timeout  *timeoutError
 		policy   *play.PolicyError
 		limit    *thresholdError
+		doctor   *doctorFailure
 	)
 	switch {
+	case errors.As(err, &doctor):
+		return doctor.code
 	case errors.As(err, &policy):
 		return ExitPolicy
 	case errors.As(err, &limit):
@@ -218,6 +221,7 @@ Get started:
 
 	root.AddCommand(
 		newAuthCmd(a),
+		newDoctorCmd(a),
 		newEditsCmd(a),
 		newTracksCmd(a),
 		newReleasesCmd(a),
@@ -304,8 +308,8 @@ func (a *app) activeProfile() (config.Profile, string, error) {
 		name = os.Getenv(EnvProfile)
 	}
 	p, resolved, ok := cfg.Resolve(name)
-	if !ok && name != "" {
-		return config.Profile{}, "", usagef("profile %q not found; run `playship auth list`", name)
+	if !ok && resolved != "" {
+		return config.Profile{}, "", usagef("profile %q not found; run `playship auth list`", resolved)
 	}
 	return p, resolved, nil
 }
