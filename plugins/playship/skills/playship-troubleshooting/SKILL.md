@@ -23,6 +23,7 @@ Do not retry a failed change with `--confirm` instead of `--dry-run`, and do not
 | 5 | `releases wait` timed out | Check `releases status` for the selected build. A timeout alone cannot tell you its current state. |
 | 6 | Refused by a policy | Not a failure; see "Refused by the policy" below |
 | 7 | A vitals metric is above its `--fail-above` limit | Not a failure of the command; the data was printed, report it |
+| 8 | `metadata diff --check` found differences | Read the `changes` array. Compare the selected languages and files before any upload. |
 | 1 | Anything else | Read the message |
 
 ## Refused by the policy (exit 6)

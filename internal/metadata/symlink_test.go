@@ -53,6 +53,9 @@ func TestReadingRefusesLinksOutOfTheDirectory(t *testing.T) {
 	if _, err := LocalImages(images, "en-US", "phoneScreenshots"); err == nil {
 		t.Error("LocalImages read a linked screenshot")
 	}
+	if _, err := LocalImageHashes(images, "en-US", "phoneScreenshots"); err == nil {
+		t.Error("LocalImageHashes read a linked screenshot")
+	}
 	symlink(t, outside, filepath.Join(images, "en-US", "images", "tenInchScreenshots"))
 	if files, err := LocalImages(images, "en-US", "tenInchScreenshots"); err == nil {
 		t.Errorf("LocalImages read through a linked directory: %v", names(files))

@@ -87,7 +87,9 @@ Every tool takes an optional `package`. API calls return Google's JSON responses
 
 Omit optional arguments to use their defaults. Send a version list with at least one code when selecting builds. Empty version lists and explicit `null` values return a tool error before any request.
 
-For `metadata_push`, pass `languages` with at least one language tag to narrow a push. Omit it only when every local language should be included. On v0.15.0 an empty array selects every language. In v0.15.1 and later, the tool rejects empty arrays and blank entries before opening an edit.
+Use `metadata_diff` to [preview changes](../README.md#preview-store-listing-changes) from a local `dir`, including screenshots and graphics with `images: true`. It works in read-only mode and returns a `changes` array of field names, actions and image counts without exposing draft text. It never writes files or uploads changes. Pass `edit` to compare against an open edit and leave it open. Otherwise a temporary edit invalidates the previous edit for this account and app.
+
+For `metadata_diff` and `metadata_push`, pass `languages` with at least one language tag to narrow the selection. Omit it only when every local language should be included. On v0.15.0 an empty array selects every language for `metadata_push`. In v0.15.1 and later, that tool rejects empty arrays and blank entries before opening an edit.
 
 | Area | Tools |
 | --- | --- |
@@ -96,14 +98,14 @@ For `metadata_push`, pass `languages` with at least one language tag to narrow a
 | Releases, read | `tracks_list`, `tracks_availability`, `releases_status`, `releases_next_version_code`, `bundles_list`, `generated_apks_list` |
 | System APKs, read | `system_apks_list`, `system_apks_get`. Pass `version_code` and, for `get`, `variant_id` as decimal strings. Use the CLI for file downloads and creation. |
 | Releases, change | `publish`, `releases_create`, `releases_promote`, `releases_rollout`, `releases_halt`, `releases_resume`, `releases_complete` |
-| Store listing, read | `listings_list`, `listings_get`, `details_get`, `images_list` |
+| Store listing, read | `listings_list`, `listings_get`, `details_get`, `images_list`, `metadata_diff` |
 | Store listing, change | `listings_update`, `images_upload`, `metadata_push` |
 | Store listing to files | `metadata_pull` (writes files on your machine, changes nothing on Google Play) |
 | Reviews | `reviews_list`, `reviews_reply` |
 | Android vitals, read | `vitals_crashes`, `vitals_anrs`, `vitals_issues`, `vitals_reports` |
 | Monetization, read | `subscriptions_list`, `subscriptions_get`, `subscriptions_offers`, `products_list`, `products_get`, `pricing_convert` |
 
-Tools that take file paths (`publish`, `images_upload`, `metadata_pull`, `metadata_push`) read and write on the machine where the server runs.
+File paths for `publish`, `images_upload`, `metadata_pull`, `metadata_diff` and `metadata_push` refer to the machine where the server runs.
 
 ## Things to try
 

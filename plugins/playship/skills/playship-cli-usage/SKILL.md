@@ -38,7 +38,7 @@ Use `playship api GET <path>` only when no dedicated command exists. Paths are r
 ## Output
 
 - JSON when piped, a table in a terminal. Force one with `--output json` or `--output table`; add `--pretty` to indent.
-- JSON is Google's API response, unmodified, so the [API reference](https://developers.google.com/android-publisher/api-ref/rest) describes the fields.
+- Direct API calls return [Google's JSON](https://developers.google.com/android-publisher/api-ref/rest) unchanged. Local reports such as `doctor` and `metadata diff` have their own fields.
 - Results go to stdout. Progress, notes and errors go to stderr.
 
 ```bash
@@ -100,6 +100,7 @@ playship auth status --validate   # also confirm they work and can read the app
 | 5 | `releases wait` timed out | The target is unconfirmed. Check `releases status` for the selected build. |
 | 6 | Refused by a policy | The user limited this profile or shell on purpose; see below |
 | 7 | A vitals metric is above its limit (`--fail-above`, or a `releases watch` limit) | Not an error in the command; report the numbers |
+| 8 | `metadata diff --check` found differences | Summarize the changes. The preview uploaded nothing. |
 
 ## Limits set by Google Play
 
