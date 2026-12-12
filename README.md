@@ -116,6 +116,7 @@ Track names come from your app, so run `playship tracks list` to see them. The e
 | Wait in CI until a release is live | `playship releases wait --track production --timeout 2h` |
 | Attach a main or patch expansion file (.obb) to an APK | `playship expansion-files upload --version-code 42 --type main --file main.obb --confirm` |
 | Download the universal APK Google Play built and signed from a bundle | `playship generated-apks download --version-code 42 --universal --out app.apk` |
+| Find APKs for preinstallation in an Android system image | `playship system-apks list --version-code 42` |
 | Ask users stuck on a broken version to update | `playship app-recovery create --version-code 41 --all-users --confirm`, then `playship app-recovery deploy --recovery-id <id> --confirm` |
 | Update the data safety form from the CSV Play Console exports | `playship data-safety update --file data_safety.csv --confirm` |
 | Share a build with testers via a link | `playship internal-sharing upload --aab app.aab --confirm` |
@@ -141,6 +142,18 @@ Track names come from your app, so run `playship tracks list` to see them. The e
 Use `--rollout` only for a fraction greater than 0 and less than 1, on a track that already has a release. To prepare a draft, omit `--rollout` and pass `--status draft`. **Avoid `--rollout 0` on older builds** such as v0.13.0, which can treat zero as a full release.
 
 The full reference is in [docs/COMMANDS.md](docs/COMMANDS.md), generated from the built-in help. `playship <command> --help` is always current.
+
+### System APKs
+
+For builds after v0.14.0, use `system-apks` to manage [system image variants](https://developers.google.com/android-publisher/api-ref/rest/v3/systemapks.variants) from an uploaded app bundle. Use the ID returned by `list` for the same version code.
+
+```bash
+playship system-apks list --version-code 42
+playship system-apks get --version-code 42 --variant-id 7 > variant.json
+playship system-apks download --version-code 42 --variant-id 7 --out system.apk
+```
+
+To generate a new variant, review the device specification and signing options in the JSON. `playship system-apks create --help` shows a complete example. Creation requires `--confirm` and takes effect immediately. These commands have been tested against a fake API.
 
 ## Use it from an AI assistant
 
@@ -301,7 +314,6 @@ Coming from fastlane supply or the `r0adkll/upload-google-play` action? [docs/MI
 
 Not built yet, and good places to contribute:
 
-- System APKs, for apps preinstalled on devices
 - External transactions, for alternative and user choice billing
 - App signing: enrolling an app and rotating its signing key
 

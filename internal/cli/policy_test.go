@@ -65,6 +65,7 @@ func writeAttempts(t *testing.T) map[string][]string {
 		"app-recovery cancel":                     {"app-recovery", "cancel", "--recovery-id", "9", "--confirm"},
 		"data-safety update":                      {"data-safety", "update", "--file", writeFile(t, "data_safety.csv", "a,b\n"), "--confirm"},
 		"device-tier-configs create":              {"device-tier-configs", "create", "--file", product, "--confirm"},
+		"system-apks create":                      {"system-apks", "create", "--version-code", "42", "--file", writeFile(t, "variant.json", variantJSON), "--confirm"},
 		"subscriptions create":                    {"subscriptions", "create", "--file", product, "--regions-version", "2026/01", "--confirm"},
 		"subscriptions update":                    {"subscriptions", "update", "--file", product, "--regions-version", "2026/01", "--confirm"},
 		"subscriptions delete":                    {"subscriptions", "delete", "--product-id", "premium", "--confirm"},
