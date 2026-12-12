@@ -84,6 +84,12 @@ playship auth use --name client-a
 playship tracks list --profile client-a
 ```
 
+Use `--name` to choose the profile to save or remove. `auth login` saves to the name `default` if you omit it. `auth logout` removes the current default profile. An explicit `--profile` that conflicts with the target stops the command. Use `auth logout --all` on its own to remove every profile.
+
+Keep the old key available until a replacement succeeds. If saving a profile fails after a keychain update, playship tries to restore the previous key. If that recovery fails, the error says so. Run `playship auth status --profile NAME --validate` and check that `source` is `profile` and `storage` is `keychain` before relying on the stored key. Environment credentials can take precedence.
+
+Avoid editing profiles in parallel. If playship detects a change to the config during a command, it stops the save. Run `playship auth list` to check the latest settings before retrying.
+
 ## Diagnose app access
 
 Run `playship doctor` to find where setup fails. On v0.14.0 and earlier, use `playship auth status --validate`.
@@ -114,6 +120,8 @@ playship auth login --name agent --service-account key.json --package com.exampl
 - `dry-run`: reading, and rehearsing changes with `--dry-run`. Nothing can be applied.
 - `no-production`: everything except changing the production track. Releasing, promoting, rolling out, halting or completing on production is refused, even as a dry run. Other changes that reach every user, such as the store listing, prices or app recovery, are allowed.
 - `full`: everything, with `--confirm`. This is the default.
+
+On versions after v0.14.0, replacing a profile with `auth login` preserves its policy unless you specify `--policy`. Supply `--package` and `--reports-bucket` again if the new credentials should use the same defaults. On older versions, also repeat the policy when rotating credentials.
 
 `PLAYSHIP_POLICY` sets the same limit for a shell or a CI job. The stricter of the two applies, so neither can be used to loosen the other. `playship auth status` shows the policy in force, and a refused command exits with code 6 without sending anything.
 
