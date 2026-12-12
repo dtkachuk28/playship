@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"os/exec"
 	"runtime"
@@ -132,7 +133,7 @@ func Resolve(ctx context.Context, opts Options) (oauth2.TokenSource, Source, err
 	if ts, src, ok, err := fromProfile(ctx, opts); ok {
 		return ts, src, err
 	}
-	creds, err := google.FindDefaultCredentials(ctx, scopes...)
+	creds, err := google.FindDefaultCredentials(tokenContext(ctx), scopes...)
 	if err != nil {
 		// If the user pointed at a credential file, say why it failed
 		// instead of claiming there is nothing configured.
@@ -222,14 +223,19 @@ const keyCommandTimeout = 2 * time.Minute
 // fromCommand runs a shell command and reads key file content, as raw JSON
 // or base64, from its standard output.
 func fromCommand(ctx context.Context, command string) (oauth2.TokenSource, Source, error) {
-	ctx, cancel := context.WithTimeout(ctx, keyCommandTimeout)
+	// The command's deadline ends when it returns. The token source
+	// must keep the caller's context for later exchanges and refreshes.
+	commandCtx, cancel := context.WithTimeout(ctx, keyCommandTimeout)
 	defer cancel()
 	var cmd *exec.Cmd
 	if runtime.GOOS == "windows" {
-		cmd = exec.CommandContext(ctx, "cmd", "/C", command)
+		cmd = exec.CommandContext(commandCtx, "cmd", "/C", command)
 	} else {
-		cmd = exec.CommandContext(ctx, "sh", "-c", command)
+		cmd = exec.CommandContext(commandCtx, "sh", "-c", command)
 	}
+	// A child can keep the shell's output pipes open after cancellation.
+	// Bound the wait for those pipes so a stalled helper cannot hang CI.
+	cmd.WaitDelay = time.Second
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
@@ -299,11 +305,39 @@ func fromJSON(ctx context.Context, data []byte) (oauth2.TokenSource, Source, err
 	default:
 		return nil, src, fmt.Errorf("unsupported credential type %q (expected a service account key)", src.Type)
 	}
-	creds, err := google.CredentialsFromJSONWithType(ctx, data, credType, scopes...)
+	creds, err := google.CredentialsFromJSONWithType(tokenContext(ctx), data, credType, scopes...)
 	if err != nil {
 		return nil, src, fmt.Errorf("load credentials: %w", err)
 	}
 	return creds.TokenSource, src, nil
+}
+
+// The OAuth service-account exchange uses http.Client.PostForm, which
+// creates a request without the calling context. Carry cancellation into
+// those requests without changing the shared client or the Play client.
+func tokenContext(ctx context.Context) context.Context {
+	if ctx.Done() == nil {
+		return ctx
+	}
+	client := *oauth2.NewClient(ctx, nil)
+	base := client.Transport
+	if base == nil {
+		base = http.DefaultTransport
+	}
+	client.Transport = tokenTransport{ctx, base}
+	return context.WithValue(ctx, oauth2.HTTPClient, &client)
+}
+
+type tokenTransport struct {
+	ctx  context.Context
+	base http.RoundTripper
+}
+
+func (tr tokenTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req.Context().Done() == nil {
+		req = req.WithContext(tr.ctx)
+	}
+	return tr.base.RoundTrip(req)
 }
 
 // decodeInline accepts key file content either as raw JSON or base64.

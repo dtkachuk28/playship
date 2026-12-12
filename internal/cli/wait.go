@@ -57,6 +57,11 @@ Exit codes: 0 when the target is reached, 5 when --timeout runs out first,
 
 This reads live state without opening an edit, so it never disturbs other
 work. Review can take hours or days; set --timeout to suit your CI job.
+The timeout includes token requests, Play requests, retries and pauses.
+No new poll starts at the deadline. Some local credential helpers, such
+as the system keychain, can take longer to return. Exit 5 means the
+target was not confirmed in time. Use "playship releases status" to
+check the current state.
 
 Google Play allows only a small number of release listings in a short
 time, shared by every track of the app, so checks are five minutes apart
@@ -84,11 +89,23 @@ checks further apart; it does not fail.`,
 			if err != nil {
 				return err
 			}
-			c, err := a.api(cmd.Context())
-			if err != nil {
-				return err
+			ctx := cmd.Context()
+			if timeout > 0 {
+				describe := "the latest release"
+				if versionCode != "" {
+					describe = "version code " + versionCode
+				}
+				expired := &timeoutError{msg: fmt.Sprintf("timed out after %s waiting for %s on %s to be %s", timeout, describe, track, until)}
+				var cancel context.CancelFunc
+				ctx, cancel = context.WithTimeoutCause(ctx, timeout, expired)
+				defer cancel()
 			}
-			raw, err := a.waitForRelease(cmd.Context(), c, pkg, track, versionCode, until, timeout, interval)
+			raw, err := a.waitForRelease(ctx, pkg, track, versionCode, until, interval)
+			// The wait's own deadline is exit 5. A caller cancelling the
+			// command or a single request timing out is a different event.
+			if cause := waitDeadline(ctx, 0); cause != nil {
+				return cause
+			}
 			if err != nil {
 				return err
 			}
@@ -126,22 +143,35 @@ func releaseSummaries(raw []byte) ([]json.RawMessage, []play.Object, error) {
 	return response.Releases, decoded, nil
 }
 
+// waitDeadline returns the cancellation cause if the wait has ended. If
+// the next poll would fall on or after the deadline, wait only for that
+// deadline or an earlier cancellation. A zero pause also handles a result
+// arriving at expiry before the context timer has run.
+func waitDeadline(ctx context.Context, pause time.Duration) error {
+	if deadline, ok := ctx.Deadline(); ok && time.Until(deadline) <= pause {
+		<-ctx.Done()
+	}
+	return context.Cause(ctx)
+}
+
 // waitForRelease polls tracks.releases.list until the selected release
 // reaches the target, is blocked, or the timeout passes. It returns the
 // release summary as the API sent it.
-func (a *app) waitForRelease(ctx context.Context, c *play.Client, pkg, track, versionCode, until string, timeout, interval time.Duration) (json.RawMessage, error) {
-	path := play.AppPath(pkg, "tracks", track, "releases")
-	describe := "the latest release"
-	if versionCode != "" {
-		describe = "version code " + versionCode
+func (a *app) waitForRelease(ctx context.Context, pkg, track, versionCode, until string, interval time.Duration) (json.RawMessage, error) {
+	c, err := a.api(ctx)
+	if err != nil {
+		return nil, err
 	}
+	path := play.AppPath(pkg, "tracks", track, "releases")
 	var (
-		elapsed   time.Duration
 		failures  int
 		lastState string
 		pause     = interval // time until the next check
 	)
 	for {
+		if err := waitDeadline(ctx, 0); err != nil {
+			return nil, err
+		}
 		raw, err := c.Do(ctx, http.MethodGet, path, nil, nil)
 		var apiErr *play.APIError
 		switch {
@@ -178,7 +208,9 @@ func (a *app) waitForRelease(ctx context.Context, c *play.Client, pkg, track, ve
 		case errors.As(err, &apiErr) && apiErr.QuotaExceeded():
 			// The limit on listing releases says nothing about the release,
 			// so it is not a failure: check less often and keep waiting.
-			pause = min(pause*2, max(maxWaitBackoff, interval))
+			if pause < maxWaitBackoff {
+				pause = min(pause*2, maxWaitBackoff)
+			}
 			a.notef("Google Play's limit on listing releases was reached; checking again in %s.", pause)
 		default:
 			// Wrong package, track or permissions will not fix themselves.
@@ -192,13 +224,12 @@ func (a *app) waitForRelease(ctx context.Context, c *play.Client, pkg, track, ve
 			a.notef("Check failed (%v); trying again in %s.", err, pause)
 		}
 
-		if timeout > 0 && elapsed+pause > timeout {
-			return nil, &timeoutError{msg: fmt.Sprintf("timed out after %s waiting for %s on %s to be %s", timeout, describe, track, until)}
+		if err := waitDeadline(ctx, pause); err != nil {
+			return nil, err
 		}
 		if err := a.sleep(ctx, pause); err != nil {
 			return nil, err
 		}
-		elapsed += pause
 	}
 }
 

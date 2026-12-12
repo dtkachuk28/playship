@@ -95,7 +95,7 @@ playship auth status --validate   # also confirm they work and can read the app
 | 2 | Usage error | Fix the flags; no request was sent |
 | 3 | Authentication or permission | See `playship-troubleshooting` |
 | 4 | Google Play rejected the request | Read Google's message; see `playship-troubleshooting` |
-| 5 | `releases wait` timed out | The release has not reached the target yet |
+| 5 | `releases wait` timed out | The target is unconfirmed. Check `releases status` for the selected build. |
 | 6 | Refused by a policy | The user limited this profile or shell on purpose; see below |
 | 7 | A vitals metric is above its limit (`--fail-above`, or a `releases watch` limit) | Not an error in the command; report the numbers |
 
