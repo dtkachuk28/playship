@@ -30,7 +30,7 @@ jobs:
       - name: Build the app bundle
         run: ./gradlew bundleRelease
 
-      - uses: dtkachuk28/playship@v0.17.0
+      - uses: dtkachuk28/playship@v0.18.0
 
       - name: Publish
         run: |
@@ -44,7 +44,7 @@ jobs:
 When pinned to a release tag, the action downloads that release, verifies its checksums and puts `playship` on `PATH`. It works on Linux, macOS and Windows runners. The optional `version` input overrides the tag.
 
 ```yaml
-      - uses: dtkachuk28/playship@v0.17.0
+      - uses: dtkachuk28/playship@v0.18.0
         with:
           version: latest
 ```
@@ -96,21 +96,31 @@ The report on stdout uses paths relative to `--dir` and omits draft text. For ex
 
 ### Annotate pull requests
 
-In v0.18.0 and later, use `--github-annotations` in a GitHub Actions step after checkout and installation. The step needs no secrets or write permissions.
+In v0.18.0 and later, use `--github-annotations` to show findings on pull requests. Save this workflow as `.github/workflows/listing-lint.yml` in the app repository. Change `--dir` if the listing lives elsewhere. The job needs no Play credentials or write permissions.
 
 ```yaml
+name: Check store listings
+on: pull_request
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtkachuk28/playship@v0.18.0
       - name: Check store listing files
-        shell: bash
-        run: |
-          playship metadata lint --dir metadata --images --github-annotations --strict -o json \
-            > "$RUNNER_TEMP/listing-lint.json"
+        run: playship metadata lint --dir metadata --images --github-annotations --strict -o json
 ```
 
 Errors and warnings go to stderr as [workflow commands](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-commands#setting-an-error-message). Keep stderr connected to the runner. `--strict` makes warnings fail the step with exit 9. They still appear as warnings.
 
 File links start at `GITHUB_WORKSPACE`, even if the step runs in a subdirectory. Outside Actions, the working directory is the default. For text that exceeds a character limit, playship points to the first line over the limit. Missing files, folders and paths outside the checkout get a message with the relative path instead of a file link.
 
-GitHub [limits each step to 10 warnings and 10 errors](https://docs.github.com/en/rest/checks/runs#create-a-check-run). The JSON file contains every finding, with paths relative to `--dir` and no draft text. To print that report in the log, omit the redirection.
+GitHub [limits each step to 10 warnings and 10 errors](https://docs.github.com/en/rest/checks/runs#create-a-check-run). The JSON report contains every finding, with paths relative to `--dir` and no draft text. To save it for a later step, append `> "$RUNNER_TEMP/listing-lint.json"` to the command. Use `if: always()` on the step that reads the file so it also runs when lint finds errors.
 
 ### Compare with Google Play
 
