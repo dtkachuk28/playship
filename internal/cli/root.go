@@ -486,7 +486,7 @@ func envBool(name string) bool {
 // A blank shell variable must not select the default account, app, edit
 // or release. Check before a command can use credentials or write files.
 func (a *app) validateFlags(cmd *cobra.Command, _ []string) error {
-	names := []string{"profile", "service-account", "edit", "track", "status"}
+	names := []string{"profile", "service-account", "developer", "bucket", "edit", "track", "status"}
 	authCommand := cmd.Parent() != nil && cmd.Parent().Name() == "auth"
 	if authCommand {
 		names = append(names, "name", "policy", "key-command")
@@ -501,6 +501,26 @@ func (a *app) validateFlags(cmd *cobra.Command, _ []string) error {
 		}
 	}
 	return a.resolveOutput(cmd)
+}
+
+// Use StringArray flags for selectors so pflag cannot discard a blank
+// occurrence. Keep empty entries for validation, including a trailing comma.
+func splitList(values []string) []string {
+	var out []string
+	for _, v := range values {
+		for part := range strings.SplitSeq(v, ",") {
+			out = append(out, strings.TrimSpace(part))
+		}
+	}
+	return out
+}
+
+func nonBlankList(flag string, values []string) ([]string, error) {
+	items := splitList(values)
+	if contains(items, "") {
+		return nil, usagef("--%s cannot contain a blank value", flag)
+	}
+	return items, nil
 }
 
 // Resolve the format before a command can commit a change or write files.

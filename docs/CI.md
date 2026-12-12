@@ -66,11 +66,13 @@ curl -fsSL https://raw.githubusercontent.com/dtkachuk28/playship/main/install.sh
 
 ## Checking vitals before widening a rollout
 
-`--fail-above` makes a vitals command a gate. It prints the data and then exits with code 7 if the newest value of the first metric is above the limit:
+`--fail-above` makes a vitals command a gate. It checks the first metric on the newest day or hour across every page. If any row for that period exceeds the limit, the command prints the data and exits with code 7. If no breach is found but even one row for that period lacks a reading, the check exits with code 1.
+
+On v0.15.0 and earlier, include `--paginate` explicitly so a breach on a later page cannot go unnoticed. Newer builds fetch every page automatically with `--fail-above` and reject `--page-token` because it skips earlier pages.
 
 ```yaml
       - name: Stop if the new version crashes too often
-        run: playship vitals crashes --version-code "${VERSION_CODE:?Set VERSION_CODE}" --fail-above 1.09%
+        run: playship vitals crashes --version-code "${VERSION_CODE:?Set VERSION_CODE}" --paginate --fail-above 1.09%
 
       - name: Widen the rollout
         run: playship releases rollout --track production --version-code "${VERSION_CODE:?Set VERSION_CODE}" --fraction 0.5 --confirm
@@ -107,6 +109,8 @@ Start the job once the staged rollout is live. Set `VERSION_CODE` to the build y
 Require the variables that select an app or a build. For example, `--version-code "${VERSION_CODE:?Set VERSION_CODE}"` stops the shell if the build number is missing. This protects jobs pinned to older versions of playship as well.
 
 Omit a flag when you intend to use its default. In v0.15.0 and later, explicitly blank account, app, edit, track, release status and version selectors fail with exit code 2 before a request. A missing entry in a version list, such as `--version-code 41,`, also fails. To select a specific release, use its positive version code without a sign or leading zeros. To clear a saved package locally, use `playship auth update --package=""`.
+
+Guard store and tester variables too. Use `--language "${LOCALE:?Set LOCALE}"` and `--google-group "${TEST_GROUP:?Set TEST_GROUP}"`. On v0.15.0, an empty language can select all local listings and an empty group can clear the tester list. Builds after v0.15.0 reject blank entries in either list, as well as explicit blanks for `--developer` and `--bucket`. Omitting `--google-group` entirely still clears the tester list.
 
 ## Jobs that must never ship
 

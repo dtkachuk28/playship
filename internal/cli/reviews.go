@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"encoding/json"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -59,35 +58,9 @@ tokenPagination.nextPageToken value.`,
 			if token != "" {
 				query.Set("token", token)
 			}
-			raw, err := c.Do(cmd.Context(), http.MethodGet, play.AppPath(pkg, "reviews"), query, nil)
+			raw, err := getList(cmd.Context(), c, play.AppPath(pkg, "reviews"), query, "reviews", "token", paginate)
 			if err != nil {
 				return err
-			}
-			if paginate {
-				all := []any{}
-				for {
-					page, err := play.DecodeObject(nonEmpty(raw))
-					if err != nil {
-						return err
-					}
-					if items, ok := page["reviews"].([]any); ok {
-						all = append(all, items...)
-					}
-					next := ""
-					if tp, ok := page["tokenPagination"].(play.Object); ok {
-						next = play.String(tp, "nextPageToken")
-					}
-					if next == "" {
-						break
-					}
-					query.Set("token", next)
-					if raw, err = c.Do(cmd.Context(), http.MethodGet, play.AppPath(pkg, "reviews"), query, nil); err != nil {
-						return err
-					}
-				}
-				if raw, err = json.Marshal(map[string]any{"reviews": all}); err != nil {
-					return err
-				}
 			}
 			return a.print(raw, reviewsTable)
 		},

@@ -245,6 +245,8 @@ func TestMCPArgumentObject(t *testing.T) {
 }
 
 func TestMCPArgumentErrorsMakeNoRequests(t *testing.T) {
+	dir := t.TempDir()
+	writeImages(t, dir, map[string]string{"en-US/title.txt": "One", "fr-CA/title.txt": "Two"})
 	tests := []struct {
 		name string
 		tool string
@@ -261,6 +263,9 @@ func TestMCPArgumentErrorsMakeNoRequests(t *testing.T) {
 		{"empty release selector", "releases_halt", map[string]any{"track": "production", "version_code": ""}, "--version-code"},
 		{"null rollout", "releases_create", map[string]any{"track": "production", "version_codes": []string{"42"}, "rollout": nil}, "must be a number"},
 		{"empty version list", "vitals_crashes", map[string]any{"version_codes": []string{}}, "version_codes"},
+		{"empty language list", "metadata_push", map[string]any{"dir": dir, "languages": []string{}}, "languages"},
+		{"empty language", "metadata_push", map[string]any{"dir": dir, "languages": []string{""}}, "--language"},
+		{"blank language entry", "metadata_push", map[string]any{"dir": dir, "languages": []string{"en-US", " "}}, "--language"},
 		{"command usage error", "releases_rollout", map[string]any{"track": "production", "fraction": 1.5}, "less than 1"},
 		{"explicit zero rollout", "releases_create", map[string]any{"track": "production", "version_codes": []string{"42"}, "rollout": 0}, "--rollout"},
 	}

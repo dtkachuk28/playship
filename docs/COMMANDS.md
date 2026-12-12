@@ -1433,9 +1433,10 @@ existing fastlane/metadata/android directory works as --dir.
 Download the listing text for every language into a directory.
 
 With --images, also download every screenshot and graphic at its original
-size. Each download is checked against the hash Google Play reports, and
-the image files on disk for each language and type are replaced so that
-they match Google Play exactly.
+size. All downloads and image checks finish before any listing text or
+images are replaced. A failed download or hash mismatch leaves the local
+files unchanged. On success, local images match Google Play for each
+listed language and type.
 
 ```
 playship metadata pull [flags]
@@ -1486,7 +1487,7 @@ playship metadata push --dir metadata --language en-US --confirm
 | `--edit string` | stage the change in this open edit instead of committing it |
 | `--error-if-in-review` | fail instead of cancelling changes that are already in review |
 | `--images` | also upload screenshots and graphics |
-| `--language stringSlice` | only push these languages (repeatable or comma-separated) |
+| `--language stringArray` | only push these languages (repeatable or comma-separated, no blank entries) |
 
 ### playship orders
 
@@ -2591,6 +2592,8 @@ The files hold private data, such as sales and earnings, so each is saved
 readable by you only, and a --dir that does not exist yet is created the
 same way.
 
+If two objects would have the same file name on the destination
+filesystem, the command stops before downloading either one.
 Downloads stream to private temporary files. Each report replaces its
 destination only after a complete download and any requested conversion.
 --utf8 converts UTF-16 CSV reports to UTF-8 and leaves other files, such
@@ -3229,7 +3232,7 @@ playship testers get [flags]
 
 ### playship testers update
 
-Replace the track's tester groups with the given list. Pass --google-group once per group; pass none to clear the list.
+Replace the track's tester groups with the given list. Omit --google-group to clear the list. A blank group is an error.
 
 ```
 playship testers update [flags]
@@ -3249,7 +3252,7 @@ playship testers update --track internal \
 | `--dry-run` | validate the change with Google Play, then discard it |
 | `--edit string` | stage the change in this open edit instead of committing it |
 | `--error-if-in-review` | fail instead of cancelling changes that are already in review |
-| `--google-group stringSlice` | Google Group email address (repeatable or comma-separated) |
+| `--google-group stringArray` | Google Group email address (repeatable or comma-separated) |
 | `--track string` | track identifier |
 
 ### playship tracks
@@ -3575,11 +3578,12 @@ time; a --to later than the newest data is moved back to it.
 and is what to watch during a rollout. The 7-day and 28-day averages do
 not exist hourly.
 
---fail-above sets a limit on the first metric, checked on the newest day
-or hour returned. Give it as the metric's own value (0.0109) or with a
-percent sign (1.09%). If any row is above the limit the command still
-prints the data and then exits with code 7. No data is not a pass: the
-command fails with exit code 1, because nothing could be checked.
+--fail-above reads every page and checks the first metric on the newest
+day or hour returned. It cannot be combined with --page-token. Give the
+limit as the metric's own value (0.0109) or a percentage (1.09%). If any
+row exceeds the limit, the command prints the data and exits with code 7.
+If no breach is found but any row for that period lacks a reading, or
+there is no data, the command exits with code 1.
 
 ```
 playship vitals anrs [flags]
@@ -3597,7 +3601,7 @@ playship vitals anrs --from 2026-11-01 --to 2026-11-14 --dimension countryCode
 | --- | --- |
 | `--days int` | days of data to read, ending at --to or at the newest data |
 | `--dimension stringSlice` | break the numbers down by a dimension, e.g. versionCode, countryCode, apiLevel, deviceModel (repeatable) |
-| `--fail-above string` | exit with code 7 if the first metric's newest value is above this, e.g. 1.09% or 0.0109 |
+| `--fail-above string` | read all pages and exit with code 7 if the first metric exceeds this on the newest day or hour, e.g. 1.09% or 0.0109 |
 | `--filter string` | extra filter on dimensions, e.g. 'countryCode = US OR countryCode = CA' |
 | `--from string` | first day of the window, YYYY-MM-DD (Pacific time) |
 | `--hourly` | read hourly data in UTC instead of daily data |
@@ -3628,11 +3632,12 @@ time; a --to later than the newest data is moved back to it.
 and is what to watch during a rollout. The 7-day and 28-day averages do
 not exist hourly.
 
---fail-above sets a limit on the first metric, checked on the newest day
-or hour returned. Give it as the metric's own value (0.0109) or with a
-percent sign (1.09%). If any row is above the limit the command still
-prints the data and then exits with code 7. No data is not a pass: the
-command fails with exit code 1, because nothing could be checked.
+--fail-above reads every page and checks the first metric on the newest
+day or hour returned. It cannot be combined with --page-token. Give the
+limit as the metric's own value (0.0109) or a percentage (1.09%). If any
+row exceeds the limit, the command prints the data and exits with code 7.
+If no breach is found but any row for that period lacks a reading, or
+there is no data, the command exits with code 1.
 
 ```
 playship vitals crashes [flags]
@@ -3650,7 +3655,7 @@ playship vitals crashes --from 2026-11-01 --to 2026-11-14 --dimension countryCod
 | --- | --- |
 | `--days int` | days of data to read, ending at --to or at the newest data |
 | `--dimension stringSlice` | break the numbers down by a dimension, e.g. versionCode, countryCode, apiLevel, deviceModel (repeatable) |
-| `--fail-above string` | exit with code 7 if the first metric's newest value is above this, e.g. 1.09% or 0.0109 |
+| `--fail-above string` | read all pages and exit with code 7 if the first metric exceeds this on the newest day or hour, e.g. 1.09% or 0.0109 |
 | `--filter string` | extra filter on dimensions, e.g. 'countryCode = US OR countryCode = CA' |
 | `--from string` | first day of the window, YYYY-MM-DD (Pacific time) |
 | `--hourly` | read hourly data in UTC instead of daily data |
@@ -3681,11 +3686,12 @@ time; a --to later than the newest data is moved back to it.
 and is what to watch during a rollout. The 7-day and 28-day averages do
 not exist hourly.
 
---fail-above sets a limit on the first metric, checked on the newest day
-or hour returned. Give it as the metric's own value (0.0109) or with a
-percent sign (1.09%). If any row is above the limit the command still
-prints the data and then exits with code 7. No data is not a pass: the
-command fails with exit code 1, because nothing could be checked.
+--fail-above reads every page and checks the first metric on the newest
+day or hour returned. It cannot be combined with --page-token. Give the
+limit as the metric's own value (0.0109) or a percentage (1.09%). If any
+row exceeds the limit, the command prints the data and exits with code 7.
+If no breach is found but any row for that period lacks a reading, or
+there is no data, the command exits with code 1.
 
 ```
 playship vitals error-counts [flags]
@@ -3703,7 +3709,7 @@ playship vitals error-counts --from 2026-11-01 --to 2026-11-14 --dimension count
 | --- | --- |
 | `--days int` | days of data to read, ending at --to or at the newest data |
 | `--dimension stringSlice` | break the numbers down by a dimension, e.g. versionCode, countryCode, apiLevel, deviceModel (repeatable) |
-| `--fail-above string` | exit with code 7 if the first metric's newest value is above this, e.g. 1.09% or 0.0109 |
+| `--fail-above string` | read all pages and exit with code 7 if the first metric exceeds this on the newest day or hour, e.g. 1.09% or 0.0109 |
 | `--filter string` | extra filter on dimensions, e.g. 'countryCode = US OR countryCode = CA' |
 | `--from string` | first day of the window, YYYY-MM-DD (Pacific time) |
 | `--hourly` | read hourly data in UTC instead of daily data |
@@ -3763,11 +3769,12 @@ Without date flags the window is the last 7 days of data, ending at the
 newest day Google Play has. --from and --to are inclusive dates in Pacific
 time; a --to later than the newest data is moved back to it.
 
---fail-above sets a limit on the first metric, checked on the newest day
-or hour returned. Give it as the metric's own value (0.0109) or with a
-percent sign (1.09%). If any row is above the limit the command still
-prints the data and then exits with code 7. No data is not a pass: the
-command fails with exit code 1, because nothing could be checked.
+--fail-above reads every page and checks the first metric on the newest
+day or hour returned. It cannot be combined with --page-token. Give the
+limit as the metric's own value (0.0109) or a percentage (1.09%). If any
+row exceeds the limit, the command prints the data and exits with code 7.
+If no breach is found but any row for that period lacks a reading, or
+there is no data, the command exits with code 1.
 
 ```
 playship vitals low-memory-kills [flags]
@@ -3785,7 +3792,7 @@ playship vitals low-memory-kills --from 2026-11-01 --to 2026-11-14 --dimension c
 | --- | --- |
 | `--days int` | days of data to read, ending at --to or at the newest data |
 | `--dimension stringSlice` | break the numbers down by a dimension, e.g. versionCode, countryCode, apiLevel, deviceModel (repeatable) |
-| `--fail-above string` | exit with code 7 if the first metric's newest value is above this, e.g. 1.09% or 0.0109 |
+| `--fail-above string` | read all pages and exit with code 7 if the first metric exceeds this on the newest day or hour, e.g. 1.09% or 0.0109 |
 | `--filter string` | extra filter on dimensions, e.g. 'countryCode = US OR countryCode = CA' |
 | `--from string` | first day of the window, YYYY-MM-DD (Pacific time) |
 | `--metric stringSlice` | metric to read (repeatable or comma-separated; default: see above) |
@@ -3843,11 +3850,12 @@ Without date flags the window is the last 7 days of data, ending at the
 newest day Google Play has. --from and --to are inclusive dates in Pacific
 time; a --to later than the newest data is moved back to it.
 
---fail-above sets a limit on the first metric, checked on the newest day
-or hour returned. Give it as the metric's own value (0.0109) or with a
-percent sign (1.09%). If any row is above the limit the command still
-prints the data and then exits with code 7. No data is not a pass: the
-command fails with exit code 1, because nothing could be checked.
+--fail-above reads every page and checks the first metric on the newest
+day or hour returned. It cannot be combined with --page-token. Give the
+limit as the metric's own value (0.0109) or a percentage (1.09%). If any
+row exceeds the limit, the command prints the data and exits with code 7.
+If no breach is found but any row for that period lacks a reading, or
+there is no data, the command exits with code 1.
 
 ```
 playship vitals slow-rendering [flags]
@@ -3865,7 +3873,7 @@ playship vitals slow-rendering --from 2026-11-01 --to 2026-11-14 --dimension cou
 | --- | --- |
 | `--days int` | days of data to read, ending at --to or at the newest data |
 | `--dimension stringSlice` | break the numbers down by a dimension, e.g. versionCode, countryCode, apiLevel, deviceModel (repeatable) |
-| `--fail-above string` | exit with code 7 if the first metric's newest value is above this, e.g. 1.09% or 0.0109 |
+| `--fail-above string` | read all pages and exit with code 7 if the first metric exceeds this on the newest day or hour, e.g. 1.09% or 0.0109 |
 | `--filter string` | extra filter on dimensions, e.g. 'countryCode = US OR countryCode = CA' |
 | `--from string` | first day of the window, YYYY-MM-DD (Pacific time) |
 | `--metric stringSlice` | metric to read (repeatable or comma-separated; default: see above) |
@@ -3889,11 +3897,12 @@ Without date flags the window is the last 7 days of data, ending at the
 newest day Google Play has. --from and --to are inclusive dates in Pacific
 time; a --to later than the newest data is moved back to it.
 
---fail-above sets a limit on the first metric, checked on the newest day
-or hour returned. Give it as the metric's own value (0.0109) or with a
-percent sign (1.09%). If any row is above the limit the command still
-prints the data and then exits with code 7. No data is not a pass: the
-command fails with exit code 1, because nothing could be checked.
+--fail-above reads every page and checks the first metric on the newest
+day or hour returned. It cannot be combined with --page-token. Give the
+limit as the metric's own value (0.0109) or a percentage (1.09%). If any
+row exceeds the limit, the command prints the data and exits with code 7.
+If no breach is found but any row for that period lacks a reading, or
+there is no data, the command exits with code 1.
 
 ```
 playship vitals slow-starts [flags]
@@ -3911,7 +3920,7 @@ playship vitals slow-starts --from 2026-11-01 --to 2026-11-14 --dimension countr
 | --- | --- |
 | `--days int` | days of data to read, ending at --to or at the newest data |
 | `--dimension stringSlice` | break the numbers down by a dimension, e.g. versionCode, countryCode, apiLevel, deviceModel (repeatable) |
-| `--fail-above string` | exit with code 7 if the first metric's newest value is above this, e.g. 1.09% or 0.0109 |
+| `--fail-above string` | read all pages and exit with code 7 if the first metric exceeds this on the newest day or hour, e.g. 1.09% or 0.0109 |
 | `--filter string` | extra filter on dimensions, e.g. 'countryCode = US OR countryCode = CA' |
 | `--from string` | first day of the window, YYYY-MM-DD (Pacific time) |
 | `--metric stringSlice` | metric to read (repeatable or comma-separated; default: see above) |
@@ -3934,11 +3943,12 @@ Without date flags the window is the last 7 days of data, ending at the
 newest day Google Play has. --from and --to are inclusive dates in Pacific
 time; a --to later than the newest data is moved back to it.
 
---fail-above sets a limit on the first metric, checked on the newest day
-or hour returned. Give it as the metric's own value (0.0109) or with a
-percent sign (1.09%). If any row is above the limit the command still
-prints the data and then exits with code 7. No data is not a pass: the
-command fails with exit code 1, because nothing could be checked.
+--fail-above reads every page and checks the first metric on the newest
+day or hour returned. It cannot be combined with --page-token. Give the
+limit as the metric's own value (0.0109) or a percentage (1.09%). If any
+row exceeds the limit, the command prints the data and exits with code 7.
+If no breach is found but any row for that period lacks a reading, or
+there is no data, the command exits with code 1.
 
 ```
 playship vitals wakelocks [flags]
@@ -3956,7 +3966,7 @@ playship vitals wakelocks --from 2026-11-01 --to 2026-11-14 --dimension countryC
 | --- | --- |
 | `--days int` | days of data to read, ending at --to or at the newest data |
 | `--dimension stringSlice` | break the numbers down by a dimension, e.g. versionCode, countryCode, apiLevel, deviceModel (repeatable) |
-| `--fail-above string` | exit with code 7 if the first metric's newest value is above this, e.g. 1.09% or 0.0109 |
+| `--fail-above string` | read all pages and exit with code 7 if the first metric exceeds this on the newest day or hour, e.g. 1.09% or 0.0109 |
 | `--filter string` | extra filter on dimensions, e.g. 'countryCode = US OR countryCode = CA' |
 | `--from string` | first day of the window, YYYY-MM-DD (Pacific time) |
 | `--metric stringSlice` | metric to read (repeatable or comma-separated; default: see above) |
@@ -3979,11 +3989,12 @@ Without date flags the window is the last 7 days of data, ending at the
 newest day Google Play has. --from and --to are inclusive dates in Pacific
 time; a --to later than the newest data is moved back to it.
 
---fail-above sets a limit on the first metric, checked on the newest day
-or hour returned. Give it as the metric's own value (0.0109) or with a
-percent sign (1.09%). If any row is above the limit the command still
-prints the data and then exits with code 7. No data is not a pass: the
-command fails with exit code 1, because nothing could be checked.
+--fail-above reads every page and checks the first metric on the newest
+day or hour returned. It cannot be combined with --page-token. Give the
+limit as the metric's own value (0.0109) or a percentage (1.09%). If any
+row exceeds the limit, the command prints the data and exits with code 7.
+If no breach is found but any row for that period lacks a reading, or
+there is no data, the command exits with code 1.
 
 ```
 playship vitals wakeups [flags]
@@ -4001,7 +4012,7 @@ playship vitals wakeups --from 2026-11-01 --to 2026-11-14 --dimension countryCod
 | --- | --- |
 | `--days int` | days of data to read, ending at --to or at the newest data |
 | `--dimension stringSlice` | break the numbers down by a dimension, e.g. versionCode, countryCode, apiLevel, deviceModel (repeatable) |
-| `--fail-above string` | exit with code 7 if the first metric's newest value is above this, e.g. 1.09% or 0.0109 |
+| `--fail-above string` | read all pages and exit with code 7 if the first metric exceeds this on the newest day or hour, e.g. 1.09% or 0.0109 |
 | `--filter string` | extra filter on dimensions, e.g. 'countryCode = US OR countryCode = CA' |
 | `--from string` | first day of the window, YYYY-MM-DD (Pacific time) |
 | `--metric stringSlice` | metric to read (repeatable or comma-separated; default: see above) |

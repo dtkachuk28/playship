@@ -175,14 +175,15 @@ func LocalImages(dir, language, imageType string) ([]ImageFile, error) {
 	return files, nil
 }
 
-// WriteImages makes the files on disk for one language and image type
-// match images exactly: it writes them in order and removes image files
-// left over from before. Only image files in that type's own location are
-// ever removed, and nothing outside dir is touched, whatever symbolic
-// links the directory holds. It returns the paths written.
-func WriteImages(dir, language, imageType string, images [][]byte) ([]string, error) {
-	if !languageDir.MatchString(language) {
-		return nil, fmt.Errorf("refusing to write images: %q is not a valid language tag", language)
+// CheckImages validates a whole group before a pull starts replacing files.
+func CheckImages(language, imageType string, images [][]byte) error {
+	_, err := imageNames(language, imageType, images)
+	return err
+}
+
+func imageNames(language, imageType string, images [][]byte) ([]string, error) {
+	if err := CheckLanguage(language); err != nil {
+		return nil, fmt.Errorf("refusing to write images: %w", err)
 	}
 	if !validImageType(imageType) {
 		return nil, fmt.Errorf("unknown image type %q", imageType)
@@ -193,7 +194,6 @@ func WriteImages(dir, language, imageType string, images [][]byte) ([]string, er
 		return nil, fmt.Errorf("%s takes one image, got %d", imageType, len(images))
 	}
 
-	// Work out the new files before touching the disk.
 	target := filepath.Join(base, imageType)
 	names := make([]string, len(images))
 	for i, data := range images {
@@ -208,6 +208,22 @@ func WriteImages(dir, language, imageType string, images [][]byte) ([]string, er
 		}
 	}
 
+	return names, nil
+}
+
+// WriteImages makes the files on disk for one language and image type
+// match images exactly: it writes them in order and removes image files
+// left over from before. Only image files in that type's own location are
+// ever removed, and nothing outside dir is touched, whatever symbolic
+// links the directory holds. It returns the paths written.
+func WriteImages(dir, language, imageType string, images [][]byte) ([]string, error) {
+	names, err := imageNames(language, imageType, images)
+	if err != nil {
+		return nil, err
+	}
+	base := filepath.Join(language, "images")
+	target := filepath.Join(base, imageType)
+	single := isSingleImageType(imageType)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, err
 	}

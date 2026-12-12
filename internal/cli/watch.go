@@ -419,7 +419,7 @@ func watchHours(ctx context.Context, c *play.Client, pkg string, l *watchLimit, 
 	if !l.lastEnd.IsZero() && l.lastEnd.String() < spec.StartTime.String() {
 		spec.StartTime = l.lastEnd
 	}
-	rows, err := queryMetricRows[play.MetricsRow](ctx, c, resource+":query", play.MetricsQuery{
+	rows, _, err := queryMetricRows[play.MetricsRow](ctx, c, resource+":query", play.MetricsQuery{
 		TimelineSpec: spec,
 		Metrics:      []string{l.metric, "distinctUsers"},
 		Filter:       versions,

@@ -2,7 +2,6 @@ package cli
 
 import (
 	"encoding/json"
-	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -452,34 +451,9 @@ Google keeps 30 days of them, and that is the default window. Without
 				return err
 			}
 			path := play.AppPath(pkg, "purchases", "voidedpurchases")
-			raw, err := c.Do(cmd.Context(), http.MethodGet, path, query, nil)
+			raw, err := getList(cmd.Context(), c, path, query, "voidedPurchases", "token", paginate)
 			if err != nil {
 				return err
-			}
-			if paginate {
-				all := []json.RawMessage{}
-				for {
-					var page struct {
-						VoidedPurchases []json.RawMessage `json:"voidedPurchases"`
-						TokenPagination struct {
-							NextPageToken string `json:"nextPageToken"`
-						} `json:"tokenPagination"`
-					}
-					if err := json.Unmarshal(nonEmpty(raw), &page); err != nil {
-						return fmt.Errorf("decode API response: %w", err)
-					}
-					all = append(all, page.VoidedPurchases...)
-					if page.TokenPagination.NextPageToken == "" {
-						break
-					}
-					query.Set("token", page.TokenPagination.NextPageToken)
-					if raw, err = c.Do(cmd.Context(), http.MethodGet, path, query, nil); err != nil {
-						return err
-					}
-				}
-				if raw, err = json.Marshal(map[string]any{"voidedPurchases": all}); err != nil {
-					return err
-				}
 			}
 			return a.print(raw, voidedTable)
 		},

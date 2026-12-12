@@ -80,12 +80,18 @@ func ReadListings(dir string) ([]Listing, error) {
 	return out, nil
 }
 
+// CheckLanguage checks an API language tag before using it as a directory name.
+func CheckLanguage(language string) error {
+	if !languageDir.MatchString(language) {
+		return fmt.Errorf("%q is not a valid language tag", language)
+	}
+	return nil
+}
+
 // WriteListing writes a listing's fields below dir/<language>.
 func WriteListing(dir string, l Listing) error {
-	// The language comes from an API response and becomes a directory name,
-	// so it must be a plain language tag and nothing that can leave dir.
-	if !languageDir.MatchString(l.Language) {
-		return fmt.Errorf("refusing to write listing: %q is not a valid language tag", l.Language)
+	if err := CheckLanguage(l.Language); err != nil {
+		return fmt.Errorf("refusing to write listing: %w", err)
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err

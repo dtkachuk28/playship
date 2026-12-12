@@ -78,7 +78,7 @@ When the dry run matches what the user expects and they agree:
 playship metadata push --dir metadata --images --confirm
 ```
 
-Narrow a push with `--language en-US` (repeatable), or leave out `--images` to push text only.
+Narrow a push with `--language en-US` (repeatable), or leave out `--images` to push text only. Omit the language filter only when every local language should be pushed. Never pass a blank tag or an empty `languages` array to `metadata_push`.
 
 ## Smaller changes without files
 
