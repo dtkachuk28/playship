@@ -43,21 +43,29 @@ Set `PLAYSHIP_VERSION` to pin a version and `PLAYSHIP_INSTALL_DIR` to choose the
 **GitHub Actions.** One step installs it in a workflow; see [docs/CI.md](docs/CI.md):
 
 ```yaml
-- uses: dtkachuk28/playship@v0.15.0
+- uses: dtkachuk28/playship@v0.15.1
 ```
 
-**Prebuilt binary, by hand.** Download the archive for your system from the [latest release](https://github.com/dtkachuk28/playship/releases/latest), extract it, and put `playship` somewhere on your `PATH`. Archives are published for macOS, Linux and Windows, each for `amd64` and `arm64`, along with a `checksums.txt` of SHA-256 sums.
+**Manual download.** The [latest release](https://github.com/dtkachuk28/playship/releases/latest) has archives for macOS, Linux and Windows, each for `amd64` and `arm64`. Compare the SHA-256 checksum for your archive with its entry in `checksums.txt` before extracting it.
 
-For example, on an Apple Silicon Mac. The first line looks up the latest version, so this always installs the current release:
+On an Apple Silicon Mac, run this in an empty directory. It checks the download, extracts the binary and prints its version.
 
 ```bash
-VERSION=$(curl -fsSLI -o /dev/null -w '%{url_effective}' https://github.com/dtkachuk28/playship/releases/latest | sed 's#.*/v##')
-curl -fsSL "https://github.com/dtkachuk28/playship/releases/download/v${VERSION}/playship_${VERSION}_darwin_arm64.tar.gz" | tar -xz playship
-sudo mv playship /usr/local/bin/
-playship version
+(
+  set -eu
+  base=https://github.com/dtkachuk28/playship/releases
+  url=$(curl -fsSLI -o /dev/null -w '%{url_effective}' "$base/latest")
+  tag=${url##*/}
+  archive="playship_${tag#v}_darwin_arm64.tar.gz"
+  curl -fsSLO "$base/download/$tag/$archive"
+  curl -fsSLO "$base/download/$tag/checksums.txt"
+  awk -v file="$archive" '$2 == file' checksums.txt | shasum -a 256 --check -
+  tar -xzf "$archive" playship
+  ./playship --version
+)
 ```
 
-The macOS binaries are signed and notarized, so macOS runs them without a warning, however they were downloaded.
+After the check succeeds, move `playship` to a directory on your `PATH`. Both macOS binaries are signed and notarized.
 
 **With Go** 1.26 or newer:
 
@@ -249,7 +257,7 @@ What to know about the numbers:
 - **The window always ends where the data does.** Google Play rejects a query with no dates, and one that ends after the newest data. `playship` asks how fresh the data is first and ends the window there; daily data is counted in Pacific time and arrives a day or two late.
 - **Empty is not zero.** Google Play leaves out rows with too few users, so a small app, or a release at a low rollout fraction, may return nothing.
 
-`--fail-above` turns a rate into a gate: the command prints the data and exits with code 7 when the newest value is above the limit, and with code 1 when there was no data to judge. See [docs/CI.md](docs/CI.md#checking-vitals-before-widening-a-rollout).
+In v0.15.1 and later, `--fail-above` checks the first metric across every page. If any reading on the newest day or hour exceeds the limit, the command exits with code 7. If there is no breach but a reading is missing for that period, it exits with code 1. See the [CI example](docs/CI.md#checking-vitals-before-widening-a-rollout).
 
 `releases watch` (v0.14.0 and later) checks each new hour of a staged rollout's crash and ANR rates. With `--halt --confirm` it halts the release on the first rate above its limit. See [the CI example](docs/CI.md#watching-a-rollout-and-halting-it) for setup and timing.
 

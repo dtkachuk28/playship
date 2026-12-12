@@ -87,7 +87,7 @@ Every tool takes an optional `package`. API calls return Google's JSON responses
 
 Omit optional arguments to use their defaults. Send a version list with at least one code when selecting builds. Empty version lists and explicit `null` values return a tool error before any request.
 
-For `metadata_push`, pass `languages` with at least one language tag to narrow a push. Omit it only when every local language should be included. On v0.15.0 an empty array selects every language. Newer builds reject empty arrays and blank entries before opening an edit.
+For `metadata_push`, pass `languages` with at least one language tag to narrow a push. Omit it only when every local language should be included. On v0.15.0 an empty array selects every language. In v0.15.1 and later, the tool rejects empty arrays and blank entries before opening an edit.
 
 | Area | Tools |
 | --- | --- |
