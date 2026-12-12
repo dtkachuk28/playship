@@ -130,6 +130,19 @@ func TestDoctorAccessFailures(t *testing.T) {
 	}
 }
 
+func TestDoctorEmptyDeviceTierList(t *testing.T) {
+	f, srv := newFakePlay(t)
+	f.then(doctorRead, 200, "")
+	f.then(doctorRead, 200, " \n")
+	f.on(doctorRead, 204, "")
+	if res := run(t, srv, "auth", "status", "--validate"); res.code != ExitOK || !strings.Contains(res.stdout, `"app_access":true`) {
+		t.Fatalf("empty list: %+v", res)
+	}
+	doctorChecks(t, run(t, srv, "doctor"), ExitOK)
+	doctorChecks(t, run(t, srv, "doctor"), ExitOK)
+	f.assertCalls(doctorRead, doctorRead, doctorRead)
+}
+
 func TestDoctorRejectsUnexpectedSuccessBodies(t *testing.T) {
 	f, srv := newFakePlay(t)
 	f.on(doctorRead, 200, `<html>Sign in: sensitive-value</html>`)
