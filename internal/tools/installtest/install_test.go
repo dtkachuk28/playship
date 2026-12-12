@@ -5,6 +5,7 @@ package installtest
 
 import (
 	"archive/tar"
+	"archive/zip"
 	"bytes"
 	"compress/gzip"
 	"crypto/sha256"
@@ -55,12 +56,16 @@ func goarch() string {
 // tag, and assets are under /download/v<version>/.
 type releases struct {
 	version   string
+	filename  string
 	archive   []byte
 	checksums string
 }
 
 func (r *releases) ServeHTTP(w http.ResponseWriter, req *http.Request) {
-	name := fmt.Sprintf("playship_%s_%s_%s.tar.gz", r.version, goos(), goarch())
+	name := r.filename
+	if name == "" {
+		name = fmt.Sprintf("playship_%s_%s_%s.tar.gz", r.version, goos(), goarch())
+	}
 	switch req.URL.Path {
 	case "/latest":
 		http.Redirect(w, req, "/tag/v"+r.version, http.StatusFound)
@@ -133,6 +138,57 @@ func TestInstallVerifiesAndInstalls(t *testing.T) {
 				t.Errorf("install directory has %d entries", len(entries))
 			}
 		})
+	}
+}
+
+// Git Bash can lack unzip. Windows ships bsdtar in System32, but a GNU
+// tar on PATH can shadow it. Exercise that layout with a real zip.
+func TestInstallWindowsWithoutUnzip(t *testing.T) {
+	skipWithoutShell(t)
+	bsdtar, err := exec.LookPath("bsdtar")
+	if err != nil {
+		t.Skip("requires bsdtar to exercise Windows ZIP extraction")
+	}
+	bin := t.TempDir()
+	root := filepath.Join(t.TempDir(), "Windows Root")
+	if err := os.MkdirAll(filepath.Join(root, "System32"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(bsdtar, filepath.Join(root, "System32", "tar.exe")); err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range []string{"sh", "curl", "awk", "cut", "mkdir", "mktemp", "mv", "chmod", "rm", "shasum", "sha256sum"} {
+		if path, err := exec.LookPath(tool); err == nil {
+			if err := os.Symlink(path, filepath.Join(bin, tool)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if err := os.WriteFile(filepath.Join(bin, "uname"), []byte("#!/bin/sh\ncase $1 in -s) echo MINGW64_NT ;; -m) echo x86_64 ;; esac\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	t.Setenv("SYSTEMROOT", root)
+
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	f, err := zw.Create("playship.exe")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fmt.Fprint(f, "#!/bin/sh\necho 'playship 1.2.3'\n"); err != nil {
+		t.Fatal(err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	const name = "playship_1.2.3_windows_amd64.zip"
+	srv := httptest.NewServer(&releases{version: "1.2.3", filename: name, archive: buf.Bytes(),
+		checksums: sum(buf.Bytes()) + "  " + name + "\n"})
+	defer srv.Close()
+	out, err := install(t, srv, filepath.Join(t.TempDir(), "install bin"), "1.2.3")
+	if err != nil || !strings.Contains(out, "Checksum verified.") || !strings.Contains(out, "playship 1.2.3") {
+		t.Fatalf("install without unzip: %v\n%s", err, out)
 	}
 }
 
