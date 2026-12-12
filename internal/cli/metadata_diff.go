@@ -18,7 +18,7 @@ import (
 var errMetadataDifferences = errors.New("store listing differences found")
 
 func newMetadataDiffCmd(a *app) *cobra.Command {
-	var source metadataSource
+	var source metadataFlags
 	var showText, check bool
 	flags := &editFlags{}
 	cmd := &cobra.Command{

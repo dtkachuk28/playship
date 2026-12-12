@@ -81,7 +81,7 @@ Every command also documents itself: `playship <command> --help`.
 - [`playship mcp`](#playship-mcp): Run as an MCP server, so AI assistants can use playship
 - [`playship metadata`](#playship-metadata): Sync store listings with files in your repository
   - [`playship metadata diff`](#playship-metadata-diff): Preview store listing changes without staging them
-  - [`playship metadata pull`](#playship-metadata-pull): Download all store listings into a directory
+  - [`playship metadata pull`](#playship-metadata-pull): Download store listings into a directory
   - [`playship metadata push`](#playship-metadata-push): Upload store listings from a directory
 - [`playship orders`](#playship-orders): Look up and refund orders
   - [`playship orders get`](#playship-orders-get): Show one or more orders
@@ -1467,7 +1467,7 @@ playship metadata diff --edit 12345 --images --check
 | Flag | Description |
 | --- | --- |
 | `--check` | exit with code 8 if differences are found |
-| `--dir string` | directory to read |
+| `--dir string` | local metadata directory |
 | `--edit string` | read from this open edit instead of the live app state |
 | `--images` | include screenshots and graphics |
 | `--language stringArray` | only include these languages (repeatable or comma-separated, no blank entries) |
@@ -1475,13 +1475,19 @@ playship metadata diff --edit 12345 --images --check
 
 ### playship metadata pull
 
-Download the listing text for every language into a directory.
+Download listing text for every language on Google Play by default.
+Use --language to replace only the selected local listings. Use the exact
+tags shown by Play. Each listing must contain at least one recognized
+text field, even if empty. Release notes are left alone.
 
-With --images, also download every screenshot and graphic at its original
-size. All downloads and image checks finish before any listing text or
-images are replaced. A failed download or a missing, invalid or mismatched
-SHA-256 hash leaves local files unchanged. On success, local images match
-Google Play for each listed language and type.
+With --images, also download the selected languages' screenshots and
+graphics at their original size and remove stale images for those languages.
+A missing or invalid listing, a failed download or a missing, invalid or
+mismatched SHA-256 hash leaves local files unchanged. Back up drafts first.
+A disk error during replacement can leave a partial update.
+
+Pass --edit to read an existing edit and leave it open. Otherwise a new
+temporary edit invalidates the previous edit for this account and app.
 
 ```
 playship metadata pull [flags]
@@ -1491,14 +1497,16 @@ Examples:
 
 ```bash
 playship metadata pull --dir metadata
+playship metadata pull --language fr-CA --language en-US --images
 playship metadata pull --dir metadata --images
 ```
 
 | Flag | Description |
 | --- | --- |
-| `--dir string` | directory to write |
+| `--dir string` | local metadata directory |
 | `--edit string` | read from this open edit instead of the live app state |
-| `--images` | also download screenshots and graphics |
+| `--images` | include screenshots and graphics |
+| `--language stringArray` | only include these languages (repeatable or comma-separated, no blank entries) |
 
 ### playship metadata push
 
@@ -1533,7 +1541,7 @@ playship metadata push --dir metadata --language en-US --confirm
 | --- | --- |
 | `--changes-not-sent-for-review` | commit without sending the changes for review; send them later from Play Console |
 | `--confirm` | apply the change to Google Play |
-| `--dir string` | directory to read |
+| `--dir string` | local metadata directory |
 | `--dry-run` | validate the change with Google Play, then discard it |
 | `--edit string` | stage the change in this open edit instead of committing it |
 | `--error-if-in-review` | fail instead of cancelling changes that are already in review |

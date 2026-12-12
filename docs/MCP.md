@@ -89,7 +89,9 @@ Omit optional arguments to use their defaults. Send a version list with at least
 
 Use `metadata_diff` to [preview changes](../README.md#preview-store-listing-changes) from a local `dir`, including screenshots and graphics with `images: true`. It works in read-only mode and returns a `changes` array of field names, actions and image counts without exposing draft text. It never writes files or uploads changes. Pass `edit` to compare against an open edit and leave it open. Otherwise a temporary edit invalidates the previous edit for this account and app.
 
-For `metadata_diff` and `metadata_push`, pass `languages` with at least one language tag to narrow the selection. Omit it only when every local language should be included. On v0.15.0 an empty array selects every language for `metadata_push`. In v0.15.1 and later, that tool rejects empty arrays and blank entries before opening an edit.
+Use `metadata_pull` to refresh local files. For example, `{"dir":"metadata","languages":["fr-CA"],"images":true}` replaces only the French (Canada) listing text, screenshots and graphics. Back up those drafts first. Pass `edit` to reuse an open edit. This tool writes files, so `mcp --read-only` excludes it.
+
+Use the exact capitalization of each language tag on Play. Omitting `languages` selects **every language on Play** for `metadata_pull` and **every local language** for `metadata_diff` and `metadata_push`. To narrow a pull, check that the server advertises the `languages` parameter first. Versions through v0.15.2 lack it. Never send a blank entry or an empty array. On v0.15.0 an empty array selects every language for `metadata_push`. In v0.15.1 and later, that tool rejects empty arrays and blank entries before opening an edit.
 
 | Area | Tools |
 | --- | --- |

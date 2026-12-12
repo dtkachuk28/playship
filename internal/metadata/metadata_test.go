@@ -37,6 +37,49 @@ func TestListingRoundTrip(t *testing.T) {
 	}
 }
 
+func TestPullChecksEffectiveWritePermission(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "fr-CA", "title.txt")
+	write(t, path, "Draft")
+	// A write bit for the group does not grant the owner write access.
+	if err := os.Chmod(path, 0o464); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(path, 0o644) })
+	if f, err := os.OpenFile(path, os.O_WRONLY, 0); err == nil {
+		f.Close()
+		t.Skip("this filesystem or user does not enforce owner write permission")
+	} else if !os.IsPermission(err) {
+		t.Fatal(err)
+	}
+	if err := CheckPullTargets(dir, []string{"fr-CA"}, false); err == nil {
+		t.Error("accepted a file the owner cannot write")
+	}
+	if got, err := os.ReadFile(path); err != nil || string(got) != "Draft" {
+		t.Errorf("draft changed: %q, %v", got, err)
+	}
+}
+
+func TestPullRefusesReadOnlyListingFile(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "fr-CA", "title.txt")
+	write(t, path, "Draft")
+	if err := os.Chmod(path, 0o444); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(path, 0o644) })
+	l := Listing{Language: "fr-CA", Fields: map[string]string{"title": "New"}}
+	if err := CheckPullTargets(dir, []string{l.Language}, false); err == nil {
+		t.Error("accepted a read-only title")
+	}
+	if err := WriteListing(dir, l); err == nil {
+		t.Error("replaced a read-only title")
+	}
+	if got, err := os.ReadFile(path); err != nil || string(got) != "Draft" {
+		t.Errorf("draft changed: %q, %v", got, err)
+	}
+}
+
 func TestReadListingsOnlyReturnsPresentFields(t *testing.T) {
 	dir := t.TempDir()
 	write(t, filepath.Join(dir, "de-DE", "title.txt"), "Meine App\n")

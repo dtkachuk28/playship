@@ -259,23 +259,19 @@ func WriteImages(dir, language, imageType string, images [][]byte) ([]string, er
 	}
 	defer root.Close()
 
-	// Remove what was there.
-	if single {
-		for ext := range ImageContentTypes {
-			if err := root.Remove(filepath.Join(base, imageType+ext)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-				return nil, err
-			}
+	for _, parent := range []string{language, base} {
+		if err := checkPullDir(root, parent); err != nil {
+			return nil, err
 		}
-	} else if entries, err := fs.ReadDir(root.FS(), filepath.ToSlash(target)); err == nil {
-		for _, e := range entries {
-			if !e.IsDir() && isImageFile(e.Name()) {
-				if err := root.Remove(filepath.Join(target, e.Name())); err != nil {
-					return nil, err
-				}
-			}
-		}
-	} else if !errors.Is(err, fs.ErrNotExist) {
+	}
+	old, err := pullImageFiles(root, base, imageType)
+	if err != nil {
 		return nil, err
+	}
+	for _, name := range old {
+		if err := root.Remove(name); err != nil {
+			return nil, err
+		}
 	}
 
 	if len(images) == 0 {

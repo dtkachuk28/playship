@@ -165,7 +165,13 @@ The first command shows which fields would change and which image groups would b
 
 Save listing text as UTF-8. An empty text file clears a populated field. A missing text file leaves the field alone. If a screenshot directory contains any images, a push replaces the whole group when it differs. An empty directory leaves the group alone.
 
-Pass `--edit ID` if you already have an edit open. Otherwise the comparison creates and discards a temporary edit, which [invalidates the previous edit](https://developers.google.com/android-publisher/edits/) for that account and app. Images for a new language appear as `pending` because Play may require the listing first. Use `metadata push --dry-run` when you want Play to validate the upload.
+Images for a new language appear as `pending` because Play may require the listing first. Use `metadata push --dry-run` when you want Play to validate the upload.
+
+To refresh just one language after reviewing your drafts, use `playship metadata pull --dir metadata --language fr-CA --images`. Like `diff`, the language filter on `pull` requires a newer build than v0.15.2. Repeat `--language` or separate tags with commas. Match the capitalization on Play exactly.
+
+**Back up drafts before pulling.** A pull replaces the four listing text files and, with `--images`, all screenshots and graphics for the selected languages. Omit `--language` to pull every language on Play. Release notes stay untouched. A missing listing or a failed image download stops the pull before any files change. A disk error during replacement can leave a partial update.
+
+For both `diff` and `pull`, pass `--edit ID` if you already have an edit open. Otherwise the command creates and discards a temporary edit, which [invalidates the previous edit](https://developers.google.com/android-publisher/edits/) for that account and app.
 
 ### System APKs
 

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"path/filepath"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/spf13/cobra"
@@ -94,26 +95,88 @@ func readRemoteListings(ctx context.Context, c *play.Client, pkg, editID string)
 	listings := make([]metadata.Listing, 0, len(remote))
 	seen := make(map[string]bool, len(remote))
 	for _, l := range remote {
-		lang, _ := l["language"].(string)
-		if err := metadata.CheckLanguage(lang); err != nil {
+		listing, err := parseRemoteListing(l)
+		if err != nil {
 			return nil, err
 		}
-		if seen[lang] {
-			return nil, fmt.Errorf("Google Play returned more than one listing for %s", lang)
+		key := strings.ToLower(listing.Language)
+		if seen[key] {
+			return nil, fmt.Errorf("Google Play returned more than one listing for %s", listing.Language)
 		}
-		seen[lang] = true
-		listing := metadata.Listing{Language: lang, Fields: map[string]string{}}
-		for _, field := range metadata.ListingFiles {
-			value, present := l[field]
-			text, ok := value.(string)
-			if present && !ok {
-				return nil, fmt.Errorf("%s: expected listing field %s to be a string", lang, field)
-			}
-			listing.Fields[field] = text
+		seen[key] = true
+		listings = append(listings, listing)
+	}
+	return listings, nil
+}
+
+func parseRemoteListing(l play.Object) (metadata.Listing, error) {
+	if _, failed := l["error"]; failed {
+		return metadata.Listing{}, fmt.Errorf("received an error instead of a listing")
+	}
+	lang, _ := l["language"].(string)
+	if err := metadata.CheckLanguage(lang); err != nil {
+		return metadata.Listing{}, err
+	}
+	listing := metadata.Listing{Language: lang, Fields: map[string]string{}}
+	for _, field := range metadata.ListingFiles {
+		value, present := l[field]
+		if !present {
+			continue
+		}
+		text, ok := value.(string)
+		if !ok {
+			return metadata.Listing{}, fmt.Errorf("%s: expected listing field %s to be a string", lang, field)
+		}
+		listing.Fields[field] = text
+	}
+	return listing, nil
+}
+
+// Fetch only explicitly selected listings. Check every requested tag before
+// fetching images or writing anything, including files for earlier languages.
+func pullListings(ctx context.Context, c *play.Client, pkg, editID string, selected []string) ([]metadata.Listing, error) {
+	if len(selected) == 0 {
+		return readRemoteListings(ctx, c, pkg, editID)
+	}
+	listings := make([]metadata.Listing, 0, len(selected))
+	for _, lang := range selected {
+		raw, err := c.Do(ctx, http.MethodGet, play.EditPath(pkg, editID, "listings", lang), nil, nil)
+		if err != nil {
+			return nil, fmt.Errorf("read %s listing: %w", lang, err)
+		}
+		var obj play.Object
+		if !utf8.Valid(raw) || json.Unmarshal(raw, &obj) != nil {
+			return nil, fmt.Errorf("invalid listing response for %s", lang)
+		}
+		listing, err := parseRemoteListing(obj)
+		if err != nil {
+			return nil, fmt.Errorf("read %s listing: %w", lang, err)
+		}
+		if listing.Language != lang {
+			return nil, fmt.Errorf("requested listing for %s but Google Play returned %s", lang, listing.Language)
 		}
 		listings = append(listings, listing)
 	}
 	return listings, nil
+}
+
+// The language alone is enough to identify an existing listing for push.
+// Pull needs evidence of listing text before replacing all four local files.
+func preparePullListings(listings []metadata.Listing) ([]string, error) {
+	langs := make([]string, 0, len(listings))
+	for _, l := range listings {
+		if len(l.Fields) == 0 {
+			return nil, fmt.Errorf("%s: response contains no listing fields, refusing to replace local files", l.Language)
+		}
+		// Play can omit empty fields. Clear stale local values for those.
+		for _, field := range metadata.ListingFiles {
+			if _, present := l.Fields[field]; !present {
+				l.Fields[field] = ""
+			}
+		}
+		langs = append(langs, l.Language)
+	}
+	return langs, nil
 }
 
 // Check every hash before a pull can replace local files or a push can
@@ -137,31 +200,60 @@ func readRemoteImages(ctx context.Context, c *play.Client, pkg, editID, lang, im
 }
 
 func newMetadataPullCmd(a *app) *cobra.Command {
-	var dir string
-	var withImages bool
+	var dest metadataFlags
 	flags := &editFlags{}
 	cmd := &cobra.Command{
 		Use:   "pull",
-		Short: "Download all store listings into a directory",
-		Long: `Download the listing text for every language into a directory.
+		Short: "Download store listings into a directory",
+		Long: `Download listing text for every language on Google Play by default.
+Use --language to replace only the selected local listings. Use the exact
+tags shown by Play. Each listing must contain at least one recognized
+text field, even if empty. Release notes are left alone.
 
-With --images, also download every screenshot and graphic at its original
-size. All downloads and image checks finish before any listing text or
-images are replaced. A failed download or a missing, invalid or mismatched
-SHA-256 hash leaves local files unchanged. On success, local images match
-Google Play for each listed language and type.`,
+With --images, also download the selected languages' screenshots and
+graphics at their original size and remove stale images for those languages.
+A missing or invalid listing, a failed download or a missing, invalid or
+mismatched SHA-256 hash leaves local files unchanged. Back up drafts first.
+A disk error during replacement can leave a partial update.
+
+Pass --edit to read an existing edit and leave it open. Otherwise a new
+temporary edit invalidates the previous edit for this account and app.`,
 		Example: `  playship metadata pull --dir metadata
+  playship metadata pull --language fr-CA --language en-US --images
   playship metadata pull --dir metadata --images`,
 		Args: noArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			selected, err := dest.selection()
+			if err != nil {
+				return err
+			}
+			// For an explicit selection, a local conflict need not open an edit.
+			if len(selected) > 0 {
+				if err := metadata.CheckPullTargets(dest.dir, selected, dest.images); err != nil {
+					return err
+				}
+			}
 			ctx := cmd.Context()
+			var langs []string
 			var listings []metadata.Listing
 			var groups []remoteImageGroup
-			_, err := a.withEdit(ctx, flags, func(ctx context.Context, c *play.Client, pkg, editID string) (json.RawMessage, error) {
+			_, err = a.withEdit(ctx, flags, func(ctx context.Context, c *play.Client, pkg, editID string) (json.RawMessage, error) {
 				var err error
-				listings, err = readRemoteListings(ctx, c, pkg, editID)
-				if err != nil || !withImages {
+				listings, err = pullListings(ctx, c, pkg, editID, selected)
+				if err != nil {
 					return nil, err
+				}
+				langs, err = preparePullListings(listings)
+				if err != nil {
+					return nil, err
+				}
+				if len(selected) == 0 {
+					if err := metadata.CheckPullTargets(dest.dir, langs, dest.images); err != nil {
+						return nil, err
+					}
+				}
+				if !dest.images {
+					return nil, nil
 				}
 				for _, l := range listings {
 					lang := l.Language
@@ -205,17 +297,15 @@ Google Play for each listed language and type.`,
 			if err := ctx.Err(); err != nil {
 				return err
 			}
-			langs := []string{}
 			for _, listing := range listings {
-				if err := metadata.WriteListing(dir, listing); err != nil {
+				if err := metadata.WriteListing(dest.dir, listing); err != nil {
 					return err
 				}
-				langs = append(langs, listing.Language)
 			}
-			result := map[string]any{"dir": dir, "languages": langs}
-			if withImages {
+			result := map[string]any{"dir": dest.dir, "languages": langs}
+			if dest.images {
 				for _, g := range groups {
-					if _, err := metadata.WriteImages(dir, g.language, g.imageType, g.files); err != nil {
+					if _, err := metadata.WriteImages(dest.dir, g.language, g.imageType, g.files); err != nil {
 						return err
 					}
 				}
@@ -224,8 +314,7 @@ Google Play for each listed language and type.`,
 			return a.printValue(result, nil)
 		},
 	}
-	cmd.Flags().StringVar(&dir, "dir", "metadata", "directory to write")
-	cmd.Flags().BoolVar(&withImages, "images", false, "also download screenshots and graphics")
+	dest.register(cmd)
 	flags.register(cmd, false)
 	return cmd
 }
@@ -237,7 +326,7 @@ func (a *app) imageClient() *http.Client {
 }
 
 func newMetadataPushCmd(a *app) *cobra.Command {
-	var source metadataSource
+	var source metadataFlags
 	flags := &editFlags{}
 	cmd := &cobra.Command{
 		Use:   "push",
