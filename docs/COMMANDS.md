@@ -2438,6 +2438,11 @@ Exit codes: 0 when the target is reached, 5 when --timeout runs out first,
 
 This reads live state without opening an edit, so it never disturbs other
 work. Review can take hours or days; set --timeout to suit your CI job.
+The timeout includes token requests, Play requests, retries and pauses.
+No new poll starts at the deadline. Some local credential helpers, such
+as the system keychain, can take longer to return. Exit 5 means the
+target was not confirmed in time. Use "playship releases status" to
+check the current state.
 
 Google Play allows only a small number of release listings in a short
 time, shared by every track of the app, so checks are five minutes apart

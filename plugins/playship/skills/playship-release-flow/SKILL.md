@@ -94,7 +94,7 @@ Report the version code, track and status from the command's output. Then, if th
 playship releases wait --track production --timeout 2h
 ```
 
-- Exit 0: published. Exit 5: still in review when the timeout ran out, which is normal for production; say so and offer to check later. Exit 1: rejected or needs an action in Play Console; relay the message.
+- Exit 0 confirms publication, or approval with `--until approved`. Exit 5 means the target was unconfirmed when the wait timed out. Report the last known state if available and check the same track and version code before retrying. For exit 1, relay the error and any action Play Console requires.
 - Do not poll `releases status` in a loop. Listing releases is rate limited; `releases wait` paces itself.
 - A testing-track release is usually available within minutes. Production review can take hours or days.
 

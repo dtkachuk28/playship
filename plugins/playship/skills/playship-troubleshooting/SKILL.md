@@ -20,7 +20,7 @@ Do not retry a failed change with `--confirm` instead of `--dry-run`, and do not
 | 2 | Usage error; nothing was sent | Fix the flags. `playship <command> --help` |
 | 3 | Credentials or permission | See below |
 | 4 | Google Play rejected the request | Read Google's message; find it below |
-| 5 | `releases wait` timed out | Not a failure; the release is still in review |
+| 5 | `releases wait` timed out | Check `releases status` for the selected build. A timeout alone cannot tell you its current state. |
 | 6 | Refused by a policy | Not a failure; see "Refused by the policy" below |
 | 7 | A vitals metric is above its `--fail-above` limit | Not a failure of the command; the data was printed, report it |
 | 1 | Anything else | Read the message |

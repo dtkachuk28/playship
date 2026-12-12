@@ -253,7 +253,7 @@ What to know about the numbers:
   | 2 | Usage error: bad flags, or a missing `--confirm` |
   | 3 | Authentication or permission error |
   | 4 | Google Play API rejected the request |
-  | 5 | `releases wait` timed out before the release reached the target |
+  | 5 | `releases wait` timed out before it could confirm the target |
   | 6 | Refused by the policy in force (`PLAYSHIP_POLICY` or the profile) |
   | 7 | A vitals metric was above its limit (`--fail-above`, or a `releases watch` limit) |
 

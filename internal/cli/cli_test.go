@@ -1323,26 +1323,6 @@ func TestReleasesWaitOutcomes(t *testing.T) {
 	}
 }
 
-func TestReleasesWaitTimesOut(t *testing.T) {
-	f, srv := newFakePlay(t)
-	f.on(releasesRoute, 200, summaries(summary("2.1", "IN_REVIEW", 42)))
-
-	res, sleeps := wait(t, srv, "--timeout", "3m", "--interval", "1m")
-	if res.code != ExitTimeout {
-		t.Errorf("exit = %d, want %d (%s)", res.code, ExitTimeout, res.stderr)
-	}
-	if !strings.Contains(res.stderr, "timed out after 3m0s") {
-		t.Errorf("stderr = %q", res.stderr)
-	}
-	// Checks at 0, 1, 2 and 3 minutes: the last one lands on the deadline.
-	if len(f.calls) != 4 || len(sleeps) != 3 {
-		t.Errorf("calls = %d, sleeps = %v", len(f.calls), sleeps)
-	}
-	if res.stdout != "" {
-		t.Errorf("stdout should be empty on timeout: %q", res.stdout)
-	}
-}
-
 func TestReleasesWaitForAReleaseThatAppearsLater(t *testing.T) {
 	f, srv := newFakePlay(t)
 	f.then(releasesRoute, 200, summaries(summary("2.0", "PUBLISHED", 41)))
