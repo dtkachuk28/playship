@@ -5,7 +5,7 @@ description: Keep a Google Play store listing in files with playship - download 
 
 # Syncing the store listing
 
-`playship metadata` treats a directory as the source of truth for the store listing: text and, with `--images`, screenshots and graphics. Pull to get what is live, edit files, dry-run, then push.
+`playship metadata` manages store listing text and, with `--images`, screenshots and graphics. If local files already exist, compare them with Play before pulling or pushing.
 
 ## Layout
 
@@ -35,6 +35,18 @@ metadata/
 - `icon`, `featureGraphic` and `tvBanner` hold one image each.
 - Images are `.png`, `.jpg`, `.jpeg` or `.webp`.
 
+## Preview local changes
+
+Use the read-only `metadata_diff` tool or the CLI. Check for `playship metadata diff --help` on older installations. Versions through v0.15.2 lack this command.
+
+```bash
+playship metadata diff --dir metadata --images
+```
+
+Pass `--edit ID` (MCP `edit`) if an edit is already open. A new temporary edit would invalidate it. Narrow the comparison with `--language` (MCP `languages`) and use the same selection for the dry run and push.
+
+Report which fields would be created, updated or cleared. An image group is replaced if the count, content or order differs. For a new language, `pending` means the images can be checked only after the listing is created. The preview sends no files to Play. Use `--show-text -o json` only when the user needs the actual text.
+
 ## Pull what is live
 
 ```bash
@@ -43,7 +55,7 @@ playship metadata pull --dir metadata --images
 
 - Text: writes the four files for every language.
 - Images (with `--images`): downloads every image at its original size and checks it against Google Play's hash. The image files for each language and type are then replaced so the directory mirrors Google Play. Other files in those folders are left alone.
-- Pull before editing, so local files start from what is live. Commit the result if the directory is in git; then `git diff` shows exactly what a later edit changes.
+- For an initial download, use an empty directory. Committing the result lets `git diff` show later local edits.
 
 Pull overwrites local text and image files. If the user has unpushed local edits, say so before pulling.
 

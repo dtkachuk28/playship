@@ -80,6 +80,7 @@ Every command also documents itself: `playship <command> --help`.
   - [`playship listings update`](#playship-listings-update): Update fields of one language's store listing
 - [`playship mcp`](#playship-mcp): Run as an MCP server, so AI assistants can use playship
 - [`playship metadata`](#playship-metadata): Sync store listings with files in your repository
+  - [`playship metadata diff`](#playship-metadata-diff): Preview store listing changes without staging them
   - [`playship metadata pull`](#playship-metadata-pull): Download all store listings into a directory
   - [`playship metadata push`](#playship-metadata-push): Upload store listings from a directory
 - [`playship orders`](#playship-orders): Look up and refund orders
@@ -1428,6 +1429,50 @@ Screenshots are uploaded in file name order, with numbers sorted
 numerically. This is the per-language layout fastlane supply uses, so an
 existing fastlane/metadata/android directory works as --dir.
 
+### playship metadata diff
+
+Preview how metadata push would change the store listing. Only differences
+are shown. Missing text files and image types with no local files leave
+the corresponding items on Play alone. An empty text file clears a
+populated field. Listing text must be UTF-8.
+
+With --images, compare SHA-256 hashes in upload order. A change in count,
+content or order means push would replace the whole group. Images for a
+new language are pending until push creates its listing.
+
+JSON contains a changes array. Text values are omitted by default. Use
+--show-text -o json for the full before and after text. Use --check to
+exit with code 8 after reporting differences, or 0 for a match.
+
+By default, the comparison opens and discards a temporary edit.
+Pass --edit to read an existing edit and leave it open. Opening a new
+edit invalidates the previous one for this account and app.
+
+No files are written or uploaded. To validate against the live listing,
+run metadata push --dry-run with the same files and languages when no
+other edit needs to stay open.
+
+```
+playship metadata diff [flags]
+```
+
+Examples:
+
+```bash
+playship metadata diff --dir metadata --images
+playship metadata diff --language fr-CA --show-text
+playship metadata diff --edit 12345 --images --check
+```
+
+| Flag | Description |
+| --- | --- |
+| `--check` | exit with code 8 if differences are found |
+| `--dir string` | directory to read |
+| `--edit string` | read from this open edit instead of the live app state |
+| `--images` | include screenshots and graphics |
+| `--language stringArray` | only include these languages (repeatable or comma-separated, no blank entries) |
+| `--show-text` | include current and proposed text in the output |
+
 ### playship metadata pull
 
 Download the listing text for every language into a directory.
@@ -1457,8 +1502,9 @@ playship metadata pull --dir metadata --images
 
 ### playship metadata push
 
-Upload the listing text found in a directory. Only fields that have a file
-are changed; languages on Google Play with no directory are left alone.
+Upload the UTF-8 listing text found in a directory. Only fields that have
+a file are sent. Languages on Google Play with no directory are left alone.
+Use metadata diff to preview differences without staging changes.
 
 With --images, also upload screenshots and graphics. For each language and
 image type that has files on disk, the files are compared with what is on
@@ -1491,8 +1537,8 @@ playship metadata push --dir metadata --language en-US --confirm
 | `--dry-run` | validate the change with Google Play, then discard it |
 | `--edit string` | stage the change in this open edit instead of committing it |
 | `--error-if-in-review` | fail instead of cancelling changes that are already in review |
-| `--images` | also upload screenshots and graphics |
-| `--language stringArray` | only push these languages (repeatable or comma-separated, no blank entries) |
+| `--images` | include screenshots and graphics |
+| `--language stringArray` | only include these languages (repeatable or comma-separated, no blank entries) |
 
 ### playship orders
 

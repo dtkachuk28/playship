@@ -1,10 +1,12 @@
 package metadata
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"net/http"
 	"os"
@@ -105,6 +107,16 @@ type ImageFile struct {
 // type. Symbolic links and other files that are not regular files are
 // refused, and nothing outside dir is ever read.
 func LocalImages(dir, language, imageType string) ([]ImageFile, error) {
+	return localImages(dir, language, imageType, true)
+}
+
+// LocalImageHashes makes the same checks in the same order as LocalImages,
+// but streams the bytes into the hash and leaves Data nil.
+func LocalImageHashes(dir, language, imageType string) ([]ImageFile, error) {
+	return localImages(dir, language, imageType, false)
+}
+
+func localImages(dir, language, imageType string, keepData bool) ([]ImageFile, error) {
 	if !languageDir.MatchString(language) {
 		return nil, fmt.Errorf("%q is not a valid language tag", language)
 	}
@@ -157,22 +169,39 @@ func LocalImages(dir, language, imageType string) ([]ImageFile, error) {
 
 	files := make([]ImageFile, 0, len(names))
 	for _, n := range names {
-		data, _, err := readRegular(root, n, MaxImageUploadBytes)
+		digest := sha256.New()
+		var data bytes.Buffer
+		var dst io.Writer = digest
+		if keepData {
+			dst = io.MultiWriter(digest, &data)
+		}
+		size, _, err := copyRegular(dst, root, n, MaxImageUploadBytes)
 		if err != nil {
 			return nil, err
 		}
-		if len(data) == 0 {
+		if size == 0 {
 			return nil, fmt.Errorf("%s is empty or missing", filepath.Join(dir, n))
 		}
-		sum := sha256.Sum256(data)
 		files = append(files, ImageFile{
 			Path:        filepath.Join(dir, n),
 			ContentType: ImageContentTypes[strings.ToLower(filepath.Ext(n))],
-			SHA256:      hex.EncodeToString(sum[:]),
-			Data:        data,
+			SHA256:      hex.EncodeToString(digest.Sum(nil)),
+			Data:        data.Bytes(),
 		})
 	}
 	return files, nil
+}
+
+// CheckImageCount rejects groups that cannot be represented by the local
+// layout. The count is available before any image needs to be downloaded.
+func CheckImageCount(imageType string, count int) error {
+	if !validImageType(imageType) {
+		return fmt.Errorf("unknown image type %q", imageType)
+	}
+	if isSingleImageType(imageType) && count > 1 {
+		return fmt.Errorf("%s takes one image, got %d", imageType, count)
+	}
+	return nil
 }
 
 // CheckImages validates a whole group before a pull starts replacing files.
@@ -185,14 +214,11 @@ func imageNames(language, imageType string, images [][]byte) ([]string, error) {
 	if err := CheckLanguage(language); err != nil {
 		return nil, fmt.Errorf("refusing to write images: %w", err)
 	}
-	if !validImageType(imageType) {
-		return nil, fmt.Errorf("unknown image type %q", imageType)
+	if err := CheckImageCount(imageType, len(images)); err != nil {
+		return nil, err
 	}
 	base := filepath.Join(language, "images") // relative to dir
 	single := isSingleImageType(imageType)
-	if single && len(images) > 1 {
-		return nil, fmt.Errorf("%s takes one image, got %d", imageType, len(images))
-	}
 
 	target := filepath.Join(base, imageType)
 	names := make([]string, len(images))

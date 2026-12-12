@@ -57,6 +57,8 @@ const (
 	// ExitThreshold means a vitals metric was above its limit: --fail-above,
 	// or a releases watch limit.
 	ExitThreshold = 7
+	// ExitDifferences means metadata diff --check completed and found changes.
+	ExitDifferences = 8
 )
 
 // Streams are the process's standard streams, injectable for tests.
@@ -164,6 +166,8 @@ func exitCode(err error) int {
 		return ExitPolicy
 	case errors.As(err, &limit):
 		return ExitThreshold
+	case errors.Is(err, errMetadataDifferences):
+		return ExitDifferences
 	case errors.As(err, &usage):
 		return ExitUsage
 	case errors.As(err, &timeout):

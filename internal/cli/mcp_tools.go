@@ -73,6 +73,9 @@ var (
 	paramImages   = toolParam{Name: "images", Flag: "images", Type: typeBoolean, Desc: "Include screenshots and graphics, not just listing text."}
 	paramImgType  = str("type", "type", "Image type: phoneScreenshots, sevenInchScreenshots, tenInchScreenshots, tvScreenshots, wearScreenshots, icon, featureGraphic or tvBanner.")
 
+	paramMetadataDir = req(str("dir", "dir", "Directory to read, e.g. metadata."))
+	paramLanguages   = toolParam{Name: "languages", Flag: "language", Type: typeArray, Desc: "Only include these languages. Omit to include every local language."}
+
 	paramVersions  = toolParam{Name: "version_codes", Flag: "version-code", Type: typeArray, Desc: "Only count these version codes, as strings."}
 	paramErrorType = str("type", "type", "Only this kind of error: crash, anr or non-fatal.")
 	paramLookBack  = toolParam{Name: "days", Flag: "days", Type: typeInteger, Desc: "Look back this many days. Without it Google looks at the last 24 hours."}
@@ -196,6 +199,11 @@ var mcpTools = []toolSpec{
 			paramPaginate,
 		}},
 
+	{Name: "metadata_diff", Title: "Preview store listing changes", Mode: toolRead, Command: []string{"metadata", "diff"},
+		Desc: "Compare local files with Google Play without uploading or staging changes. Returns changed field names and image counts without listing text. Images for new languages are pending until push creates the listing.",
+		Params: []toolParam{paramMetadataDir, paramImages, paramLanguages,
+			str("edit", "edit", "Read this open edit and leave it open. Otherwise a temporary edit invalidates any existing edit for the same account and app.")}},
+
 	// Reads Google Play, writes local files.
 	{Name: "metadata_pull", Title: "Download the store listing to files", Mode: toolLocal, Command: []string{"metadata", "pull"},
 		Desc:   "Download the store listing for every language into a directory on this machine, one folder per language. With images, existing image files for each language and type are replaced so the directory mirrors Google Play.",
@@ -240,9 +248,8 @@ var mcpTools = []toolSpec{
 			str("full_description", "full-description", "Full description."),
 			str("video", "video", "Promo YouTube video URL.")}},
 	{Name: "metadata_push", Title: "Upload the store listing from files", Mode: toolEdit, Command: []string{"metadata", "push"},
-		Desc: "Upload the store listing found in a directory on this machine. Only fields and image types that have files are changed; with images, files are compared with Google Play by hash and only changed image types are replaced.",
-		Params: []toolParam{req(str("dir", "dir", "Directory to read, e.g. metadata.")), paramImages,
-			{Name: "languages", Flag: "language", Type: typeArray, Desc: "Only push these languages."}}},
+		Desc:   "Upload the store listing found in a directory on this machine. Only fields and image types that have files are changed; with images, files are compared with Google Play by hash and only changed image types are replaced.",
+		Params: []toolParam{paramMetadataDir, paramImages, paramLanguages}},
 	{Name: "images_upload", Title: "Upload store images", Mode: toolEdit, Command: []string{"images", "upload"},
 		Desc: "Upload images of one type for one language, in the order given.",
 		Params: []toolParam{req(paramLanguage), req(paramImgType),

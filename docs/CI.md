@@ -64,6 +64,21 @@ curl -fsSL https://raw.githubusercontent.com/dtkachuk28/playship/main/install.sh
         run: playship publish --aab app-release.aab --track production --dry-run
 ```
 
+## Checking store listings
+
+Use `metadata diff --check` to catch differences between the listing files in git and Google Play. Use a build that includes `metadata diff`. The command is unavailable in v0.15.2 and earlier.
+
+```yaml
+      - name: Check store listing text and screenshots
+        env:
+          PLAYSHIP_POLICY: read-only
+        run: playship metadata diff --dir metadata --images --check
+```
+
+The command writes a JSON `changes` array to stdout. An empty array and exit 0 mean the selected files match. Exit 8 means the comparison succeeded and found differences. Other nonzero codes indicate a failed check. Leave out `--check` to report differences without failing the job. Keep `--show-text` off to keep draft text out of logs.
+
+Only local files count. A missing file or an empty image directory leaves the corresponding item on Play alone. To limit the comparison, repeat `--language`. Run the job separately from other edits for this account and app, or pass `--edit ID` to compare against an open edit without invalidating it.
+
 ## Checking vitals before widening a rollout
 
 `--fail-above` makes a vitals command a gate. It checks the first metric on the newest day or hour across every page. If any row for that period exceeds the limit, the command prints the data and exits with code 7. If no breach is found but even one row for that period lacks a reading, the check exits with code 1.
@@ -136,5 +151,5 @@ This path has not been tested end to end yet. If you try it, please [open an iss
 - **Wait for review.** `playship releases wait --track production --version-code 42 --timeout 2h` follows build 42 without opening an edit. Use `--until approved` to stop as soon as review passes. Exit 0 confirms the target. Exit 1 can indicate rejection or a required action. Exit 5 means playship could not confirm the target in time. Check `releases status` before deciding what to do next.
 - **Budget the wait.** In v0.15.0 and later, `--timeout` includes token requests, API calls, retries and pauses. Leave time for local credential helpers such as the system keychain to return and for the job to handle exit 5. The default polling interval is five minutes. No extra check starts at the deadline. Avoid polling `releases status` in a loop because Google Play limits how often you can list releases.
 - **One edit at a time.** Google Play allows one open edit per account and app. Do not run two `playship` jobs for the same app concurrently with the same service account.
-- **Exit codes.** 2 is a usage error, 3 is authentication or permissions, 4 is a rejection from Google Play, 5 is a `releases wait` timeout, 6 is a refusal by `PLAYSHIP_POLICY`, 7 is a vitals metric above its limit (`--fail-above`, or a `releases watch` limit). See the [README](../README.md#output-and-scripting).
+- **Exit codes.** See the [exit code table](../README.md#output-and-scripting) to distinguish command failures from a vitals breach (7) or listing differences (8).
 - **Debugging.** Set `PLAYSHIP_DEBUG=1` to log each HTTP request and status code to stderr. Credentials are never logged.

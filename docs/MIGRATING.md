@@ -66,7 +66,7 @@ supply does several jobs in one call, depending on which `skip_` options are set
 | `validate_only` | `--dry-run` |
 | `mapping` | `--mapping <mapping.txt>` and `--native-symbols <symbols.zip>` |
 | `mapping_paths` | For each file type you supply, repeat `--mapping` or `--native-symbols` once per build in the same order. |
-| `metadata_path` | `--dir` on `metadata pull` and `metadata push`; `--notes-dir` on `publish` for release notes. |
+| `metadata_path` | `--dir` on `metadata pull`, `metadata diff` and `metadata push`. Use `--notes-dir` on `publish` for release notes. |
 | `skip_upload_metadata`, `skip_upload_images`, `skip_upload_screenshots` | Nothing to skip: `publish` never touches the listing. Run `metadata push` when you want it, with `--images` for images. |
 | `skip_upload_changelogs` | Leave out `--notes-dir` and `--notes`. |
 | `skip_upload_apk`, `skip_upload_aab` | Use `metadata push` alone. |
@@ -101,7 +101,8 @@ fastlane/metadata/android/
       phoneScreenshots/1.png, 2.png, ...
 ```
 
-- `playship metadata push --dir fastlane/metadata/android --images` uploads the text and images.
+- `playship metadata diff --dir fastlane/metadata/android --images` [previews changes](../README.md#preview-store-listing-changes) without uploading or overwriting your files.
+- `playship metadata push --dir fastlane/metadata/android --images --dry-run` uploads the text and images to a temporary edit for validation.
 - `playship publish --notes-dir fastlane/metadata/android` takes release notes from `changelogs/`. supply uploads changelogs as part of metadata; here they belong to the release.
 
 In v0.15.2 and later, `metadata push --images` and `metadata pull --images` require a valid SHA-256 hash for every remote image they check.

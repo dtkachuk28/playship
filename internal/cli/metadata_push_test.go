@@ -15,6 +15,7 @@ func TestMetadataPushCannotInferANewLanguageFromAnInvalidResponse(t *testing.T) 
 		`{"kind":"androidpublisher#listingsListResponse","listing":[{"language":"en-US"}]}`,
 		`{"listings":[null]}`, `{"listings":[{"title":"Remote title"}]}`,
 		`{"listings":[{"language":"en-US"},{"language":42}]}`,
+		`{"listings":[{"language":"en-US","title":"One"},{"language":"en-US","title":"Two"}]}`,
 	} {
 		f, srv := newFakePlay(t)
 		path := editPath + "/listings"
@@ -40,6 +41,7 @@ func TestMetadataPushChecksEveryExistingImageGroupBeforeWriting(t *testing.T) {
 		`{"message":"not a list"}`,
 		`{"images":[null]}`, `{"images":[{"id":"1"}]}`, `{"images":[{"sha256":"bad"}]}`,
 		`{"images":[{"sha256":"` + sha(shotB) + `"},{"sha256":"` + strings.Repeat("x", 64) + `"}]}`,
+		`{"images":[{"sha256":"` + sha(shotA) + `"},{"sha256":"` + sha(shotB) + `"}]}`,
 	} {
 		f, srv := newFakePlay(t)
 		serveListing(f)

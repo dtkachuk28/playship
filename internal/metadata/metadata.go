@@ -23,6 +23,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"unicode/utf8"
 )
 
 // ListingFiles maps file names to Listing resource field names.
@@ -49,9 +50,10 @@ type Listing struct {
 	Fields   map[string]string
 }
 
-// ReadListings loads every language directory below dir, sorted by language.
-// Languages with no listing files are skipped.
-func ReadListings(dir string) ([]Listing, error) {
+// ReadListings loads the selected language directories below dir in order.
+// An empty selection includes every language. Directories with no listing
+// files are skipped.
+func ReadListings(dir string, only ...string) ([]Listing, error) {
 	langs, err := Languages(dir)
 	if err != nil {
 		return nil, err
@@ -63,11 +65,19 @@ func ReadListings(dir string) ([]Listing, error) {
 	defer root.Close()
 	var out []Listing
 	for _, lang := range langs {
+		if len(only) > 0 && !slices.Contains(only, lang) {
+			continue
+		}
 		l := Listing{Language: lang, Fields: map[string]string{}}
 		for file, field := range ListingFiles {
-			text, ok, err := readText(root, filepath.Join(lang, file))
+			path := filepath.Join(lang, file)
+			text, ok, err := readText(root, path)
 			if err != nil {
 				return nil, err
+			}
+			// JSON would silently replace invalid bytes with U+FFFD.
+			if !utf8.ValidString(text) {
+				return nil, fmt.Errorf("%s is not valid UTF-8", filepath.Join(dir, path))
 			}
 			if ok {
 				l.Fields[field] = text
@@ -229,51 +239,52 @@ func Languages(dir string) ([]string, error) {
 // readText reads a text file below root, trimming trailing line breaks. ok
 // is false when the file does not exist.
 func readText(root *os.Root, name string) (text string, ok bool, err error) {
-	data, ok, err := readRegular(root, name, 0)
-	return strings.TrimRight(string(data), "\r\n"), ok, err
+	var data strings.Builder
+	_, ok, err = copyRegular(&data, root, name, 0)
+	return strings.TrimRight(data.String(), "\r\n"), ok, err
 }
 
-// readRegular reads a file below root. ok is false when the file does not
-// exist. A positive limit bounds the number of bytes read into memory.
+// copyRegular copies a file below root to dst. ok is false for a missing
+// file. A positive limit bounds the read, even if the file grows.
 //
 // What is read is sent to Google Play, so it must be the file it appears to
 // be: a symbolic link or a device is refused, and the Root refuses any path
 // that leads outside it, through a linked directory or otherwise.
-func readRegular(root *os.Root, name string, limit int64) (data []byte, ok bool, err error) {
+func copyRegular(dst io.Writer, root *os.Root, name string, limit int64) (n int64, ok bool, err error) {
 	shown := filepath.Join(root.Name(), name)
 	info, err := root.Lstat(name)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, false, nil
+		return 0, false, nil
 	}
 	if err != nil {
-		return nil, false, err
+		return 0, false, err
 	}
 	if !info.Mode().IsRegular() {
-		return nil, false, fmt.Errorf("%s is not a regular file; symbolic links and special files are not read", shown)
+		return 0, false, fmt.Errorf("%s is not a regular file; symbolic links and special files are not read", shown)
 	}
 	f, err := root.OpenFile(name, os.O_RDONLY, 0)
 	if err != nil {
-		return nil, false, err
+		return 0, false, err
 	}
 	defer f.Close()
 	// Check again what was opened, in case the file was swapped meanwhile.
 	if info, err := f.Stat(); err != nil {
-		return nil, false, err
+		return 0, false, err
 	} else if !info.Mode().IsRegular() {
-		return nil, false, fmt.Errorf("%s is not a regular file; symbolic links and special files are not read", shown)
+		return 0, false, fmt.Errorf("%s is not a regular file; symbolic links and special files are not read", shown)
 	} else if limit > 0 && info.Size() > limit {
-		return nil, false, fmt.Errorf("%s exceeds the upload limit of %d bytes", shown, limit)
+		return 0, false, fmt.Errorf("%s exceeds the upload limit of %d bytes", shown, limit)
 	}
 	var r io.Reader = f
 	if limit > 0 {
 		r = io.LimitReader(f, limit+1)
 	}
-	data, err = io.ReadAll(r)
+	n, err = io.Copy(dst, r)
 	if err != nil {
-		return nil, false, err
+		return 0, false, err
 	}
-	if limit > 0 && int64(len(data)) > limit {
-		return nil, false, fmt.Errorf("%s exceeds the upload limit of %d bytes", shown, limit)
+	if limit > 0 && n > limit {
+		return 0, false, fmt.Errorf("%s exceeds the upload limit of %d bytes", shown, limit)
 	}
-	return data, true, nil
+	return n, true, nil
 }
