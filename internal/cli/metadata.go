@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"path/filepath"
-	"strings"
+	"unicode/utf8"
 
 	"github.com/spf13/cobra"
 
@@ -40,7 +40,7 @@ With --images, screenshots and graphics are synced too:
 Screenshots are uploaded in file name order, with numbers sorted
 numerically. This is the per-language layout fastlane supply uses, so an
 existing fastlane/metadata/android directory works as --dir.`)
-	cmd.AddCommand(newMetadataPullCmd(a), newMetadataPushCmd(a))
+	cmd.AddCommand(newMetadataPullCmd(a), newMetadataDiffCmd(a), newMetadataPushCmd(a))
 	return cmd
 }
 
@@ -63,6 +63,9 @@ func readMetadataList[T any](ctx context.Context, c *play.Client, path, field st
 	raw, err := c.Do(ctx, http.MethodGet, path, nil, nil)
 	if err != nil {
 		return nil, err
+	}
+	if !utf8.Valid(raw) {
+		return nil, fmt.Errorf("invalid UTF-8 in the %s response", field)
 	}
 	items, page, err := decodeList[T](raw, field)
 	if err != nil {
@@ -89,11 +92,16 @@ func readRemoteListings(ctx context.Context, c *play.Client, pkg, editID string)
 		return nil, err
 	}
 	listings := make([]metadata.Listing, 0, len(remote))
+	seen := make(map[string]bool, len(remote))
 	for _, l := range remote {
 		lang, _ := l["language"].(string)
 		if err := metadata.CheckLanguage(lang); err != nil {
 			return nil, err
 		}
+		if seen[lang] {
+			return nil, fmt.Errorf("Google Play returned more than one listing for %s", lang)
+		}
+		seen[lang] = true
 		listing := metadata.Listing{Language: lang, Fields: map[string]string{}}
 		for _, field := range metadata.ListingFiles {
 			value, present := l[field]
@@ -115,6 +123,9 @@ func readRemoteImages(ctx context.Context, c *play.Client, pkg, editID, lang, im
 	images, err := readMetadataList[remoteImage](ctx, c, path, "images")
 	if err != nil {
 		return nil, fmt.Errorf("%s %s: %w", lang, imageType, err)
+	}
+	if err := metadata.CheckImageCount(imageType, len(images)); err != nil {
+		return nil, fmt.Errorf("%s %w", lang, err)
 	}
 	for i, image := range images {
 		digest, err := hex.DecodeString(image.SHA256)
@@ -226,15 +237,14 @@ func (a *app) imageClient() *http.Client {
 }
 
 func newMetadataPushCmd(a *app) *cobra.Command {
-	var dir string
-	var onlyLangs []string
-	var withImages bool
+	var source metadataSource
 	flags := &editFlags{}
 	cmd := &cobra.Command{
 		Use:   "push",
 		Short: "Upload store listings from a directory",
-		Long: `Upload the listing text found in a directory. Only fields that have a file
-are changed; languages on Google Play with no directory are left alone.
+		Long: `Upload the UTF-8 listing text found in a directory. Only fields that have
+a file are sent. Languages on Google Play with no directory are left alone.
+Use metadata diff to preview differences without staging changes.
 
 With --images, also upload screenshots and graphics. For each language and
 image type that has files on disk, the files are compared with what is on
@@ -251,89 +261,24 @@ changes before committing.`,
   playship metadata push --dir metadata --language en-US --confirm`,
 		Args: noArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			selected, err := nonBlankList("language", onlyLangs)
+			plan, err := source.read(metadata.LocalImages)
 			if err != nil {
 				return err
 			}
-			wanted := func(lang string) bool { return len(selected) == 0 || contains(selected, lang) }
-
-			all, err := metadata.ReadListings(dir)
-			if err != nil {
-				return &usageError{msg: err.Error()}
-			}
-			var listings []metadata.Listing
-			for _, l := range all {
-				if wanted(l.Language) {
-					listings = append(listings, l)
-				}
-			}
-
-			// Read and hash the local images before any network call.
-			var groups []localImageGroup
-			if withImages {
-				langs, err := metadata.Languages(dir)
-				if err != nil {
-					return &usageError{msg: err.Error()}
-				}
-				for _, lang := range langs {
-					if !wanted(lang) {
-						continue
-					}
-					for _, imageType := range metadata.ImageTypes() {
-						files, err := metadata.LocalImages(dir, lang, imageType)
-						if err != nil {
-							return &usageError{msg: err.Error()}
-						}
-						if len(files) > 0 {
-							groups = append(groups, localImageGroup{language: lang, imageType: imageType, files: files})
-						}
-					}
-				}
-			}
-			if len(listings) == 0 && len(groups) == 0 {
-				if withImages {
-					return usagef("no listing files or images found in %s", dir)
-				}
-				return usagef("no listing files found in %s", dir)
-			}
 
 			raw, err := a.withEdit(cmd.Context(), flags, func(ctx context.Context, c *play.Client, pkg, editID string) (json.RawMessage, error) {
-				creating := map[string]bool{}
-				if len(listings) > 0 {
-					current, err := readRemoteListings(ctx, c, pkg, editID)
-					if err != nil {
-						return nil, err
-					}
-					for _, l := range listings {
-						creating[l.Language] = true
-					}
-					for _, l := range current {
-						delete(creating, l.Language)
-					}
+				if err := plan.compare(ctx, c, pkg, editID); err != nil {
+					return nil, err
 				}
 
-				// Check every existing group before staging any changes. A
-				// new language may need its listing before images can be read.
-				var afterCreate []*localImageGroup
-				for i := range groups {
-					g := &groups[i]
-					if creating[g.language] {
-						afterCreate = append(afterCreate, g)
-						continue
-					}
-					if err := g.compare(ctx, c, pkg, editID); err != nil {
-						return nil, err
-					}
-				}
-
-				results := make([]json.RawMessage, 0, len(listings))
-				for _, l := range listings {
+				results := make([]json.RawMessage, 0, len(plan.listings))
+				for _, l := range plan.listings {
 					body := play.Object{}
 					for field, text := range l.Fields {
 						body[field] = text
 					}
 					method := http.MethodPatch
-					if creating[l.Language] {
+					if plan.creating(l.Language) {
 						method = http.MethodPut
 						body["language"] = l.Language
 					}
@@ -343,20 +288,25 @@ changes before committing.`,
 					}
 					results = append(results, res)
 				}
-				for _, g := range afterCreate {
+				// Check every newly created language before replacing any images.
+				for i := range plan.groups {
+					g := &plan.groups[i]
+					if !plan.creating(g.language) {
+						continue
+					}
 					if err := g.compare(ctx, c, pkg, editID); err != nil {
 						return nil, err
 					}
 				}
 				out := map[string]any{"listings": results}
-				if !withImages {
+				if !source.images {
 					return json.Marshal(out)
 				}
 
-				imageResults := make([]any, 0, len(groups))
-				for _, g := range groups {
+				imageResults := make([]any, 0, len(plan.groups))
+				for _, g := range plan.groups {
 					action := "unchanged"
-					if g.replace {
+					if g.difference != "" {
 						action = "replaced"
 						path := play.EditPath(pkg, editID, "listings", g.language, g.imageType)
 						// The API cannot reorder or replace one image, so
@@ -383,7 +333,7 @@ changes before committing.`,
 				return err
 			}
 			return a.print(raw, func(obj play.Object) *output.TableData {
-				if !withImages {
+				if !source.images {
 					return listingsTable(obj)
 				}
 				t := &output.TableData{Headers: []string{"LANGUAGE", "ITEM", "RESULT", "COUNT"}}
@@ -397,34 +347,7 @@ changes before committing.`,
 			})
 		},
 	}
-	cmd.Flags().StringVar(&dir, "dir", "metadata", "directory to read")
-	cmd.Flags().StringArrayVar(&onlyLangs, "language", nil, "only push these languages (repeatable or comma-separated, no blank entries)")
-	cmd.Flags().BoolVar(&withImages, "images", false, "also upload screenshots and graphics")
+	source.register(cmd)
 	flags.register(cmd, true)
 	return cmd
-}
-
-type localImageGroup struct {
-	language, imageType string
-	files               []metadata.ImageFile
-	replace             bool
-}
-
-// compare checks whether the local files match the remote images in order.
-func (g *localImageGroup) compare(ctx context.Context, c *play.Client, pkg, editID string) error {
-	remote, err := readRemoteImages(ctx, c, pkg, editID, g.language, g.imageType)
-	if err != nil {
-		return err
-	}
-	g.replace = len(remote) != len(g.files)
-	if g.replace {
-		return nil
-	}
-	for i, image := range remote {
-		if !strings.EqualFold(g.files[i].SHA256, image.SHA256) {
-			g.replace = true
-			break
-		}
-	}
-	return nil
 }

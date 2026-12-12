@@ -58,6 +58,33 @@ func TestLocalImagesOrderAndHashes(t *testing.T) {
 	if files[0].ContentType != "image/jpeg" || files[0].SHA256 != sum(jpegC) || files[1].SHA256 != sum(pngA) {
 		t.Errorf("files = %+v", files[:2])
 	}
+	hashes, err := LocalImageHashes(dir, "en-US", "phoneScreenshots")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range files {
+		if sum(files[i].Data) != files[i].SHA256 {
+			t.Fatalf("upload bytes do not match hash for %s", files[i].Path)
+		}
+		files[i].Data = nil
+	}
+	if !reflect.DeepEqual(hashes, files) {
+		t.Fatal("preview must return the same hashes in upload order without retaining the image data")
+	}
+}
+
+func TestLocalImageHashesRespectUploadLimits(t *testing.T) {
+	dir := t.TempDir()
+	icon := filepath.Join(dir, "en-US", "images", "icon.png")
+	write(t, icon, "")
+	if err := os.Truncate(icon, MaxImageUploadBytes+1); err != nil {
+		t.Fatal(err)
+	}
+	for _, load := range []func(string, string, string) ([]ImageFile, error){LocalImageHashes, LocalImages} {
+		if _, err := load(dir, "en-US", "icon"); err == nil || !strings.Contains(err.Error(), "upload limit") {
+			t.Errorf("oversized image: %v", err)
+		}
+	}
 }
 
 func TestLocalImagesSingleTypes(t *testing.T) {

@@ -14,7 +14,7 @@ playship publish --aab app-release.aab --track production --rollout 0.1 \
 - **Scriptable.** JSON on stdout when piped, a table in a terminal, status messages on stderr, and meaningful exit codes.
 - **Works with AI assistants.** A built-in MCP server lets an assistant read your app's state and dry-run changes, without being able to ship unless you allow it.
 - **Errors that say what is wrong.** Google Play often answers with a terse message and a misleading status. playship recognises the common ones and prints the real cause and the next step; see [docs/ERRORS.md](docs/ERRORS.md).
-- **Faithful to the API.** JSON output is Google's response, unmodified, so the [API reference](https://developers.google.com/android-publisher/api-ref/rest) documents it.
+- **Faithful to the API.** Direct API calls return [Google's JSON](https://developers.google.com/android-publisher/api-ref/rest) unchanged. Commands that compute a local result, such as `doctor` and `metadata diff`, return their own reports.
 
 > **Status: early.** Every command is covered by tests against a fake API server. Against a live app, these have been verified: reads, dry runs, Android vitals, the price conversion, a committed store listing change (new screenshots and feature graphic, staged in one edit and committed), a committed release of a new build (an app bundle and its mapping file published to internal testing, promoted to closed testing and then to production at 100%, and followed through review with `releases status` and `releases wait`), a staged rollout on a testing track (created at 20%, halted, resumed, widened to 50% and completed), `--notes-dir`, looking up orders and voided purchases, reading a purchase token from `--token-file` (a file or standard input) with the token kept out of `--debug` output, the refusals of `internal-sharing upload` without `--confirm` and under the `dry-run` and `read-only` policies, and listing and downloading reports (install and store performance statistics, with and without `--utf8`). Not yet verified live: a successful `internal-sharing upload`, the sales and earnings reports, and the commands that change users, subscriptions, products, orders and purchases. Try `--dry-run` first and please [report](https://github.com/dtkachuk28/playship/issues) anything that behaves differently from Play Console.
 
@@ -129,6 +129,7 @@ Track names come from your app, so run `playship tracks list` to see them. The e
 | Update the data safety form from the CSV Play Console exports | `playship data-safety update --file data_safety.csv --confirm` |
 | Share a build with testers via a link | `playship internal-sharing upload --aab app.aab --confirm` |
 | Keep the store listing in git, text and screenshots | `playship metadata pull --dir metadata --images`, then `playship metadata push --dir metadata --images --confirm` |
+| [Preview listing changes](#preview-store-listing-changes) without staging them | `playship metadata diff --dir metadata --images` |
 | Replace screenshots | `playship images upload --language en-US --type phoneScreenshots --file 1.png --file 2.png --replace --confirm` |
 | Reply to a review | `playship reviews reply --review-id <id> --text "Thanks!" --confirm` |
 | Check crash and ANR rates, and stop a pipeline when they are too high | `playship vitals crashes --version-code 42 --paginate --fail-above 1.09%` |
@@ -150,6 +151,21 @@ Track names come from your app, so run `playship tracks list` to see them. The e
 Use `--rollout` only for a fraction greater than 0 and less than 1, on a track that already has a release. To prepare a draft, omit `--rollout` and pass `--status draft`. **Avoid `--rollout 0` on older builds** such as v0.13.0, which can treat zero as a full release.
 
 The full reference is in [docs/COMMANDS.md](docs/COMMANDS.md), generated from the built-in help. `playship <command> --help` is always current.
+
+### Preview store listing changes
+
+Run `playship metadata diff` before pushing local changes. It reads the files you would push, leaves your drafts intact and sends no listing text or image data to Play. This command requires a newer build than v0.15.2.
+
+```bash
+playship metadata diff --dir metadata --images
+playship metadata diff --dir metadata --language fr-CA --show-text -o json
+```
+
+The first command shows which fields would change and which image groups would be replaced because their count, content or order changed. The second includes the full current and proposed text for one language. The default output omits the text.
+
+Save listing text as UTF-8. An empty text file clears a populated field. A missing text file leaves the field alone. If a screenshot directory contains any images, a push replaces the whole group when it differs. An empty directory leaves the group alone.
+
+Pass `--edit ID` if you already have an edit open. Otherwise the comparison creates and discards a temporary edit, which [invalidates the previous edit](https://developers.google.com/android-publisher/edits/) for that account and app. Images for a new language appear as `pending` because Play may require the listing first. Use `metadata push --dry-run` when you want Play to validate the upload.
 
 ### System APKs
 
@@ -277,6 +293,7 @@ In v0.15.1 and later, `--fail-above` checks the first metric across every page. 
   | 5 | `releases wait` timed out before it could confirm the target |
   | 6 | Refused by the policy in force (`PLAYSHIP_POLICY` or the profile) |
   | 7 | A vitals metric was above its limit (`--fail-above`, or a `releases watch` limit) |
+  | 8 | [`metadata diff --check`](docs/CI.md#checking-store-listings) found differences |
 
 ```bash
 # Version codes on the production track
