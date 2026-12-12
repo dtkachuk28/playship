@@ -6,8 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/spf13/cobra"
 
@@ -27,8 +29,7 @@ const (
 	// check every five minutes, and never more often than once a minute.
 	defaultWaitInterval = 5 * time.Minute
 	minWaitInterval     = time.Minute
-	// maxWaitBackoff caps how far checks are spaced out after the quota
-	// has been hit.
+	// maxWaitBackoff caps our own backoff, never a server's Retry-After.
 	maxWaitBackoff = 15 * time.Minute
 	// maxWaitFailures is how many checks in a row may fail before a wait
 	// gives up; one bad response should not end an hours-long wait.
@@ -65,8 +66,10 @@ check the current state.
 
 Google Play allows only a small number of release listings in a short
 time, shared by every track of the app, so checks are five minutes apart
-by default. If the limit is hit anyway, the wait continues and spaces its
-checks further apart; it does not fail.`,
+by default. Each check makes one listing request. After a quota error
+the interval doubles up to 15 minutes, unless already longer. A longer
+Retry-After from Google Play takes precedence. A successful check resets
+the interval. The timeout still applies during these pauses.`,
 		Example: `  playship publish --aab app.aab --track production --confirm
   playship releases wait --track production --timeout 2h
 
@@ -125,22 +128,58 @@ checks further apart; it does not fail.`,
 
 // releaseSummaries splits a tracks.releases.list response into its
 // releases, keeping each one's JSON exactly as the API sent it.
-func releaseSummaries(raw []byte) ([]json.RawMessage, []play.Object, error) {
-	var response struct {
-		Releases []json.RawMessage `json:"releases"`
+func releaseSummaries(raw []byte, track string) ([]json.RawMessage, []play.Object, error) {
+	if !utf8.Valid(raw) {
+		return nil, nil, fmt.Errorf("invalid UTF-8 in releases response")
 	}
-	if err := json.Unmarshal(nonEmpty(raw), &response); err != nil {
-		return nil, nil, fmt.Errorf("decode API response: %w", err)
+	releases, page, err := decodeList[json.RawMessage](nonEmpty(raw), "releases")
+	if err != nil {
+		return nil, nil, err
 	}
-	decoded := make([]play.Object, len(response.Releases))
-	for i, rel := range response.Releases {
+	if len(page) > 0 && releases == nil {
+		return nil, nil, fmt.Errorf("missing releases in API response")
+	}
+	decoded := make([]play.Object, len(releases))
+	for i, rel := range releases {
 		obj, err := play.DecodeObject(rel)
-		if err != nil {
-			return nil, nil, err
+		if err != nil || !validReleaseSummary(obj, track) {
+			return nil, nil, fmt.Errorf("invalid release summary at index %d for track %q", i, track)
 		}
 		decoded[i] = obj
 	}
-	return response.Releases, decoded, nil
+	return releases, decoded, nil
+}
+
+// Silently dropping a malformed artifact could make an older, published
+// release appear to be the latest. Allow future lifecycle states.
+func validReleaseSummary(obj play.Object, track string) bool {
+	state, _ := obj["releaseLifecycleState"].(string)
+	if _, failed := obj["error"]; failed || strings.TrimSpace(state) == "" {
+		return false
+	}
+	if name, present := obj["releaseName"]; present {
+		if _, ok := name.(string); !ok {
+			return false
+		}
+	}
+	if actual, ok := obj["track"]; ok && actual != track {
+		return false
+	}
+	if raw, present := obj["activeArtifacts"]; present {
+		artifacts, ok := raw.([]any)
+		if !ok {
+			return false
+		}
+		for _, item := range artifacts {
+			artifact, _ := item.(play.Object)
+			code := play.String(artifact, "versionCode")
+			n, err := strconv.ParseInt(code, 10, 32)
+			if err != nil || n < 1 || strconv.FormatInt(n, 10) != code {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // waitDeadline returns the cancellation cause if the wait has ended. If
@@ -162,22 +201,25 @@ func (a *app) waitForRelease(ctx context.Context, pkg, track, versionCode, until
 	if err != nil {
 		return nil, err
 	}
-	path := play.AppPath(pkg, "tracks", track, "releases")
 	var (
 		failures  int
 		lastState string
-		pause     = interval // time until the next check
+		backoff   = interval
 	)
 	for {
 		if err := waitDeadline(ctx, 0); err != nil {
 			return nil, err
 		}
-		raw, err := c.Do(ctx, http.MethodGet, path, nil, nil)
+		raw, err := c.ListReleases(ctx, pkg, track)
 		var apiErr *play.APIError
+		pause := backoff
+		if errors.As(err, &apiErr) {
+			pause = max(pause, apiErr.RetryAfter)
+		}
 		switch {
 		case err == nil:
-			failures, pause = 0, interval
-			raws, summaries, derr := releaseSummaries(raw)
+			failures, backoff, pause = 0, interval, interval
+			raws, summaries, derr := releaseSummaries(raw, track)
 			if derr != nil {
 				return nil, derr
 			}
@@ -205,16 +247,17 @@ func (a *app) waitForRelease(ctx context.Context, pkg, track, versionCode, until
 			}
 		case ctx.Err() != nil:
 			return nil, ctx.Err()
-		case errors.As(err, &apiErr) && apiErr.QuotaExceeded():
+		case apiErr != nil && apiErr.QuotaExceeded():
 			// The limit on listing releases says nothing about the release,
 			// so it is not a failure: check less often and keep waiting.
-			if pause < maxWaitBackoff {
-				pause = min(pause*2, maxWaitBackoff)
+			if backoff < maxWaitBackoff {
+				backoff = min(backoff*2, maxWaitBackoff)
 			}
-			a.notef("Google Play's limit on listing releases was reached; checking again in %s.", pause)
+			pause = max(pause, backoff)
+			a.notef("Google Play's limit on listing releases was reached. Next check in %s if time permits.", pause)
 		default:
 			// Wrong package, track or permissions will not fix themselves.
-			if errors.As(err, &apiErr) && (apiErr.PermissionDenied() || apiErr.StatusCode == http.StatusNotFound || apiErr.StatusCode == http.StatusBadRequest) {
+			if apiErr != nil && (apiErr.PermissionDenied() || apiErr.StatusCode == http.StatusNotFound || apiErr.StatusCode == http.StatusBadRequest) {
 				return nil, err
 			}
 			failures++

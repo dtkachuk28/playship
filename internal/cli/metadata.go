@@ -335,6 +335,10 @@ func newMetadataPushCmd(a *app) *cobra.Command {
 a file are sent. Languages on Google Play with no directory are left alone.
 Use metadata diff to preview differences without staging changes.
 
+Each --language must match a local folder by exact tag and contain
+listing text or, with --images, at least one image. A missing selection
+stops the entire push before any request (exit 2).
+
 With --images, also upload screenshots and graphics. For each language and
 image type that has files on disk, the files are compared with what is on
 Google Play by hash: if they are the same images in the same order nothing

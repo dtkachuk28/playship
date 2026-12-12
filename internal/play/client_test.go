@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -27,6 +28,21 @@ func TestPaths(t *testing.T) {
 	}
 	if got, want := EditPath("com.example", "e1", "tracks", "wear:production"), "/androidpublisher/v3/applications/com.example/edits/e1/tracks/wear:production"; got != want {
 		t.Errorf("EditPath = %q, want %q", got, want)
+	}
+}
+
+func TestRetryAfter(t *testing.T) {
+	now := time.Date(2026, 12, 12, 18, 0, 0, 0, time.UTC)
+	for header, want := range map[string]time.Duration{
+		"": 0, "0": 0, " 0012 ": 12 * time.Second,
+		"+5": 0, "-5": 0, "1.5": 0, "2s": 0, "invalid": 0,
+		"9223372037": math.MaxInt64, "18446744073709551616": math.MaxInt64,
+		now.Add(3 * time.Minute).Format(http.TimeFormat): 3 * time.Minute,
+		now.Add(-time.Minute).Format(http.TimeFormat):    0,
+	} {
+		if got := retryAfter(header, now); got != want {
+			t.Errorf("retryAfter(%q) = %v, want %v", header, got, want)
+		}
 	}
 }
 

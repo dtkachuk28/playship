@@ -14,10 +14,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"math/rand/v2"
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -159,7 +161,13 @@ func EditPath(pkg, editID string, segs ...string) string {
 // that marshals to JSON. Idempotent requests (GET, PUT, DELETE) are retried
 // on 429 and 5xx responses.
 func (c *Client) Do(ctx context.Context, method, path string, query url.Values, body any) (json.RawMessage, error) {
-	return c.do(ctx, method, path, query, body, nil)
+	return c.do(ctx, method, path, query, body, nil, maxRetries)
+}
+
+// ListReleases checks review state once. The listing quota is small and
+// shared across tracks, so only the caller schedules another check.
+func (c *Client) ListReleases(ctx context.Context, pkg, track string) (json.RawMessage, error) {
+	return c.do(ctx, http.MethodGet, AppPath(pkg, "tracks", track, "releases"), nil, nil, nil, 0)
 }
 
 type download struct {
@@ -171,11 +179,11 @@ type download struct {
 // before the first write are retried. Discard the file on any error.
 func (c *Client) Download(ctx context.Context, path string, dst io.Writer) (int64, error) {
 	d := &download{dst: dst}
-	_, err := c.do(ctx, http.MethodGet, path, url.Values{"alt": {"media"}}, nil, d)
+	_, err := c.do(ctx, http.MethodGet, path, url.Values{"alt": {"media"}}, nil, d, maxRetries)
 	return d.n, err
 }
 
-func (c *Client) do(ctx context.Context, method, path string, query url.Values, body any, media *download) (json.RawMessage, error) {
+func (c *Client) do(ctx context.Context, method, path string, query url.Values, body any, media *download, retries int) (json.RawMessage, error) {
 	if err := c.Policy.Check(method, path); err != nil {
 		return nil, err
 	}
@@ -210,25 +218,53 @@ func (c *Client) do(ctx context.Context, method, path string, query url.Values, 
 		if payload != nil {
 			req.Header.Set("Content-Type", "application/json")
 		}
-		status, respBody, err := c.send(req, media)
-		if err != nil {
-			return nil, err
+		resp, respBody, readErr := c.send(req, media)
+		if resp == nil {
+			return nil, readErr
 		}
+		status := resp.StatusCode
 		if status >= 200 && status < 300 {
-			return respBody, nil
+			return respBody, readErr
 		}
-		if idempotent && retryableStatus(status) && attempt < maxRetries {
+		if readErr == nil && idempotent && retryableStatus(status) && attempt < retries {
 			if err := c.sleep(ctx, backoff(attempt)); err != nil {
 				return nil, err
 			}
 			continue
 		}
-		return nil, newAPIError(method, path, status, respBody)
+		apiErr := newAPIError(method, path, status, respBody)
+		apiErr.RetryAfter = retryAfter(resp.Header.Get("Retry-After"), time.Now())
+		if readErr != nil {
+			return nil, fmt.Errorf("%w: %w", apiErr, readErr)
+		}
+		return nil, apiErr
 	}
 }
 
+// Retry-After can be a delay in seconds or an HTTP date. Saturate large
+// delays so a conversion overflow can never cause an immediate retry.
+func retryAfter(header string, now time.Time) time.Duration {
+	value := strings.TrimSpace(header)
+	if value == "" {
+		return 0
+	}
+	if when, err := http.ParseTime(value); err == nil {
+		return max(0, when.Sub(now))
+	}
+	if strings.Trim(value, "0123456789") != "" {
+		return 0
+	}
+	seconds, err := strconv.ParseUint(value, 10, 64)
+	if err != nil || seconds > uint64(math.MaxInt64/time.Second) {
+		return math.MaxInt64
+	}
+	return time.Duration(seconds) * time.Second
+}
+
 // send buffers JSON and error responses, and streams successful downloads.
-func (c *Client) send(req *http.Request, media *download) (int, []byte, error) {
+// The response body is closed before return. On a truncated response
+// keep the status and headers (including Retry-After), never partial JSON.
+func (c *Client) send(req *http.Request, media *download) (*http.Response, []byte, error) {
 	if c.UserAgent != "" {
 		req.Header.Set("User-Agent", c.UserAgent)
 	}
@@ -248,21 +284,21 @@ func (c *Client) send(req *http.Request, media *download) (int, []byte, error) {
 	resp, err := c.HTTP.Do(req.WithContext(ctx))
 	if err != nil {
 		c.debugf("%s %s -> error: %v", req.Method, RedactPath(req.URL.Path), unwrapURLError(err))
-		return 0, nil, fmt.Errorf("%s %s: %w", req.Method, RedactPath(req.URL.Path), unwrapURLError(err))
+		return nil, nil, fmt.Errorf("%s %s: %w", req.Method, RedactPath(req.URL.Path), unwrapURLError(err))
 	}
 	defer resp.Body.Close()
 	if media != nil && resp.StatusCode >= 200 && resp.StatusCode < 300 {
 		// A full download never asks for a range. A partial response
 		// must not replace a previously complete file.
 		if resp.StatusCode != http.StatusOK || resp.Header.Get("Content-Range") != "" {
-			return resp.StatusCode, nil, fmt.Errorf("expected a complete download, got HTTP %d", resp.StatusCode)
+			return nil, nil, fmt.Errorf("expected a complete download, got HTTP %d", resp.StatusCode)
 		}
 		media.n, err = io.Copy(media.dst, resp.Body)
 		c.debugf("%s %s -> %d (%d bytes)", req.Method, RedactPath(req.URL.Path), resp.StatusCode, media.n)
 		if err != nil {
-			return resp.StatusCode, nil, fmt.Errorf("download: %w", err)
+			return nil, nil, fmt.Errorf("download: %w", err)
 		}
-		return resp.StatusCode, nil, ctx.Err()
+		return resp, nil, ctx.Err()
 	}
 	var src io.Reader = resp.Body
 	if media != nil {
@@ -272,9 +308,9 @@ func (c *Client) send(req *http.Request, media *download) (int, []byte, error) {
 	body, err := io.ReadAll(src)
 	c.debugf("%s %s -> %d (%d bytes)", req.Method, RedactPath(req.URL.Path), resp.StatusCode, len(body))
 	if err != nil {
-		return resp.StatusCode, nil, fmt.Errorf("read response: %w", err)
+		return resp, nil, fmt.Errorf("read response: %w", err)
 	}
-	return resp.StatusCode, body, nil
+	return resp, body, nil
 }
 
 func (c *Client) debugf(format string, args ...any) {
@@ -313,6 +349,8 @@ type APIError struct {
 	Status string
 	// Message is Google's error message.
 	Message string
+	// RetryAfter is the server's requested delay, if supplied.
+	RetryAfter time.Duration
 	// Body is the raw response body.
 	Body []byte
 }
