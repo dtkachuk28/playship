@@ -59,11 +59,20 @@ main() {
 	if [ "$os" = "windows" ]; then
 		archive="playship_${version}_${os}_${arch}.zip"
 		binary="playship.exe"
-		need unzip
+		if command -v unzip >/dev/null 2>&1; then
+			extract() { unzip -q -o "$archive" "$binary"; }
+		else
+			# Windows ships bsdtar with ZIP support. Git Bash can put
+			# a different tar first on PATH.
+			win_tar="${SYSTEMROOT:-${SystemRoot:-}}/System32/tar.exe"
+			[ -x "$win_tar" ] || fail "unzip or Windows tar.exe is required to extract the ZIP"
+			extract() { "$win_tar" -xf "$archive" "$binary"; }
+		fi
 	else
 		archive="playship_${version}_${os}_${arch}.tar.gz"
 		binary="playship"
 		need tar
+		extract() { tar -xzf "$archive" "$binary"; }
 	fi
 
 	if command -v sha256sum >/dev/null 2>&1; then
@@ -91,11 +100,8 @@ main() {
 		fail "checksum mismatch for ${archive}: expected ${expected}, got ${actual}. Nothing was installed."
 	say "Checksum verified."
 
-	if [ "$os" = "windows" ]; then
-		unzip -q -o "${tmp}/${archive}" "$binary" -d "$tmp"
-	else
-		tar -xzf "${tmp}/${archive}" -C "$tmp" "$binary"
-	fi
+	# Relative names also work when Git Bash calls native Windows tools.
+	(cd "$tmp" && extract)
 
 	dir=${PLAYSHIP_INSTALL_DIR:-"${HOME}/.local/bin"}
 	mkdir -p "$dir"

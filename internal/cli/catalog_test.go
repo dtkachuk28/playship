@@ -81,9 +81,11 @@ func TestCatalogPushDryRun(t *testing.T) {
 
 func TestCatalogPushConfirm(t *testing.T) {
 	f, dir, runIt := catalogFixture(t)
+	writeImages(t, dir, map[string]string{"products/gems.json": `{"listings":[],"purchaseOptions":[]}`})
 	f.on("POST "+appPrefix+"/pricing:convertRegionPrices", 200, `{"regionVersion":{"version":"2026/02"}}`)
 	f.on("POST "+appPrefix+"/subscriptions", 200, `{}`)
 	f.on("PATCH "+appPrefix+"/subscriptions/premium", 200, `{}`)
+	f.on("PATCH "+appPrefix+"/onetimeproducts/gems", 200, `{}`)
 
 	res := runIt("catalog", "push", "--dir", dir, "--confirm")
 	if res.code != ExitOK {
@@ -92,9 +94,11 @@ func TestCatalogPushConfirm(t *testing.T) {
 	f.assertCalls(
 		catalogSubsRoute+"?pageSize=100", catalogOTPRoute+"?pageSize=100",
 		"POST "+appPrefix+"/pricing:convertRegionPrices",
-		"POST "+appPrefix+"/subscriptions?productId=annual&regionsVersion.version=2026%2F02&updateMask=basePlans%2Clistings",
+		"POST "+appPrefix+"/subscriptions?productId=annual&regionsVersion.version=2026%2F02",
 		// Only the field that changed is written.
 		"PATCH "+appPrefix+"/subscriptions/premium?regionsVersion.version=2026%2F02&updateMask=listings",
+		// One-time products are created by PATCH, which takes a mask.
+		"PATCH "+appPrefix+"/onetimeproducts/gems?allowMissing=true&regionsVersion.version=2026%2F02&updateMask=listings%2CpurchaseOptions",
 	)
 	f.assertBody("POST "+appPrefix+"/subscriptions", `{"basePlans":[],"listings":[{"languageCode":"en-US","title":"Annual"}],"packageName":"`+testPkg+`","productId":"annual"}`)
 }

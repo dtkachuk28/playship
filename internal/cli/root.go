@@ -195,11 +195,12 @@ Get started:
   playship auth login --service-account key.json --package com.example.app
   playship tracks list
   playship publish --aab app.aab --track internal --confirm`,
-		Version:       version,
-		SilenceUsage:  true,
-		SilenceErrors: true,
-		Args:          cobra.ArbitraryArgs,
-		RunE:          groupRun,
+		Version:           version,
+		SilenceUsage:      true,
+		SilenceErrors:     true,
+		Args:              cobra.ArbitraryArgs,
+		PersistentPreRunE: a.resolveOutput,
+		RunE:              groupRun,
 	}
 	root.SetIn(streams.In)
 	root.SetOut(streams.Out)
@@ -477,18 +478,24 @@ func envBool(name string) bool {
 	return false
 }
 
-// outputFormat resolves the output format: flag, environment, then TTY.
-func (a *app) outputFormat() (string, error) {
-	if a.format != "" {
-		return output.ParseFormat(a.format)
+// Resolve the format before a command can commit a change or write files.
+func (a *app) resolveOutput(cmd *cobra.Command, _ []string) error {
+	if !cmd.Flags().Changed("output") {
+		a.format = os.Getenv(EnvOutput)
+		if a.format == "" {
+			a.format = output.JSON
+			if a.IsTerminal {
+				a.format = output.Table
+			}
+			return nil
+		}
 	}
-	if env := os.Getenv(EnvOutput); env != "" {
-		return output.ParseFormat(env)
+	format, err := output.ParseFormat(a.format)
+	if err != nil {
+		return usagef("%v", err)
 	}
-	if a.IsTerminal {
-		return output.Table, nil
-	}
-	return output.JSON, nil
+	a.format = format
+	return nil
 }
 
 // tableFunc builds a table from a decoded API response.
@@ -497,11 +504,7 @@ type tableFunc func(obj play.Object) *output.TableData
 // print writes a JSON object response in the selected format. A nil table
 // function renders the object as a field/value table.
 func (a *app) print(raw json.RawMessage, table tableFunc) error {
-	format, err := a.outputFormat()
-	if err != nil {
-		return &usageError{msg: err.Error()}
-	}
-	if format == output.JSON {
+	if a.format == output.JSON {
 		return output.WriteJSON(a.Out, raw, a.pretty)
 	}
 	obj, err := play.DecodeObject(nonEmpty(raw))
@@ -605,6 +608,29 @@ func (f *editFlags) check() error {
 	return nil
 }
 
+// checkEdit can also check a planned write before a command opens a
+// separate edit to read the track.
+func (a *app) checkEdit(f *editFlags) error {
+	if err := f.check(); err != nil {
+		return err
+	}
+	// Say no before opening an edit. The client would refuse the same
+	// request later; this is the clearer and cheaper place to stop.
+	policy, err := a.policy()
+	if err != nil {
+		return err
+	}
+	if f.mutating {
+		switch {
+		case !policy.AllowsDryRun():
+			return &play.PolicyError{Policy: policy, Action: "this command changes Google Play, and only reading is allowed"}
+		case !policy.AllowsApply() && !f.dryRun:
+			return &play.PolicyError{Policy: policy, Action: "changes can only be rehearsed; run this command with --dry-run"}
+		}
+	}
+	return nil
+}
+
 // editFunc does a command's work inside an edit.
 type editFunc func(ctx context.Context, c *play.Client, pkg, editID string) (json.RawMessage, error)
 
@@ -617,22 +643,8 @@ type editFunc func(ctx context.Context, c *play.Client, pkg, editID string) (jso
 //
 // If fn fails, a temporary edit is deleted.
 func (a *app) withEdit(ctx context.Context, f *editFlags, fn editFunc) (json.RawMessage, error) {
-	if err := f.check(); err != nil {
+	if err := a.checkEdit(f); err != nil {
 		return nil, err
-	}
-	// Say no before opening an edit. The client would refuse the same
-	// request later; this is the clearer and cheaper place to stop.
-	policy, err := a.policy()
-	if err != nil {
-		return nil, err
-	}
-	if f.mutating {
-		switch {
-		case !policy.AllowsDryRun():
-			return nil, &play.PolicyError{Policy: policy, Action: "this command changes Google Play, and only reading is allowed"}
-		case !policy.AllowsApply() && !f.dryRun:
-			return nil, &play.PolicyError{Policy: policy, Action: "changes can only be rehearsed; run this command with --dry-run"}
-		}
 	}
 	pkg, err := a.packageName()
 	if err != nil {

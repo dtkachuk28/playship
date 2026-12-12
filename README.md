@@ -43,7 +43,7 @@ Set `PLAYSHIP_VERSION` to pin a version and `PLAYSHIP_INSTALL_DIR` to choose the
 **GitHub Actions.** One step installs it in a workflow; see [docs/CI.md](docs/CI.md):
 
 ```yaml
-- uses: dtkachuk28/playship@v0.7.4
+- uses: dtkachuk28/playship@v0.14.0
 ```
 
 **Prebuilt binary, by hand.** Download the archive for your system from the [latest release](https://github.com/dtkachuk28/playship/releases/latest), extract it, and put `playship` somewhere on your `PATH`. Archives are published for macOS, Linux and Windows, each for `amd64` and `arm64`, along with a `checksums.txt` of SHA-256 sums.
@@ -138,7 +138,7 @@ Track names come from your app, so run `playship tracks list` to see them. The e
 | Work out a price for every region | `playship pricing convert --price 4.99 --currency USD` |
 | Call any other API method | `playship api GET applications/{package}/subscriptions` |
 
-The first release on a track cannot be a staged rollout: Google Play requires it to go to everyone, so leave out `--rollout` until the track has a release. playship checks this before uploading.
+Use `--rollout` only for a fraction greater than 0 and less than 1, on a track that already has a release. To prepare a draft, omit `--rollout` and pass `--status draft`. **Avoid `--rollout 0` on older builds** such as v0.13.0, which can treat zero as a full release.
 
 The full reference is in [docs/COMMANDS.md](docs/COMMANDS.md), generated from the built-in help. `playship <command> --help` is always current.
 
@@ -238,7 +238,7 @@ What to know about the numbers:
 
 `--fail-above` turns a rate into a gate: the command prints the data and exits with code 7 when the newest value is above the limit, and with code 1 when there was no data to judge. See [docs/CI.md](docs/CI.md#checking-vitals-before-widening-a-rollout).
 
-`releases watch` keeps checking a staged rollout's hourly crash and ANR rates for as long as you say, and with `--halt --confirm` halts the release when a rate goes above its limit. See [docs/CI.md](docs/CI.md#watching-a-rollout-and-halting-it).
+`releases watch` (v0.14.0 and later) checks each new hour of a staged rollout's crash and ANR rates. With `--halt --confirm` it halts the release on the first rate above its limit. See [the CI example](docs/CI.md#watching-a-rollout-and-halting-it) for setup and timing.
 
 ## Output and scripting
 

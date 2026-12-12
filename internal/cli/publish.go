@@ -67,6 +67,9 @@ completed release on the track keeps serving everyone else.
 			if err := a.checkTrackPolicy(track); err != nil {
 				return err
 			}
+			if err := a.checkEdit(flags); err != nil {
+				return err
+			}
 			retained, err := retainedCodes(retain)
 			if err != nil {
 				return err
@@ -78,6 +81,13 @@ completed release on the track keeps serving everyone else.
 			query, err := bundleUploadQuery(builds[0].kind, deviceTierConfig)
 			if err != nil {
 				return err
+			}
+			// A missing file for a later build must not leave earlier
+			// uploads staged in a caller's edit.
+			for _, file := range slices.Concat(aabs, apks, mappings, symbols) {
+				if err := preflightUpload(file); err != nil {
+					return err
+				}
 			}
 
 			raw, err := a.withEdit(cmd.Context(), flags, func(ctx context.Context, c *play.Client, pkg, editID string) (json.RawMessage, error) {
@@ -221,6 +231,9 @@ func publishBuilds(aabs, apks, mappings, symbols []string) ([]publishBuild, erro
 			return nil, usagef("give one --%s per build: %d for %d builds. They pair with the builds in the order given", pair.flag, len(pair.files), len(builds))
 		}
 		for i, f := range pair.files {
+			if f == "" {
+				return nil, usagef("--%s needs a file path for build %d", pair.flag, i+1)
+			}
 			pair.set(&builds[i], f)
 		}
 	}

@@ -30,7 +30,7 @@ jobs:
       - name: Build the app bundle
         run: ./gradlew bundleRelease
 
-      - uses: dtkachuk28/playship@v0.7.4
+      - uses: dtkachuk28/playship@v0.14.0
 
       - name: Publish
         run: |
@@ -41,10 +41,10 @@ jobs:
             --confirm
 ```
 
-The `dtkachuk28/playship` action downloads the release it is pinned to (here 0.6.0), verifies it against the release's published checksums, and puts `playship` on `PATH`. It works on Linux, macOS and Windows runners. To install a different version than the one the action is pinned to, pass `version`:
+When pinned to a release tag, the action downloads that release, verifies its checksums and puts `playship` on `PATH`. It works on Linux, macOS and Windows runners. The optional `version` input overrides the tag.
 
 ```yaml
-      - uses: dtkachuk28/playship@v0.7.4
+      - uses: dtkachuk28/playship@v0.14.0
         with:
           version: latest
 ```
@@ -57,7 +57,7 @@ curl -fsSL https://raw.githubusercontent.com/dtkachuk28/playship/main/install.sh
 
 ## Checking a release on pull requests
 
-`--dry-run` uploads the build into a temporary edit, has Google Play validate the whole change, and discards it. Nothing reaches users, so it is safe on every pull request:
+`--dry-run` uploads the build into a temporary edit, has Google Play validate the whole change, and discards it. Use a trusted job with access to the service account. Run it separately from other edits for the same account and app.
 
 ```yaml
       - name: Validate the release
@@ -70,10 +70,10 @@ curl -fsSL https://raw.githubusercontent.com/dtkachuk28/playship/main/install.sh
 
 ```yaml
       - name: Stop if the new version crashes too often
-        run: playship vitals crashes --version-code "$VERSION_CODE" --fail-above 1.09%
+        run: playship vitals crashes --version-code "${VERSION_CODE:?Set VERSION_CODE}" --fail-above 1.09%
 
       - name: Widen the rollout
-        run: playship releases rollout --track production --fraction 0.5 --confirm
+        run: playship releases rollout --track production --version-code "${VERSION_CODE:?Set VERSION_CODE}" --fraction 0.5 --confirm
 ```
 
 - The limit is on the user-perceived crash rate unless `--metric` puts another metric first. `1.09%` and `0.0109` mean the same. 1.09% is Play Console's own bad behaviour threshold for crashes; for `vitals anrs` it is 0.47%.
@@ -82,25 +82,25 @@ curl -fsSL https://raw.githubusercontent.com/dtkachuk28/playship/main/install.sh
 
 ## Watching a rollout and halting it
 
-`releases watch` checks a staged rollout's crash and ANR rates every hour for as long as you set, and stops when one goes above its limit. With `--halt --confirm` it also halts the release, so it reaches no more users:
+Use playship v0.14.0 or later for `releases watch`. The action at the top of this page installs a compatible version.
+
+Start the job once the staged rollout is live. Set `VERSION_CODE` to the build you intend to watch. For a single app bundle, use `.bundle.versionCode` from the JSON output of `playship publish`.
 
 ```yaml
-      - name: Release to 10%
-        run: playship publish --aab app-release.aab --track production --rollout 0.1 --confirm
-
-      - name: Watch for a day, halt if it crashes
+      - name: Watch the staged release for four hours
+        shell: bash
         run: |
-          playship releases watch --track production \
+          playship releases watch --track production --version-code "${VERSION_CODE:?Set VERSION_CODE}" \
             --crash-rate-above 1.09% --anr-rate-above 0.47% --min-users 500 \
-            --duration 24h --halt --confirm
+            --duration 4h --halt --confirm
 ```
 
-- It reads hourly data, in UTC, for the release's version codes only, and compares the newest hour Google Play has. Limits are on the user-perceived rates, the ones Play Console's bad behaviour thresholds use.
-- **It exits 0** when every limit was checked and none was exceeded, **7** when a limit was exceeded (and, with `--halt`, the release was halted), and **1** when a limit could never be checked because Google Play had no data, or too few users, for the whole watch.
-- `--min-users` skips an hour with fewer users than that. A rate over a handful of users is noise: one crash among ten users is 10%.
-- Before watching, the halt is rehearsed as a dry run, so a missing permission shows up at once and not when the halt is needed. `--halt --dry-run` rehearses the halt at the end too, to try the pipeline without changing anything.
+- The watch compares the newest available hour for the release's version codes, then each new hour that arrives. It rechecks recent hours for delayed data. `--min-users` skips hours with too few users.
+- The watch makes a final check at the end of the duration, even between regular polls. A failed final request fails the job even if earlier readings were healthy.
+- The watch stops at the first user-perceived rate **above** its limit. It exits **7** on a breach, **0** when it checked every limit and found no breach, or **1** if it never had enough data to check a limit. Allow for delays in hourly reporting.
+- With `--halt`, playship rehearses the halt before watching. On a breach, `--confirm` applies the halt and `--dry-run` validates and discards it. If the release status or set of version codes changed, the halt fails and the job reports an error. Review the current track before retrying.
 - Without `--halt` it only reads, so it also runs under the `read-only` policy. Under `no-production`, `--halt` is refused for the production track.
-- Keep the job's timeout longer than `--duration`.
+- Allow time for setup and the final check. [GitHub-hosted jobs have a six-hour limit](https://docs.github.com/en/actions/reference/limits). For a 24-hour watch, use a runner and job timeout that support the full duration.
 
 ## Jobs that must never ship
 
@@ -121,7 +121,7 @@ This path has not been tested end to end yet. If you try it, please [open an iss
 
 ## Tips
 
-- **Release notes from files.** `--notes-dir` reads `<language>.txt` files, a fastlane-style `<language>/changelogs/<versionCode>.txt` with `default.txt` as the fallback, or the `whatsnew-<language>` files of the `r0adkll/upload-google-play` action. Coming from one of those tools? See [MIGRATING.md](MIGRATING.md).
+- **Release notes from files.** `--notes-dir` reads `<language>.txt`, fastlane's `<language>/changelogs/<versionCode>.txt` or `whatsnew-<language>` files. For version-specific notes, provide `default.txt` as a fallback. Play returns the version code after upload, so a missing match can leave builds staged when you use `--edit`. See [MIGRATING.md](MIGRATING.md).
 - **Wait for review.** `playship releases wait --track production --timeout 2h` blocks until the release is live. It exits 0 when it is, 5 if the timeout runs out first, and 1 if the release was rejected or needs an action from you. Use `--until approved` to stop as soon as review passes. It reads live state without opening an edit. It checks every five minutes, because Google Play only allows a small number of release listings in a short time; avoid running `releases status` in a tight loop for the same reason.
 - **One edit at a time.** Google Play allows one open edit per account and app. Do not run two `playship` jobs for the same app concurrently with the same service account.
 - **Exit codes.** 2 is a usage error, 3 is authentication or permissions, 4 is a rejection from Google Play, 5 is a `releases wait` timeout, 6 is a refusal by `PLAYSHIP_POLICY`, 7 is a vitals metric above its limit (`--fail-above`, or a `releases watch` limit). See the [README](../README.md#output-and-scripting).

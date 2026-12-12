@@ -54,7 +54,7 @@ supply does several jobs in one call, depending on which `skip_` options are set
 | `key`, `issuer` (p12, deprecated) | Not supported. Create a JSON key for the service account. |
 | `aab` | `publish --aab <file>` |
 | `apk` | `publish --apk <file>` |
-| `aab_paths`, `apk_paths` | Not in one command. Upload each with `playship bundles upload --edit <id>` or `apks upload --edit <id>` in an edit you open with `playship edits create`, then `playship releases create --edit <id> --version-code ...` and `playship edits commit`. |
+| `aab_paths`, `apk_paths` | Repeat `--aab` or `--apk` in one `publish` command. Use one build type per release. |
 | `track` | `--track`. There is no default; supply's is `production`. |
 | `release_status` | `--status draft\|inProgress\|halted\|completed`. The default is `completed`, or `inProgress` when `--rollout` is given. |
 | `rollout` | `--rollout`, a fraction greater than 0 and less than 1. supply accepts 1 to mean a full release; here use `--status completed`, or `playship releases complete` for a rollout that is under way. |
@@ -65,7 +65,7 @@ supply does several jobs in one call, depending on which `skip_` options are set
 | `track_promote_force` | Not supported: the release must still be on the source track. For a build that is no longer on any track, use `releases create --track <track> --version-code <code>`, which releases a build Google Play already has. |
 | `validate_only` | `--dry-run` |
 | `mapping` | `--mapping <mapping.txt>` and `--native-symbols <symbols.zip>` |
-| `mapping_paths` | One `--mapping` and one `--native-symbols` per `publish`. |
+| `mapping_paths` | For each file type you supply, repeat `--mapping` or `--native-symbols` once per build in the same order. |
 | `metadata_path` | `--dir` on `metadata pull` and `metadata push`; `--notes-dir` on `publish` for release notes. |
 | `skip_upload_metadata`, `skip_upload_images`, `skip_upload_screenshots` | Nothing to skip: `publish` never touches the listing. Run `metadata push` when you want it, with `--images` for images. |
 | `skip_upload_changelogs` | Leave out `--notes-dir` and `--notes`. |
@@ -74,7 +74,7 @@ supply does several jobs in one call, depending on which `skip_` options are set
 | `changes_not_sent_for_review` | `--changes-not-sent-for-review` |
 | `rescue_changes_not_sent_for_review` | No automatic retry. When Google Play asks for it, the error's hint says to run the command again with `--changes-not-sent-for-review` (see [ERRORS.md](ERRORS.md)). |
 | `in_app_update_priority` | `--priority` |
-| `version_codes_to_retain` | Not supported by `publish`. Set the release's version codes yourself with `releases create --version-code <new> --version-code <retained>`. |
+| `version_codes_to_retain` | Repeat `--retain-version-code` on `publish` for each earlier build to keep. |
 | `ack_bundle_installation_warning` | Not supported; Google has deprecated the parameter. |
 | `obb_main_references_version`, `obb_main_file_size`, `obb_patch_references_version`, `obb_patch_file_size` | Not supported. Expansion files apply to APKs only; `playship api` can call the expansion file methods. |
 | `root_url` | `PLAYSHIP_API_BASE_URL` |
@@ -122,7 +122,7 @@ fastlane/metadata/android/
 becomes:
 
 ```yaml
-- uses: dtkachuk28/playship@v0.7.4
+- uses: dtkachuk28/playship@v0.14.0
 
 - name: Publish
   env:
@@ -147,7 +147,7 @@ The first step installs `playship`; the second is an ordinary command, so the sa
 | `serviceAccountJson` | `PLAYSHIP_SERVICE_ACCOUNT`, the path to the key file |
 | `packageName` | `PLAYSHIP_PACKAGE` or `--package` |
 | `releaseFiles` (one file) | `publish --aab <file>` or `publish --apk <file>`. Globs are expanded by the shell. |
-| `releaseFiles` (several files) | Not in one command. Upload each into an edit, as described for supply's `aab_paths` above. |
+| `releaseFiles` (several files) | Repeat `--aab` or `--apk` once per build in a single `publish` command. |
 | `releaseFile` (deprecated) | `--aab` or `--apk` |
 | `releaseName` | `--name` |
 | `track` | `--track`. The value `internalsharing` is a command of its own: `playship internal-sharing upload --aab <file> --confirm`, which prints the download URL. |
@@ -160,7 +160,7 @@ The first step installs `playship`; the second is an ordinary command, so the sa
 | `debugSymbols` | `--native-symbols`, a `.zip` file. The action also accepts a folder and zips it; here, zip it first. |
 | `changesNotSentForReview` | `--changes-not-sent-for-review` |
 | `existingEditId` | `--edit <id>`, which stages the change and leaves the edit open; commit with `playship edits commit --edit <id> --confirm`. |
-| `versionCodesToRetain` | Not supported by `publish`. Use `releases create --version-code <new> --version-code <retained>`. |
+| `versionCodesToRetain` | Repeat `--retain-version-code` on `publish` for each earlier build to keep. |
 | output `internalSharingDownloadUrl` | The `downloadUrl` field in the output of `playship internal-sharing upload`. |
 
 ## What you gain

@@ -111,6 +111,23 @@ func TestReadReleaseNotes(t *testing.T) {
 	})
 }
 
+func TestCheckReleaseNotes(t *testing.T) {
+	for file, valid := range map[string]bool{
+		"en-US.txt":                     true,
+		"whatsnew-fr":                   true,
+		"de/changelogs/default.txt":     true,
+		"ja/changelogs/42.txt":          true,
+		"en-US/changelogs/previous.txt": false,
+		"fr/title.txt":                  false,
+	} {
+		dir := t.TempDir()
+		write(t, filepath.Join(dir, file), "Release notes")
+		if err := CheckReleaseNotes(dir); (err == nil) != valid {
+			t.Errorf("CheckReleaseNotes with %s returned %v, want valid=%v", file, err, valid)
+		}
+	}
+}
+
 func TestWriteListingRejectsUnsafeLanguage(t *testing.T) {
 	dir := t.TempDir()
 	for _, lang := range []string{"../up", "en-US/../../up", "/abs", "", ".", "en US"} {

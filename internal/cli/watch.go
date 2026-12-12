@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math/big"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -21,22 +23,22 @@ const (
 	// only repeats the same numbers.
 	defaultWatchInterval = time.Hour
 	minWatchInterval     = 10 * time.Minute
-	// watchLookbackHours is how far back each check looks for the newest
-	// hour with data. Google Play leaves out hours with too few users, so
-	// the newest hour it has may not be the last one.
+	// Google Play can omit hours with too few users. Look back at least
+	// this far and extend to the previous query if it was longer ago.
 	watchLookbackHours = 6
 )
 
 // watchLimit is one rate limit a watch checks, with what the checks found.
 type watchLimit struct {
-	flag   string
 	set    play.MetricSet
 	metric string
 	given  string
-	limit  float64
+	limit  *big.Rat
 
-	checked bool   // at least one check had enough data
-	value   string // newest value checked
+	lastEnd play.DateTime // query boundary to resume from
+	since   string        // first watched hour, inclusive
+	checked bool          // at least one check had enough data
+	value   string        // newest value checked
 	users   string
 	hour    string
 	over    bool
@@ -82,8 +84,8 @@ func newReleasesWatchCmd(a *app) *cobra.Command {
 		Use:   "watch",
 		Short: "Watch a staged rollout's crash and ANR rates, and halt it if they get too high",
 		Long: `Check the crash and ANR rates of a track's staged rollout at intervals,
-and stop if a rate goes above its limit. With --halt, the release is
-halted at that point, so it reaches no more users.
+and stop if a rate goes above its limit. With --halt --confirm, the
+release is halted at that point, so it reaches no more users.
 
 Limits are on the user-perceived rates, the ones Play Console's bad
 behaviour thresholds use (1.09% for crashes, 0.47% for ANRs overall):
@@ -91,28 +93,30 @@ behaviour thresholds use (1.09% for crashes, 0.47% for ANRs overall):
   --crash-rate-above   limit on userPerceivedCrashRate
   --anr-rate-above     limit on userPerceivedAnrRate
 
-Give a limit as the metric's own value (0.0109) or with a percent sign
-(1.09%). Each check reads hourly data, in UTC, for the release's version
-codes only, and compares the newest hour Google Play has. --min-users skips
-an hour with fewer users than that, because one crash among ten users is
-a 10% crash rate.
+Give a limit as the metric's own value (0.0109) or as a percentage
+(1.09%). A rate equal to the limit is within it. The watch starts with
+the newest hour available for the release's version codes, then checks
+each new hour in UTC. It rechecks recent hours for delayed data and
+skips hours with fewer users than --min-users.
 
-The release watched is the track's in-progress rollout unless
---version-code selects another. The watch ends after --duration. Exit
-codes:
+The watch follows the track's in-progress rollout unless --version-code
+selects another release. It stops at the first breach or makes a final
+check at --duration, even between regular polls. If the final request
+fails, an earlier reading cannot give the watch a pass.
+
+The watch reports these exit codes.
 
   0   every limit was checked and none was exceeded
-  7   a limit was exceeded (and, with --halt, the release was halted)
+  7   a limit was exceeded. Only --halt --confirm applies a halt.
   1   a limit could never be checked: Google Play had no data, or too few
       users, for the whole watch. No data is not a pass.
 
-Halting changes your app on Google Play, so --halt needs --confirm, or
---dry-run to have Google Play validate the halt and discard it. Before
-the watch starts, the halt is rehearsed as a dry run, so a missing
-permission or a release that cannot be halted shows up at once and not
-hours later. The policy of the profile applies: under no-production,
---halt is refused for the production track. Without --halt the command
-only reads.
+With --halt, playship rehearses the halt before watching so you find
+out about missing permissions early. On a breach, --confirm applies the
+halt and --dry-run validates and discards it. Both checks refuse to halt
+if the release status or set of version codes has changed. The
+no-production policy refuses --halt on production. Without --halt the
+command only reads.
 
 Data arrives an hour or more late, and Google Play leaves out hours with
 too few users, so a rollout to a small fraction may show nothing for a
@@ -127,6 +131,11 @@ rollout", with a duration that covers the time you want to watch.`,
 			if err := requireTrack(track); err != nil {
 				return err
 			}
+			if cmd.Flags().Changed("version-code") {
+				if n, err := strconv.ParseInt(versionCode, 10, 64); err != nil || n < 1 {
+					return usagef("--version-code must be a positive integer")
+				}
+			}
 			var limits []*watchLimit
 			for _, l := range []struct {
 				flag, value, metric string
@@ -135,12 +144,12 @@ rollout", with a duration that covers the time you want to watch.`,
 				{"crash-rate-above", crashAbove, "userPerceivedCrashRate", play.CrashRate},
 				{"anr-rate-above", anrAbove, "userPerceivedAnrRate", play.AnrRate},
 			} {
-				limit, ok, err := parseLimit(l.flag, l.value)
+				limit, err := parseLimit(cmd, l.flag, l.value)
 				if err != nil {
 					return err
 				}
-				if ok {
-					limits = append(limits, &watchLimit{flag: l.flag, set: l.set, metric: l.metric, given: l.value, limit: limit})
+				if limit != nil {
+					limits = append(limits, &watchLimit{set: l.set, metric: l.metric, given: l.value, limit: limit})
 				}
 			}
 			switch {
@@ -164,23 +173,26 @@ rollout", with a duration that covers the time you want to watch.`,
 				if err := a.checkTrackPolicy(track); err != nil {
 					return err
 				}
-				if confirm {
-					if err := a.requireApply("halting a release"); err != nil {
-						return err
-					}
-				}
 				haltFlags = &editFlags{mutating: true, confirm: confirm, dryRun: dryRun}
+				if err := a.checkEdit(haltFlags); err != nil {
+					return err
+				}
 			}
 
 			ctx := cmd.Context()
-			codes, err := a.watchedRelease(ctx, track, versionCode)
+			watched, err := a.watchedRelease(ctx, track, versionCode)
+			if err != nil {
+				return err
+			}
+			codes := play.Strings(watched, "versionCodes")
+			versions, err := play.VersionClause(codes)
 			if err != nil {
 				return err
 			}
 			if halt {
 				a.notef("Rehearsing the halt with a dry run before watching.")
 				rehearsal := &editFlags{mutating: true, dryRun: true}
-				if _, err := a.editRelease(ctx, rehearsal, track, codes[0], nil, play.Halt); err != nil {
+				if _, err := a.haltWatchedRelease(ctx, rehearsal, track, versionCode, watched); err != nil {
 					return fmt.Errorf("the release could not be halted, so the watch did not start: %w", err)
 				}
 			}
@@ -190,10 +202,6 @@ rollout", with a duration that covers the time you want to watch.`,
 				return err
 			}
 			c, err := a.reportingAPI(ctx)
-			if err != nil {
-				return err
-			}
-			versions, err := play.VersionClause(codes)
 			if err != nil {
 				return err
 			}
@@ -216,7 +224,7 @@ rollout", with a duration that covers the time you want to watch.`,
 			var verdict error
 			switch {
 			case breached && halt:
-				raw, herr := a.editRelease(ctx, haltFlags, track, codes[0], nil, play.Halt)
+				raw, herr := a.haltWatchedRelease(ctx, haltFlags, track, versionCode, watched)
 				if herr != nil {
 					return fmt.Errorf("%s, and halting the release failed: %w", strings.Join(over, "; "), herr)
 				}
@@ -265,9 +273,8 @@ rollout", with a duration that covers the time you want to watch.`,
 	return cmd
 }
 
-// watchedRelease reads the track in a temporary edit and returns the version
-// codes of the release to watch.
-func (a *app) watchedRelease(ctx context.Context, track, versionCode string) ([]string, error) {
+// watchedRelease reads the release to watch in a temporary edit.
+func (a *app) watchedRelease(ctx context.Context, track, versionCode string) (play.Object, error) {
 	var rel play.Object
 	_, err := a.withEdit(ctx, &editFlags{}, func(ctx context.Context, c *play.Client, pkg, editID string) (json.RawMessage, error) {
 		current, err := getTrack(ctx, c, pkg, editID, track)
@@ -292,25 +299,53 @@ func (a *app) watchedRelease(ctx context.Context, track, versionCode string) ([]
 		rollout = fmt.Sprintf(" at %s%%", strconv.FormatFloat(f*100, 'f', -1, 64))
 	}
 	a.notef("Watching release %q on %s (%s, version code %s%s).", play.String(rel, "name"), track, play.String(rel, "status"), strings.Join(codes, ", "), rollout)
-	return codes, nil
+	return rel, nil
+}
+
+// A new release can retain a watched version code. Repeat the original
+// selection and verify all builds and the status inside the edit that
+// would halt it. A change to the staged fraction alone is safe.
+func (a *app) haltWatchedRelease(ctx context.Context, flags *editFlags, track, versionCode string, watched play.Object) (json.RawMessage, error) {
+	return a.editRelease(ctx, flags, track, versionCode, []string{play.StatusInProgress}, func(current play.Object) error {
+		want, got := play.Strings(watched, "versionCodes"), play.Strings(current, "versionCodes")
+		slices.Sort(want)
+		slices.Sort(got)
+		before, now := play.String(watched, "status"), play.String(current, "status")
+		if before != now || !slices.Equal(want, got) {
+			return fmt.Errorf("refusing to halt a changed release on %s. Expected %s with version codes %v, found %s with %v", track, before, want, now, got)
+		}
+		return play.Halt(current)
+	})
 }
 
 // watchLimits checks every limit at each interval until one is exceeded or
 // the duration ends. It reports whether a limit was exceeded.
 func (a *app) watchLimits(ctx context.Context, c *play.Client, pkg, versions string, limits []*watchLimit, minUsers int, duration, interval time.Duration) (bool, error) {
-	var elapsed time.Duration
+	deadline := a.now().Add(duration)
 	failures := 0
 	for {
+		var pollErr error
 		failed := false
 		for _, l := range limits {
-			row, err := latestHour(ctx, c, pkg, l, versions)
+			rows, err := watchHours(ctx, c, pkg, l, versions)
+			if ctx.Err() != nil {
+				return false, ctx.Err()
+			}
+			// A later page or metric failure must not mask a confirmed breach.
+			for _, row := range rows {
+				if err := a.checkWatchHour(l, row, minUsers); err != nil {
+					return false, err
+				}
+				if l.over {
+					return true, nil
+				}
+			}
 			if err != nil {
+				pollErr = fmt.Errorf("checking %s: %w", l.metric, err)
 				var apiErr *play.APIError
 				switch {
-				case ctx.Err() != nil:
-					return false, ctx.Err()
 				case errors.As(err, &apiErr) && apiErr.QuotaExceeded():
-					a.notef("Google Play's limit on vitals queries was reached; checking again later.")
+					a.notef("Google Play's limit on vitals queries was reached.")
 				case errors.As(err, &apiErr) && (apiErr.PermissionDenied() || apiErr.StatusCode == http.StatusNotFound || apiErr.StatusCode == http.StatusBadRequest):
 					// Wrong setup will not fix itself.
 					return false, err
@@ -320,29 +355,8 @@ func (a *app) watchLimits(ctx context.Context, c *play.Client, pkg, versions str
 				}
 				continue
 			}
-			if row == nil {
+			if len(rows) == 0 {
 				a.notef("%s: no hourly data for this release yet.", l.metric)
-				continue
-			}
-			value, _ := row.Metric(l.metric)
-			users, _ := row.Metric("distinctUsers")
-			hour := row.StartTime.String()
-			if minUsers > 0 {
-				if n, err := strconv.ParseFloat(users, 64); err != nil || n < float64(minUsers) {
-					a.notef("%s %s for %s: %s users, fewer than --min-users %d; not counted.", l.metric, value, hour, orNone(users), minUsers)
-					continue
-				}
-			}
-			v, err := strconv.ParseFloat(value, 64)
-			if err != nil {
-				return false, fmt.Errorf("Google Play sent %s = %q, which is not a number", l.metric, value)
-			}
-			l.checked, l.value, l.users, l.hour, l.over = true, value, users, hour, v > l.limit
-			a.notef("%s %s for %s (%s users); limit %s.", l.metric, value, hour, orNone(users), l.given)
-		}
-		for _, l := range limits {
-			if l.over {
-				return true, nil
 			}
 		}
 		if failed {
@@ -353,19 +367,44 @@ func (a *app) watchLimits(ctx context.Context, c *play.Client, pkg, versions str
 		} else {
 			failures = 0
 		}
-		if elapsed+interval > duration {
-			return false, nil
+		remaining := deadline.Sub(a.now())
+		if remaining <= 0 {
+			// An earlier reading cannot certify a failed final check.
+			return false, pollErr
 		}
-		if err := a.sleep(ctx, interval); err != nil {
+		// Check at the deadline even when it falls between regular polls.
+		if err := a.sleep(ctx, min(interval, remaining)); err != nil {
 			return false, err
 		}
-		elapsed += interval
 	}
 }
 
-// latestHour returns the newest hourly row with the limit's metric for the
-// version codes, or nil if Google Play has none.
-func latestHour(ctx context.Context, c *play.Client, pkg string, l *watchLimit, versions string) (*play.MetricsRow, error) {
+func (a *app) checkWatchHour(l *watchLimit, row play.MetricsRow, minUsers int) error {
+	value, _ := row.Metric(l.metric)
+	users, _ := row.Metric("distinctUsers")
+	hour := row.StartTime.String()
+	if minUsers > 0 {
+		if n, ok := metricNumber(users); !ok || n.Cmp(big.NewRat(int64(minUsers), 1)) < 0 {
+			a.notef("%s %s for %s: %s users, fewer than --min-users %d; not counted.", l.metric, value, hour, orNone(users), minUsers)
+			return nil
+		}
+	}
+	v, ok := metricNumber(value)
+	if !ok {
+		return fmt.Errorf("Google Play sent %s = %q, which is not a finite number", l.metric, value)
+	}
+	over := v.Cmp(l.limit) > 0
+	if !over && hour < l.hour {
+		return nil // keep the latest eligible reading in the summary
+	}
+	l.checked, l.value, l.users, l.hour, l.over = true, value, users, hour, over
+	a.notef("%s %s for %s (%s users); limit %s.", l.metric, value, hour, orNone(users), l.given)
+	return nil
+}
+
+// Start with the newest hour. After that, cover every intervening hour
+// even when Google Play publishes several hours of data in one batch.
+func watchHours(ctx context.Context, c *play.Client, pkg string, l *watchLimit, versions string) ([]play.MetricsRow, error) {
 	resource := play.ReportingAppPath(pkg, l.set.Resource)
 	info, err := c.Do(ctx, http.MethodGet, resource, nil, nil)
 	if err != nil {
@@ -379,25 +418,53 @@ func latestHour(ctx context.Context, c *play.Client, pkg string, l *watchLimit, 
 	if err != nil {
 		return nil, err
 	}
-	raw, err := c.Do(ctx, http.MethodPost, resource+":query", nil, play.MetricsQuery{
+	if !l.lastEnd.IsZero() && l.lastEnd.String() < spec.StartTime.String() {
+		spec.StartTime = l.lastEnd
+	}
+	rows, err := queryMetricRows[play.MetricsRow](ctx, c, resource+":query", play.MetricsQuery{
 		TimelineSpec: spec,
 		Metrics:      []string{l.metric, "distinctUsers"},
 		Filter:       versions,
 	})
-	if err != nil {
+	if err != nil && l.lastEnd.IsZero() {
+		// A partial response cannot tell us which hour is the newest.
 		return nil, err
 	}
-	rows, err := play.DecodeMetricsRows(raw)
-	if err != nil {
+	rows = slices.DeleteFunc(rows, func(r play.MetricsRow) bool {
+		_, ok := r.Metric(l.metric)
+		return !ok
+	})
+	if len(rows) == 0 {
+		// Keep the first empty check as the starting point until data
+		// arrives. A later empty check must not move it forward.
+		if err == nil && l.lastEnd.IsZero() {
+			l.lastEnd = spec.EndTime
+		}
 		return nil, err
 	}
-	var newest *play.MetricsRow
-	for i := range rows {
-		if _, ok := rows[i].Metric(l.metric); ok && (newest == nil || rows[i].StartTime.String() > newest.StartTime.String()) {
-			newest = &rows[i]
+	slices.SortFunc(rows, func(a, b play.MetricsRow) int {
+		return strings.Compare(a.StartTime.String(), b.StartTime.String())
+	})
+	since := l.since
+	if l.lastEnd.IsZero() {
+		since = rows[len(rows)-1].StartTime.String()
+	} else if since == "" {
+		// Include all hours since the first empty check. Only a
+		// complete response can also establish an earlier baseline.
+		since = l.lastEnd.String()
+		if err == nil {
+			since = min(since, rows[len(rows)-1].StartTime.String())
 		}
 	}
-	return newest, nil
+	if err == nil {
+		l.since, l.lastEnd = since, spec.EndTime
+	}
+	// Recheck recent hours. Google may fill a gap or revise a sample
+	// above --min-users after publishing a newer hour.
+	for len(rows) > 0 && rows[0].StartTime.String() < since {
+		rows = rows[1:]
+	}
+	return rows, err
 }
 
 func orNone(s string) string {
