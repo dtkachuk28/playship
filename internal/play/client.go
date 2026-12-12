@@ -159,6 +159,23 @@ func EditPath(pkg, editID string, segs ...string) string {
 // that marshals to JSON. Idempotent requests (GET, PUT, DELETE) are retried
 // on 429 and 5xx responses.
 func (c *Client) Do(ctx context.Context, method, path string, query url.Values, body any) (json.RawMessage, error) {
+	return c.do(ctx, method, path, query, body, nil)
+}
+
+type download struct {
+	dst io.Writer
+	n   int64
+}
+
+// Download streams a complete media response to dst. Only HTTP errors
+// before the first write are retried. Discard the file on any error.
+func (c *Client) Download(ctx context.Context, path string, dst io.Writer) (int64, error) {
+	d := &download{dst: dst}
+	_, err := c.do(ctx, http.MethodGet, path, url.Values{"alt": {"media"}}, nil, d)
+	return d.n, err
+}
+
+func (c *Client) do(ctx context.Context, method, path string, query url.Values, body any, media *download) (json.RawMessage, error) {
 	if err := c.Policy.Check(method, path); err != nil {
 		return nil, err
 	}
@@ -193,7 +210,7 @@ func (c *Client) Do(ctx context.Context, method, path string, query url.Values, 
 		if payload != nil {
 			req.Header.Set("Content-Type", "application/json")
 		}
-		status, respBody, err := c.send(req)
+		status, respBody, err := c.send(req, media)
 		if err != nil {
 			return nil, err
 		}
@@ -210,12 +227,15 @@ func (c *Client) Do(ctx context.Context, method, path string, query url.Values, 
 	}
 }
 
-// send executes req and reads the whole response.
-func (c *Client) send(req *http.Request) (int, []byte, error) {
+// send buffers JSON and error responses, and streams successful downloads.
+func (c *Client) send(req *http.Request, media *download) (int, []byte, error) {
 	if c.UserAgent != "" {
 		req.Header.Set("User-Agent", c.UserAgent)
 	}
 	req.Header.Set("Accept", "application/json")
+	if media != nil {
+		req.Header.Set("Accept", "*/*")
+	}
 	timeout := requestTimeout
 	if req.Body != nil && req.Body != http.NoBody && req.Header.Get("Content-Type") != "application/json" {
 		timeout = uploadTimeout // a simple media upload
@@ -231,7 +251,25 @@ func (c *Client) send(req *http.Request) (int, []byte, error) {
 		return 0, nil, fmt.Errorf("%s %s: %w", req.Method, RedactPath(req.URL.Path), unwrapURLError(err))
 	}
 	defer resp.Body.Close()
-	body, err := io.ReadAll(resp.Body)
+	if media != nil && resp.StatusCode >= 200 && resp.StatusCode < 300 {
+		// A full download never asks for a range. A partial response
+		// must not replace a previously complete file.
+		if resp.StatusCode != http.StatusOK || resp.Header.Get("Content-Range") != "" {
+			return resp.StatusCode, nil, fmt.Errorf("expected a complete download, got HTTP %d", resp.StatusCode)
+		}
+		media.n, err = io.Copy(media.dst, resp.Body)
+		c.debugf("%s %s -> %d (%d bytes)", req.Method, RedactPath(req.URL.Path), resp.StatusCode, media.n)
+		if err != nil {
+			return resp.StatusCode, nil, fmt.Errorf("download: %w", err)
+		}
+		return resp.StatusCode, nil, ctx.Err()
+	}
+	var src io.Reader = resp.Body
+	if media != nil {
+		// Keep a failed download's diagnostic bounded too.
+		src = io.LimitReader(src, 1<<20)
+	}
+	body, err := io.ReadAll(src)
 	c.debugf("%s %s -> %d (%d bytes)", req.Method, RedactPath(req.URL.Path), resp.StatusCode, len(body))
 	if err != nil {
 		return resp.StatusCode, nil, fmt.Errorf("read response: %w", err)

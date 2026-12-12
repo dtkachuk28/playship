@@ -1014,9 +1014,9 @@ outside Google Play.
 Download one APK generated from an app bundle, by its download ID from
 "playship generated-apks list", or the universal APK with --universal.
 
-The file is written to --out through a temporary file that is renamed
-into place, so an interrupted download leaves no partial APK behind. It
-is readable by you only.
+The APK streams to a private temporary file beside --out. A complete
+download replaces the destination. An interrupted, partial or empty
+download leaves the previous file intact.
 
 ```
 playship generated-apks download [flags]
@@ -2586,9 +2586,11 @@ The files hold private data, such as sales and earnings, so each is saved
 readable by you only, and a --dir that does not exist yet is created the
 same way.
 
-Play Console's CSV reports are encoded as UTF-16, which many tools do not
-read. --utf8 converts them to UTF-8 on the way; other files, such as the
-zipped sales and earnings reports, are saved as they are.
+Downloads stream to private temporary files. Each report replaces its
+destination only after a complete download and any requested conversion.
+--utf8 converts UTF-16 CSV reports to UTF-8 and leaves other files, such
+as zipped reports, unchanged. During conversion, allow disk space for
+both the original and converted versions of one report.
 
 ```
 playship reports download [flags]

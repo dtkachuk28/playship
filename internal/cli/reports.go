@@ -1,8 +1,7 @@
 package cli
 
 import (
-	"crypto/rand"
-	"encoding/hex"
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -242,9 +241,11 @@ The files hold private data, such as sales and earnings, so each is saved
 readable by you only, and a --dir that does not exist yet is created the
 same way.
 
-Play Console's CSV reports are encoded as UTF-16, which many tools do not
-read. --utf8 converts them to UTF-8 on the way; other files, such as the
-zipped sales and earnings reports, are saved as they are.`,
+Downloads stream to private temporary files. Each report replaces its
+destination only after a complete download and any requested conversion.
+--utf8 converts UTF-16 CSV reports to UTF-8 and leaves other files, such
+as zipped reports, unchanged. During conversion, allow disk space for
+both the original and converted versions of one report.`,
 		Example: `  playship reports download --type installs --month 2026-11 --dir reports --utf8
   playship reports download --object earnings/earnings_202611_1234567890-1.zip`,
 		Args: noArgs,
@@ -314,25 +315,18 @@ zipped sales and earnings reports, are saved as they are.`,
 			type saved struct {
 				Object    string `json:"object"`
 				Path      string `json:"path"`
-				Bytes     int    `json:"bytes"`
+				Bytes     int64  `json:"bytes"`
 				Converted bool   `json:"convertedToUtf8,omitempty"`
 			}
 			files := []saved{}
 			for i, object := range objects {
 				a.notef("Downloading %s...", object)
-				data, err := c.Do(cmd.Context(), http.MethodGet, play.BucketObjectPath(bucket, object), url.Values{"alt": {"media"}}, nil)
-				if err != nil {
-					return err
-				}
-				content, converted := []byte(data), false
-				if utf8 {
-					content, converted = play.DecodeUTF16(content)
-				}
 				target := filepath.Join(dir, names[i])
-				if err := writePrivateFile(root, names[i], content); err != nil {
+				n, converted, err := downloadReport(cmd.Context(), c, play.BucketObjectPath(bucket, object), root, names[i], utf8)
+				if err != nil {
 					return fmt.Errorf("save %s: %w", target, err)
 				}
-				files = append(files, saved{Object: object, Path: target, Bytes: len(content), Converted: converted})
+				files = append(files, saved{Object: object, Path: target, Bytes: n, Converted: converted})
 			}
 			return a.printValue(map[string]any{"bucket": bucket, "files": files}, func(obj play.Object) *output.TableData {
 				t := &output.TableData{Headers: []string{"FILE", "BYTES", "UTF-8"}}
@@ -354,30 +348,31 @@ zipped sales and earnings reports, are saved as they are.`,
 	return cmd
 }
 
-// writePrivateFile replaces name below root with data, readable by the owner
-// only. It writes a new file and renames it into place, so an existing file
-// keeps none of its old permissions, a symbolic link in its place is
-// replaced rather than followed, and an interrupted download leaves the old
-// file whole.
-func writePrivateFile(root *os.Root, name string, data []byte) error {
-	var suffix [8]byte
-	if _, err := rand.Read(suffix[:]); err != nil {
-		return err
-	}
-	tmp := "." + name + "." + hex.EncodeToString(suffix[:]) + ".tmp"
-	f, err := root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+// Keep the original available until we know whether the whole file is
+// UTF-16. This also handles downloads without a Content-Length.
+func downloadReport(ctx context.Context, c *play.Client, path string, root *os.Root, name string, utf8 bool) (int64, bool, error) {
+	raw, err := newPrivateFile(root)
 	if err != nil {
-		return err
+		return 0, false, err
 	}
-	_, err = f.Write(data)
-	if cerr := f.Close(); err == nil {
-		err = cerr
-	}
-	if err == nil {
-		err = root.Rename(tmp, name)
-	}
+	defer raw.discard()
+	n, err := c.Download(ctx, path, raw)
 	if err != nil {
-		_ = root.Remove(tmp)
+		return 0, false, err
 	}
-	return err
+	if utf8 {
+		out, err := newPrivateFile(root)
+		if err != nil {
+			return 0, false, err
+		}
+		defer out.discard()
+		written, converted, err := play.DecodeUTF16(ctx, raw, n, out)
+		if err != nil {
+			return 0, false, err
+		}
+		if converted {
+			return written, true, out.install(name)
+		}
+	}
+	return n, false, raw.install(name)
 }
