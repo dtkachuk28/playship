@@ -83,11 +83,11 @@ To pin the app or the profile, add flags: `"args": ["mcp", "--package", "com.exa
 
 ## Tools
 
-Every tool takes an optional `package`. Results are Google's JSON responses: the Play Developer API's, and for vitals the Play Developer Reporting API's.
+Every tool takes an optional `package`. API calls return Google's JSON responses. The read-only `doctor` tool reports local configuration and app read access. Set `vitals` to check the Reporting API too, or `offline` to skip credentials and network calls. A failed check returns a tool error with the first failure and its exit code.
 
 | Area | Tools |
 | --- | --- |
-| Account | `auth_status`, `users_list` |
+| Account | `auth_status`, `doctor`, `users_list` |
 | Reports | `reports_list` |
 | Releases, read | `tracks_list`, `tracks_availability`, `releases_status`, `releases_next_version_code`, `bundles_list`, `generated_apks_list` |
 | Releases, change | `publish`, `releases_create`, `releases_promote`, `releases_rollout`, `releases_halt`, `releases_resume`, `releases_complete` |

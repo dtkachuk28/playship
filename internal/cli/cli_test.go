@@ -929,6 +929,15 @@ func TestAuthStatusValidate(t *testing.T) {
 		// Validation must not spend the small quota for listing releases.
 		f.assertCalls("GET " + appPrefix + "/deviceTierConfigs?pageSize=1")
 	})
+	t.Run("a proxy error in a successful response does not validate a token", func(t *testing.T) {
+		f, srv := newFakePlay(t)
+		f.on("GET "+appPrefix+"/deviceTierConfigs", 200, `{"error":"sensitive-value"}`)
+		res := run(t, srv, "auth", "status", "--validate")
+		if res.code != ExitError || strings.Contains(res.stdout, "token_valid") || strings.Contains(res.stderr, "sensitive-value") {
+			t.Errorf("unexpected response: %+v", res)
+		}
+		f.assertCalls("GET " + appPrefix + "/deviceTierConfigs?pageSize=1")
+	})
 	t.Run("a rejected token is an auth error", func(t *testing.T) {
 		f, srv := newFakePlay(t)
 		f.on("GET "+appPrefix+"/deviceTierConfigs", 401, `{"error":{"code":401,"message":"Invalid Credentials","status":"UNAUTHENTICATED"}}`)

@@ -282,7 +282,7 @@ playship auth login --service-account key.json --keychain --package com.example.
 playship auth login --key-command "op read op://Private/play/key.json"                # ask a password manager each time
 ```
 
-`playship auth status --validate` shows what is in use and checks that it works.
+`playship auth status --validate` shows what is in use and checks that it works. To diagnose a failure, run `playship doctor` for a [step-by-step check](docs/AUTHENTICATION.md#diagnose-app-access) of the profile, policy, package, credentials and app read access. Add `--vitals` to check the Reporting API too. On v0.14.0 and earlier, use `auth status --validate`.
 
 Other environment variables: `PLAYSHIP_PACKAGE`, `PLAYSHIP_PROFILE`, `PLAYSHIP_POLICY`, `PLAYSHIP_OUTPUT`, `PLAYSHIP_DEBUG`, `PLAYSHIP_CONFIG`.
 

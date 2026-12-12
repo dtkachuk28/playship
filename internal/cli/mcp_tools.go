@@ -99,6 +99,12 @@ var mcpTools = []toolSpec{
 	{Name: "auth_status", Title: "Show credentials in use", Mode: toolRead, Command: []string{"auth", "status"},
 		Desc:   "Show which Google Play credentials and package playship is using. Never returns key material.",
 		Params: []toolParam{{Name: "validate", Flag: "validate", Type: typeBoolean, Desc: "Contact Google to confirm the credentials work and can read the app."}}},
+	{Name: "doctor", Title: "Diagnose app access", Mode: toolRead, Command: []string{"doctor"},
+		Desc: "Check the profile, policy, package, credentials and app read access without opening an edit. Read access does not establish permission to publish.",
+		Params: []toolParam{
+			{Name: "offline", Flag: "offline", Type: typeBoolean, Desc: "Check only local configuration, without accessing credentials or the network."},
+			{Name: "vitals", Flag: "vitals", Type: typeBoolean, Desc: "Also check the Reporting API. Incompatible with offline."},
+		}},
 	{Name: "tracks_list", Title: "List tracks and releases", Mode: toolRead, Command: []string{"tracks", "list"},
 		Desc: "List every release track of the app with the releases on it: status, version codes, rollout fraction and release notes."},
 	{Name: "tracks_availability", Title: "Show a track's countries", Mode: toolRead, Command: []string{"tracks", "availability"},

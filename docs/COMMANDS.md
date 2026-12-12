@@ -49,6 +49,7 @@ Every command also documents itself: `playship <command> --help`.
   - [`playship device-tier-configs create`](#playship-device-tier-configs-create): Create a device tier config from a JSON file
   - [`playship device-tier-configs get`](#playship-device-tier-configs-get): Show one device tier config
   - [`playship device-tier-configs list`](#playship-device-tier-configs-list): List device tier configs, newest first
+- [`playship doctor`](#playship-doctor): Check your configuration, credentials and access to the selected app
 - [`playship edits`](#playship-edits): Work with edits, Google Play's change transactions
   - [`playship edits commit`](#playship-edits-commit): Commit an edit, making its changes live
   - [`playship edits create`](#playship-edits-create): Open a new edit
@@ -792,6 +793,29 @@ playship device-tier-configs list --paginate
 | `--page-size int` | items per page (API default: 50) |
 | `--page-token string` | page token from a previous response's nextPageToken |
 | `--paginate` | fetch all pages and merge them |
+
+### playship doctor
+
+Check the active profile, policy and package, then obtain credentials and
+read the app without opening an edit. Add --vitals to check the Reporting
+API as well. These checks do not establish permission to publish.
+
+With --offline, only check local configuration. This skips credentials,
+including the keychain and any configured key command, and makes no requests.
+
+The report goes to stdout even if a check fails. The exit code reflects
+the first failure. The report includes the profile and package names,
+but omits key paths, account emails and raw error messages. This command
+suppresses HTTP debug traces even when --debug is set.
+
+```
+playship doctor [flags]
+```
+
+| Flag | Description |
+| --- | --- |
+| `--offline` | check local configuration without accessing credentials or the network |
+| `--vitals` | also check read access to Android vitals |
 
 ### playship edits
 

@@ -9,6 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/dtkachuk28/playship/internal/auth"
 	"github.com/dtkachuk28/playship/internal/keychain"
 )
 
@@ -213,6 +214,26 @@ func TestPolicyStricterOfProfileAndEnvironment(t *testing.T) {
 			t.Errorf("env %s over a read-only profile: exit %d (%s)", env, res.code, res.stderr)
 		}
 	}
+}
+
+// Losing the default profile must not silently grant full access to
+// credentials from the environment. Local profile repair still works.
+func TestMissingDefaultProfileFailsClosed(t *testing.T) {
+	f, srv := newFakePlay(t)
+	s := newSession(t, srv)
+	s.cfg = writeFile(t, "config.json", `{"default_profile":"missing","profiles":{"ci":{"policy":"read-only"}}}`)
+	s.extraEnv = map[string]string{EnvPackage: testPkg, auth.EnvAccessToken: "test-token"}
+	args := []string{"reviews", "reply", "--review-id", "r1", "--text", "x", "--confirm"}
+	if res := s.run(args...); res.code != ExitUsage || !strings.Contains(res.stderr, `profile "missing" not found`) {
+		t.Errorf("missing profile: exit %d, stderr %q", res.code, res.stderr)
+	}
+	if res := s.run("auth", "use", "--name", "ci"); res.code != ExitOK {
+		t.Fatalf("repair: %s", res.stderr)
+	}
+	if res := s.run(args...); res.code != ExitPolicy {
+		t.Errorf("after repair: exit %d, stderr %q", res.code, res.stderr)
+	}
+	f.assertCalls()
 }
 
 // A policy that cannot be read stops everything, reads included. A typo
