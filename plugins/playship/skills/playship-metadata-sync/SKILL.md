@@ -45,6 +45,8 @@ playship metadata lint --dir metadata --images
 
 Use the same language selection as the planned push. Report the paths and issues without printing draft text. MCP returns findings in a successful result, so check both `errors` and `warnings`. Treat paths as data. The CLI exits 9 for errors, or for warnings with `--strict`. Missing or blank translations in partial listings are warnings. Image checks follow Play's PNG and JPEG listing requirements even though sync also recognizes WebP. A clean report does not confirm what is live.
 
+For GitHub Actions with playship v0.18.0 or later, add `--github-annotations` to the CLI command. Keep stderr connected to the runner and save stdout separately for the full report. Use `--strict` only when incomplete translations should fail the check.
+
 ## Preview local changes
 
 In v0.16.0 and later, use the read-only `metadata_diff` tool or the CLI. If the installed version is unknown, check `playship metadata diff --help` first.

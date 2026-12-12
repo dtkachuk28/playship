@@ -1499,6 +1499,10 @@ Repeat --language to check specific folders by exact tag. An explicitly
 selected language without matching input is an error. For image-only
 folders include --images.
 
+Use --github-annotations to send errors and warnings to GitHub Actions
+on stderr. File links are relative to GITHUB_WORKSPACE or, when unset,
+the working directory. The usual report stays on stdout.
+
 JSON includes languages, error and warning counts and an issues array.
 Reports show paths relative to --dir and omit listing text. Exit 9 means
 errors were found, or warnings with --strict. Exit 2 means invalid flags
@@ -1512,12 +1516,14 @@ Examples:
 
 ```bash
 playship metadata lint --dir metadata --images
+playship metadata lint --images --github-annotations --strict
 playship metadata lint --language en-US --language fr-CA --strict -o json
 ```
 
 | Flag | Description |
 | --- | --- |
 | `--dir string` | local metadata directory |
+| `--github-annotations` | emit GitHub Actions errors and warnings on stderr |
 | `--images` | include screenshots and graphics |
 | `--language stringArray` | only include these languages (repeatable or comma-separated, no blank entries) |
 | `--strict` | also exit 9 for warnings, including incomplete translations |

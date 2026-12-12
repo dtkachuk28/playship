@@ -54,6 +54,28 @@ func TestLintCountsCharactersInTheTextPushReads(t *testing.T) {
 	}
 }
 
+func TestLintOffendingTextLine(t *testing.T) {
+	dir := t.TempDir()
+	write(t, filepath.Join(dir, "en-US", "title.txt"), strings.Repeat("福", 28)+"\nAB\nC")
+	write(t, filepath.Join(dir, "en-US", "short_description.txt"), "valid replacement \uFFFD\r\nsecond\n\x01")
+	write(t, filepath.Join(dir, "en-US", "full_description.txt"), "\x00\n\xff")
+	r := lintFiles(t, dir, false)
+	want := map[string]int{"too_long": 2, "invalid_text": 3, "invalid_utf8": 2}
+	if len(r.Issues) != len(want) {
+		t.Fatalf("unexpected findings: %+v", r)
+	}
+	for _, issue := range r.Issues {
+		if line, ok := want[issue.Code]; !ok || issue.Line != line {
+			t.Errorf("unexpected location: %+v, want line %d", issue, line)
+		}
+		delete(want, issue.Code)
+	}
+	data, err := json.Marshal(r)
+	if err != nil || strings.Contains(strings.ToLower(string(data)), `"line":`) {
+		t.Errorf("annotation locations changed the JSON report: %v, %s", err, data)
+	}
+}
+
 func TestLintPartialAndMalformedListings(t *testing.T) {
 	dir := t.TempDir()
 	write(t, filepath.Join(dir, "en-US", "title.txt"), " \n")
