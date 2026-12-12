@@ -243,6 +243,7 @@ func TestMCPArgumentErrorsMakeNoRequests(t *testing.T) {
 		{"list of non-strings", "releases_create", map[string]any{"track": "internal", "version_codes": []any{42}}, "list of strings"},
 		{"empty package", "tracks_list", map[string]any{"package": ""}, "non-empty string"},
 		{"command usage error", "releases_rollout", map[string]any{"track": "production", "fraction": 1.5}, "less than 1"},
+		{"explicit zero rollout", "releases_create", map[string]any{"track": "production", "version_codes": []string{"42"}, "rollout": 0}, "--rollout"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

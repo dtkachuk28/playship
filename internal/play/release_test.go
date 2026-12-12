@@ -2,6 +2,7 @@ package play
 
 import (
 	"encoding/json"
+	"math"
 	"strings"
 	"testing"
 )
@@ -24,6 +25,7 @@ func TestReleaseSpecValidate(t *testing.T) {
 		{"unknown status", ReleaseSpec{VersionCodes: []string{"42"}, Status: "live"}, "invalid status"},
 		{"inProgress without fraction", ReleaseSpec{VersionCodes: []string{"42"}, Status: StatusInProgress}, "needs a rollout fraction"},
 		{"fraction of 1", ReleaseSpec{VersionCodes: []string{"42"}, UserFraction: 1}, "less than 1"},
+		{"NaN fraction", ReleaseSpec{VersionCodes: []string{"42"}, UserFraction: math.NaN()}, "less than 1"},
 		{"negative fraction", ReleaseSpec{VersionCodes: []string{"42"}, UserFraction: -0.1}, "greater than 0"},
 		{"fraction on completed", ReleaseSpec{VersionCodes: []string{"42"}, Status: StatusCompleted, UserFraction: 0.5}, "only be set on an inProgress or halted"},
 		{"fraction on draft", ReleaseSpec{VersionCodes: []string{"42"}, Status: StatusDraft, UserFraction: 0.5}, "only be set on an inProgress or halted"},

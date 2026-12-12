@@ -57,6 +57,7 @@ var catalogKinds = []catalogKind{
 			// One method for both, as for "playship products create".
 			if create {
 				query.Set("allowMissing", "true")
+				query.Set("updateMask", play.UpdateMask(obj))
 			}
 			return c.Do(ctx, http.MethodPatch, play.AppPath(pkg, "onetimeproducts", id), query, obj)
 		},
@@ -279,8 +280,6 @@ it.`,
 					query := url.Values{"regionsVersion.version": {version}}
 					if ch.Action == "update" {
 						query.Set("updateMask", strings.Join(ch.Fields, ","))
-					} else {
-						query.Set("updateMask", play.UpdateMask(ch.obj))
 					}
 					if _, err := ch.kind.write(cmd.Context(), c, pkg, ch.ProductID, ch.obj, query, ch.Action == "create"); err != nil {
 						done := 0

@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -51,14 +52,21 @@ func TestPublishSeveralBuilds(t *testing.T) {
 func TestPublishSeveralBuildsUsageErrors(t *testing.T) {
 	a1, a2 := writeFile(t, "a.aab", "a"), writeFile(t, "b.aab", "b")
 	m := writeFile(t, "mapping.txt", "m")
+	missing := t.TempDir()
 	tests := map[string]struct {
 		args []string
 		want string
 	}{
-		"mappings short": {[]string{"publish", "--aab", a1, "--aab", a2, "--mapping", m, "--track", "internal", "--confirm"}, "one --mapping per build: 1 for 2 builds"},
-		"bad retain":     {[]string{"publish", "--aab", a1, "--retain-version-code", "v1", "--track", "internal", "--confirm"}, "not a version code"},
-		"mixed kinds":    {[]string{"publish", "--aab", a1, "--apk", writeFile(t, "c.apk", "c"), "--track", "internal", "--confirm"}, "not both"},
-		"wrong ext":      {[]string{"publish", "--aab", a1, "--aab", writeFile(t, "d.zip", "d"), "--track", "internal", "--confirm"}, ".aab"},
+		"mappings short":     {[]string{"publish", "--aab", a1, "--aab", a2, "--mapping", m, "--track", "internal", "--confirm"}, "one --mapping per build: 1 for 2 builds"},
+		"bad retain":         {[]string{"publish", "--aab", a1, "--retain-version-code", "v1", "--track", "internal", "--confirm"}, "not a version code"},
+		"mixed kinds":        {[]string{"publish", "--aab", a1, "--apk", writeFile(t, "c.apk", "c"), "--track", "internal", "--confirm"}, "not both"},
+		"wrong ext":          {[]string{"publish", "--aab", a1, "--aab", writeFile(t, "d.zip", "d"), "--track", "internal", "--confirm"}, ".aab"},
+		"missing build":      {[]string{"publish", "--aab", a1, "--aab", filepath.Join(missing, "absent.aab"), "--track", "internal", "--confirm"}, "absent.aab"},
+		"missing mapping":    {[]string{"publish", "--aab", a1, "--aab", a2, "--mapping", m, "--mapping", filepath.Join(missing, "absent.txt"), "--track", "internal", "--edit", "e1"}, "absent.txt"},
+		"empty symbols":      {[]string{"publish", "--aab", a1, "--native-symbols", writeFile(t, "symbols.zip", ""), "--track", "internal", "--dry-run"}, "empty"},
+		"directory":          {[]string{"publish", "--aab", a1, "--mapping", missing, "--track", "internal", "--confirm"}, "directory"},
+		"empty mapping path": {[]string{"publish", "--aab", a1, "--mapping=", "--track", "internal", "--confirm"}, "--mapping"},
+		"empty notes dir":    {[]string{"publish", "--aab", a1, "--notes-dir", missing, "--track", "internal", "--edit", "e1"}, "no release notes found"},
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {

@@ -43,6 +43,9 @@ func TestReadingRefusesLinksOutOfTheDirectory(t *testing.T) {
 	if _, err := ReadReleaseNotes(notes, nil); err == nil {
 		t.Error("ReadReleaseNotes read a linked file")
 	}
+	if err := CheckReleaseNotes(notes); err == nil {
+		t.Error("CheckReleaseNotes accepted a linked file")
+	}
 
 	// A linked screenshot, and a linked screenshot directory.
 	images := t.TempDir()

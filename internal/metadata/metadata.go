@@ -20,6 +20,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -38,6 +39,8 @@ const whatsNewPrefix = "whatsnew-"
 
 // languageDir matches BCP-47 style directory names such as en-US or sr-Latn.
 var languageDir = regexp.MustCompile(`^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$`)
+
+var versionedNote = regexp.MustCompile(`^[1-9][0-9]*\.txt$`)
 
 // Listing is the text of one localized store listing. Fields is keyed by
 // Listing resource field name and holds only the fields present on disk.
@@ -126,6 +129,17 @@ type Note struct {
 // falling back to default.txt. The third is the one the
 // r0adkll/upload-google-play action reads from its whatsNewDirectory.
 func ReadReleaseNotes(dir string, versionCodes []string) ([]Note, error) {
+	return readReleaseNotes(dir, versionCodes, false)
+}
+
+// CheckReleaseNotes checks the directory and version-independent notes
+// before the upload or source-track lookup reveals the version codes.
+func CheckReleaseNotes(dir string) error {
+	_, err := readReleaseNotes(dir, nil, true)
+	return err
+}
+
+func readReleaseNotes(dir string, versionCodes []string, preflight bool) ([]Note, error) {
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return nil, fmt.Errorf("read release notes: %w", err)
@@ -136,6 +150,7 @@ func ReadReleaseNotes(dir string, versionCodes []string) ([]Note, error) {
 		return nil, fmt.Errorf("read release notes: %w", err)
 	}
 	var notes []Note
+	var hasVersionedNotes bool
 	for _, e := range entries {
 		name := e.Name()
 		switch {
@@ -156,6 +171,19 @@ func ReadReleaseNotes(dir string, versionCodes []string) ([]Note, error) {
 				notes = append(notes, Note{Language: strings.TrimPrefix(name, whatsNewPrefix), Text: text})
 			}
 		case e.IsDir() && languageDir.MatchString(name):
+			if preflight {
+				files, err := fs.ReadDir(root.FS(), name+"/changelogs")
+				if err != nil && !errors.Is(err, fs.ErrNotExist) {
+					return nil, err
+				}
+				if slices.ContainsFunc(files, func(f fs.DirEntry) bool {
+					return f.Type().IsRegular() && versionedNote.MatchString(f.Name())
+				}) {
+					// Only the selected version or its fallback should be read.
+					hasVersionedNotes = true
+					continue
+				}
+			}
 			candidates := append(append([]string{}, versionCodes...), "default")
 			for _, c := range candidates {
 				text, ok, err := readText(root, filepath.Join(name, "changelogs", c+".txt"))
@@ -169,7 +197,7 @@ func ReadReleaseNotes(dir string, versionCodes []string) ([]Note, error) {
 			}
 		}
 	}
-	if len(notes) == 0 {
+	if len(notes) == 0 && !hasVersionedNotes {
 		return nil, fmt.Errorf("no release notes found in %s (expected <language>.txt, <language>/changelogs/<versionCode>.txt or whatsnew-<language>)", dir)
 	}
 	sort.Slice(notes, func(i, j int) bool { return notes[i].Language < notes[j].Language })

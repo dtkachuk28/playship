@@ -2435,8 +2435,8 @@ playship releases wait --track production --version-code 42 --until approved
 ### playship releases watch
 
 Check the crash and ANR rates of a track's staged rollout at intervals,
-and stop if a rate goes above its limit. With --halt, the release is
-halted at that point, so it reaches no more users.
+and stop if a rate goes above its limit. With --halt --confirm, the
+release is halted at that point, so it reaches no more users.
 
 Limits are on the user-perceived rates, the ones Play Console's bad
 behaviour thresholds use (1.09% for crashes, 0.47% for ANRs overall):
@@ -2444,28 +2444,30 @@ behaviour thresholds use (1.09% for crashes, 0.47% for ANRs overall):
   --crash-rate-above   limit on userPerceivedCrashRate
   --anr-rate-above     limit on userPerceivedAnrRate
 
-Give a limit as the metric's own value (0.0109) or with a percent sign
-(1.09%). Each check reads hourly data, in UTC, for the release's version
-codes only, and compares the newest hour Google Play has. --min-users skips
-an hour with fewer users than that, because one crash among ten users is
-a 10% crash rate.
+Give a limit as the metric's own value (0.0109) or as a percentage
+(1.09%). A rate equal to the limit is within it. The watch starts with
+the newest hour available for the release's version codes, then checks
+each new hour in UTC. It rechecks recent hours for delayed data and
+skips hours with fewer users than --min-users.
 
-The release watched is the track's in-progress rollout unless
---version-code selects another. The watch ends after --duration. Exit
-codes:
+The watch follows the track's in-progress rollout unless --version-code
+selects another release. It stops at the first breach or makes a final
+check at --duration, even between regular polls. If the final request
+fails, an earlier reading cannot give the watch a pass.
+
+The watch reports these exit codes.
 
   0   every limit was checked and none was exceeded
-  7   a limit was exceeded (and, with --halt, the release was halted)
+  7   a limit was exceeded. Only --halt --confirm applies a halt.
   1   a limit could never be checked: Google Play had no data, or too few
       users, for the whole watch. No data is not a pass.
 
-Halting changes your app on Google Play, so --halt needs --confirm, or
---dry-run to have Google Play validate the halt and discard it. Before
-the watch starts, the halt is rehearsed as a dry run, so a missing
-permission or a release that cannot be halted shows up at once and not
-hours later. The policy of the profile applies: under no-production,
---halt is refused for the production track. Without --halt the command
-only reads.
+With --halt, playship rehearses the halt before watching so you find
+out about missing permissions early. On a breach, --confirm applies the
+halt and --dry-run validates and discards it. Both checks refuse to halt
+if the release status or set of version codes has changed. The
+no-production policy refuses --halt on production. Without --halt the
+command only reads.
 
 Data arrives an hour or more late, and Google Play leaves out hours with
 too few users, so a rollout to a small fraction may show nothing for a

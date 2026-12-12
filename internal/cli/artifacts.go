@@ -22,6 +22,36 @@ const (
 	contentTypeAPK    = "application/vnd.android.package-archive"
 )
 
+func checkUploadFile(file string, info os.FileInfo) error {
+	if info.IsDir() {
+		return usagef("%s is a directory", file)
+	}
+	if !info.Mode().IsRegular() {
+		return usagef("%s is not a regular file", file)
+	}
+	if info.Size() == 0 {
+		return usagef("%s is empty", file)
+	}
+	return nil
+}
+
+// preflightUpload checks readability without keeping every file in a
+// multi-build release open. Check the type before opening a possible pipe.
+func preflightUpload(file string) error {
+	info, err := os.Stat(file)
+	if err != nil {
+		return usagef("cannot inspect upload file: %v", err)
+	}
+	if err := checkUploadFile(file, info); err != nil {
+		return err
+	}
+	f, err := os.Open(file)
+	if err != nil {
+		return usagef("cannot open file: %v", err)
+	}
+	return f.Close()
+}
+
 // uploadFile streams a local file to an upload-enabled API method, using a
 // resumable upload for anything larger than a few megabytes.
 func (a *app) uploadFile(ctx context.Context, c *play.Client, apiPath string, query url.Values, contentType, file string) (json.RawMessage, error) {
@@ -34,11 +64,8 @@ func (a *app) uploadFile(ctx context.Context, c *play.Client, apiPath string, qu
 	if err != nil {
 		return nil, err
 	}
-	if info.IsDir() {
-		return nil, usagef("%s is a directory", file)
-	}
-	if info.Size() == 0 {
-		return nil, usagef("%s is empty", file)
+	if err := checkUploadFile(file, info); err != nil {
+		return nil, err
 	}
 	return a.upload(ctx, c, apiPath, query, contentType, filepath.Base(file), f, info.Size())
 }

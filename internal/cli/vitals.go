@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math/big"
 	"net/http"
 	"net/url"
 	"sort"
@@ -174,7 +175,7 @@ command fails with exit code 1, because nothing could be checked.`
 			if paginate && pageToken != "" {
 				return usagef("--paginate starts from the first page, so it cannot be combined with --page-token")
 			}
-			limit, hasLimit, err := parseLimit("fail-above", failAbove)
+			limit, err := parseLimit(cmd, "fail-above", failAbove)
 			if err != nil {
 				return err
 			}
@@ -251,7 +252,7 @@ command fails with exit code 1, because nothing could be checked.`
 			if len(rows) == 0 {
 				a.notef("No rows. Google Play leaves out data with too few users, and a new release needs a day or two to appear.")
 			}
-			if hasLimit {
+			if limit != nil {
 				return checkLimit(rows, query.Metrics[0], limit, failAbove)
 			}
 			return nil
@@ -291,29 +292,39 @@ func withRequired(dimensions, required []string) []string {
 // queryMetrics runs a metric query. One page is returned exactly as the
 // API sent it; merged pages keep each row's JSON unmodified.
 func queryMetrics(ctx context.Context, c *play.Client, path string, query play.MetricsQuery, paginate bool) (json.RawMessage, error) {
-	raw, err := c.Do(ctx, http.MethodPost, path, nil, query)
-	if err != nil || !paginate {
-		return raw, err
+	if !paginate {
+		return c.Do(ctx, http.MethodPost, path, nil, query)
 	}
-	all := []json.RawMessage{}
+	rows, err := queryMetricRows[json.RawMessage](ctx, c, path, query)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(map[string]any{"rows": rows})
+}
+
+// queryMetricRows returns the rows from successful pages even if a later
+// request fails. A watch can still act on a known breach. A vitals command
+// must only print a complete result.
+func queryMetricRows[T any](ctx context.Context, c *play.Client, path string, query play.MetricsQuery) ([]T, error) {
+	all := []T{}
 	for {
+		raw, err := c.Do(ctx, http.MethodPost, path, nil, query)
+		if err != nil {
+			return all, err
+		}
 		var page struct {
-			Rows          []json.RawMessage `json:"rows"`
-			NextPageToken string            `json:"nextPageToken"`
+			Rows          []T    `json:"rows"`
+			NextPageToken string `json:"nextPageToken"`
 		}
 		if err := json.Unmarshal(nonEmpty(raw), &page); err != nil {
-			return nil, fmt.Errorf("decode API response: %w", err)
+			return all, fmt.Errorf("decode API response: %w", err)
 		}
 		all = append(all, page.Rows...)
 		if page.NextPageToken == "" {
-			break
+			return all, nil
 		}
 		query.PageToken = page.NextPageToken
-		if raw, err = c.Do(ctx, http.MethodPost, path, nil, query); err != nil {
-			return nil, err
-		}
 	}
-	return json.Marshal(map[string]any{"rows": all})
 }
 
 // metricsTable shows one line per row, oldest first, with Google's own
@@ -341,25 +352,36 @@ func metricsTable(rows []play.MetricsRow, dimensions, metrics []string) *output.
 	return t
 }
 
-// parseLimit reads a limit flag such as --fail-above: a plain number in the
-// metric's own unit, or a percentage.
-func parseLimit(flag, s string) (limit float64, ok bool, err error) {
-	if s == "" {
-		return 0, false, nil
+// Compare Google's decimal values exactly. In float64, 0.47 / 100 is
+// slightly less than 0.0047 and would trigger a halt at the limit.
+func metricNumber(s string) (*big.Rat, bool) {
+	// Keep the accepted numeric syntax and range (no fractions like 1/2).
+	// Rat rejects NaN and infinities and parses the original decimal.
+	if _, err := strconv.ParseFloat(s, 64); err != nil {
+		return nil, false
+	}
+	return new(big.Rat).SetString(s)
+}
+
+// parseLimit reads a limit flag in the metric's own unit or as a percentage.
+// An explicit empty value must not disable a check.
+func parseLimit(cmd *cobra.Command, flag, s string) (*big.Rat, error) {
+	if !cmd.Flags().Changed(flag) {
+		return nil, nil
 	}
 	number, percent := strings.CutSuffix(strings.TrimSpace(s), "%")
-	limit, err = strconv.ParseFloat(strings.TrimSpace(number), 64)
-	if err != nil || limit < 0 {
-		return 0, false, usagef("--%s %q is not a limit; want a number such as 0.0109, or a percentage such as 1.09%%", flag, s)
+	limit, ok := metricNumber(strings.TrimSpace(number))
+	if !ok || limit.Sign() < 0 {
+		return nil, usagef("--%s %q is invalid. Give a nonnegative number such as 0.0109 or a percentage such as 1.09%%", flag, s)
 	}
 	if percent {
-		limit /= 100
+		limit.Quo(limit, big.NewRat(100, 1))
 	}
-	return limit, true, nil
+	return limit, nil
 }
 
 // checkLimit compares the newest rows' value of metric with the limit.
-func checkLimit(rows []play.MetricsRow, metric string, limit float64, asGiven string) error {
+func checkLimit(rows []play.MetricsRow, metric string, limit *big.Rat, asGiven string) error {
 	var newest string
 	for _, r := range rows {
 		if _, ok := r.Metric(metric); ok && r.StartTime.String() > newest {
@@ -375,11 +397,11 @@ func checkLimit(rows []play.MetricsRow, metric string, limit float64, asGiven st
 		if !ok || r.StartTime.String() != newest {
 			continue
 		}
-		value, err := strconv.ParseFloat(raw, 64)
-		if err != nil {
-			return fmt.Errorf("Google Play sent %s = %q, which is not a number", metric, raw)
+		value, ok := metricNumber(raw)
+		if !ok {
+			return fmt.Errorf("Google Play sent %s = %q, which is not a finite number", metric, raw)
 		}
-		if value > limit {
+		if value.Cmp(limit) > 0 {
 			where := ""
 			for _, d := range r.Dimensions {
 				where += fmt.Sprintf(", %s %s", d.Dimension, r.Dimension(d.Dimension))

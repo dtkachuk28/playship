@@ -129,6 +129,12 @@ func validStatus(s string) bool {
 	return false
 }
 
+// ValidRolloutFraction tests the open interval required by TrackRelease.
+// Both comparisons must hold, which also rejects NaN.
+func ValidRolloutFraction(fraction float64) bool {
+	return fraction > 0 && fraction < 1
+}
+
 // checkFraction enforces: 0 < fraction < 1, only for inProgress or halted
 // releases, and required for inProgress.
 func checkFraction(status string, fraction float64) error {
@@ -138,7 +144,7 @@ func checkFraction(status string, fraction float64) error {
 		}
 		return nil
 	}
-	if fraction <= 0 || fraction >= 1 {
+	if !ValidRolloutFraction(fraction) {
 		return fmt.Errorf("rollout fraction must be greater than 0 and less than 1, got %v (use status completed for a full rollout)", fraction)
 	}
 	if status != StatusInProgress && status != StatusHalted {

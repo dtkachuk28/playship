@@ -215,6 +215,17 @@ func TestVitalsPaginate(t *testing.T) {
 	}
 }
 
+func TestVitalsPaginateDoesNotPrintPartialResults(t *testing.T) {
+	f, srv := vitalsServer(t)
+	f.then(crashQuery, 200, `{"rows":[`+crashRow(1, "0.0042")+`],"nextPageToken":"p2"}`)
+	f.on(crashQuery, 503, `{"error":{"message":"Try again"}}`)
+	res := run(t, srv, "vitals", "crashes", "--paginate")
+	if res.code != ExitAPI || res.stdout != "" {
+		t.Errorf("exit %d, stdout %q, stderr %q", res.code, res.stdout, res.stderr)
+	}
+	f.assertCalls("GET "+crashSet, crashQuery, crashQuery)
+}
+
 func TestVitalsFailAbove(t *testing.T) {
 	rows := `{"rows":[` + crashRow(1, "0.0150") + `,` + strings.Replace(crashRow(30, "0.0500"), `"month":12`, `"month":11`, 1) + `]}`
 	tests := []struct {
@@ -230,7 +241,10 @@ func TestVitalsFailAbove(t *testing.T) {
 		// Only the newest day is judged: November 30 was 5%, December 1 is 1.5%.
 		{name: "an older day above the limit does not fail", rows: rows, limit: "2%", code: ExitOK},
 		{name: "equal is not above", rows: rows, limit: "1.5%", code: ExitOK},
+		{name: "equal decimal percent", rows: `{"rows":[` + crashRow(1, "0.0047") + `]}`, limit: "0.47%", code: ExitOK},
+		{name: "just above the limit", rows: `{"rows":[` + crashRow(1, "0.0047000000000000001") + `]}`, limit: "0.0047", code: ExitThreshold},
 		{name: "no data is not a pass", rows: `{}`, limit: "1.09%", code: ExitError, stderr: "could not be checked"},
+		{name: "invalid rate is not a pass", rows: `{"rows":[` + crashRow(1, "NaN") + `]}`, limit: "1%", code: ExitError, stderr: "NaN"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -271,6 +285,9 @@ func TestVitalsUsageErrorsMakeNoRequests(t *testing.T) {
 		"bad to":                 {"vitals", "crashes", "--to", "12/01/2026"},
 		"bad limit":              {"vitals", "crashes", "--fail-above", "low"},
 		"negative limit":         {"vitals", "crashes", "--fail-above", "-1"},
+		"empty limit":            {"vitals", "crashes", "--fail-above="},
+		"NaN limit":              {"vitals", "crashes", "--fail-above", "NaN"},
+		"infinite limit":         {"vitals", "crashes", "--fail-above", "+Inf%"},
 		"bad version code":       {"vitals", "crashes", "--version-code", "42 OR apiLevel = 1"},
 		"paginate with token":    {"vitals", "crashes", "--paginate", "--page-token", "p2"},
 		"hourly on a daily set":  {"vitals", "slow-starts", "--hourly"},

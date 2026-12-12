@@ -351,6 +351,10 @@ func TestUsageErrorsMakeNoRequests(t *testing.T) {
 		{"wrong extension", []string{"publish", "--aab", "app.zip", "--track", "internal", "--confirm"}, ".aab"},
 		{"both artifacts", []string{"publish", "--aab", aab, "--apk", "a.apk", "--track", "internal", "--confirm"}, "not both"},
 		{"missing track", []string{"publish", "--aab", aab, "--confirm"}, "--track is required"},
+		{"zero rollout on publish", []string{"publish", "--aab", aab, "--track", "production", "--rollout", "0", "--confirm"}, "--rollout"},
+		{"zero rollout on create", []string{"releases", "create", "--track", "production", "--version-code", "42", "--rollout=0", "--confirm"}, "--rollout"},
+		{"zero rollout on promote", []string{"releases", "promote", "--from", "internal", "--to", "production", "--rollout", "-0", "--dry-run"}, "--rollout"},
+		{"NaN rollout", []string{"publish", "--aab", aab, "--track", "production", "--rollout", "NaN", "--confirm"}, "less than 1"},
 		{"rollout too high", []string{"publish", "--aab", aab, "--track", "production", "--rollout", "1", "--confirm"}, "less than 1"},
 		{"fraction with completed", []string{"publish", "--aab", aab, "--track", "production", "--rollout", "0.5", "--status", "completed", "--confirm"}, "inProgress or halted"},
 		{"bad notes", []string{"publish", "--aab", aab, "--track", "internal", "--notes", "no-separator", "--confirm"}, "language=text"},
@@ -359,9 +363,15 @@ func TestUsageErrorsMakeNoRequests(t *testing.T) {
 		{"unknown subcommand", []string{"tracks", "lst"}, "unknown command"},
 		{"positional argument", []string{"tracks", "list", "extra"}, "takes no positional arguments"},
 		{"bad output format", []string{"version", "--output", "yaml"}, "unknown output format"},
+		{"bad output on publish", []string{"publish", "--aab", aab, "--track", "production", "--confirm", "--output", "yaml"}, "unknown output format"},
+		{"empty output on commit", []string{"edits", "commit", "e1", "--confirm", "--output="}, "unknown output format"},
+		{"bad output on immediate change", []string{"-o", "yaml", "reviews", "reply", "--review-id", "r1", "--text", "Thanks", "--confirm"}, "unknown output format"},
 		{"same tracks", []string{"releases", "promote", "--from", "beta", "--to", "beta", "--confirm"}, "different tracks"},
+		{"NaN fraction", []string{"releases", "rollout", "--track", "production", "--fraction", "NaN", "--confirm"}, "less than 1"},
+		{"NaN resume", []string{"releases", "resume", "--track", "production", "--fraction", "NaN", "--confirm"}, "less than 1"},
 		{"resume fraction out of range", []string{"releases", "resume", "--track", "production", "--fraction", "1.5", "--confirm"}, "less than 1"},
 		{"missing notes dir", []string{"publish", "--aab", aab, "--track", "internal", "--notes-dir", "does-not-exist", "--confirm"}, "--notes-dir"},
+		{"empty notes path", []string{"publish", "--aab", aab, "--track", "internal", "--notes-dir=", "--confirm"}, "--notes-dir"},
 		{"query in api path", []string{"api", "GET", "applications/{package}/reviews?maxResults=5"}, "--query"},
 		{"unknown profile", []string{"tracks", "list", "--profile", "wrok"}, `profile "wrok" not found`},
 	}
@@ -380,6 +390,23 @@ func TestUsageErrorsMakeNoRequests(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestOutputFormatValidatedBeforeCommit(t *testing.T) {
+	f, srv := newFakePlay(t)
+	s := newSession(t, srv)
+	s.extraEnv = map[string]string{EnvOutput: "yaml", EnvPackage: testPkg, auth.EnvAccessToken: "test-token"}
+	args := []string{"edits", "commit", "e1", "--confirm"}
+	if res := s.run(args...); res.code != ExitUsage || !strings.Contains(res.stderr, "unknown output format") {
+		t.Errorf("invalid environment format: exit %d, stderr %q", res.code, res.stderr)
+	}
+	f.assertCalls()
+
+	// An explicit format still overrides the environment.
+	if res := s.run(append(args, "-o", "JSON")...); res.code != ExitOK || res.stdout != "{\"id\":\"e1\"}\n" {
+		t.Errorf("valid override: exit %d, stdout %q, stderr %q", res.code, res.stdout, res.stderr)
+	}
+	f.assertCalls("POST " + editPath + ":commit")
 }
 
 func TestReadCommandsUseATemporaryEdit(t *testing.T) {

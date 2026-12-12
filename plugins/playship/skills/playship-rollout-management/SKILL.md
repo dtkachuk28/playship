@@ -99,7 +99,8 @@ playship releases watch --track production --crash-rate-above 1.09% --anr-rate-a
 playship releases watch --track production --crash-rate-above 1.09% --min-users 500 --duration 48h --halt --confirm
 ```
 
-- Exit 0: every limit was checked and none exceeded. Exit 7: a limit was exceeded (and halted, with `--halt`). Exit 1: no data, or too few users, for the whole watch; that is not a pass.
+- Exit 0 means every limit was checked and none exceeded. Exit 7 means a rate exceeded its limit. Check the result to distinguish a reported breach, a validated halt and an applied halt. Exit 1 can mean there was never enough data to check a limit.
+- Use `--version-code` when monitoring a specific build. The watch checks each new hour and stops at the first breach. If the release status or version codes change before a halt, inspect the track again before suggesting further action.
 - `--halt --confirm` halts a live release without asking again, so it needs the same agreement from the user as `releases halt --confirm`: the track, the limits and the duration. `--halt --dry-run` rehearses the whole flow without changing anything.
 - Suggest `--min-users` (a few hundred or more) so a handful of users cannot trip the halt.
 

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"os"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -62,17 +61,11 @@ func (f *releaseFlags) register(cmd *cobra.Command) {
 	fl.IntVar(&f.priority, "priority", 0, "in-app update priority, 0 to 5")
 }
 
-// preflight validates the release flags before any network call. The version
-// codes are not known yet, so the notes directory is only checked to exist:
-// which files apply depends on the version code.
+// preflight checks everything that can be validated without a version code.
 func (f *releaseFlags) preflight(cmd *cobra.Command) error {
 	if f.notesDir != "" {
-		info, err := os.Stat(f.notesDir)
-		if err != nil {
+		if err := metadata.CheckReleaseNotes(f.notesDir); err != nil {
 			return usagef("cannot read --notes-dir: %v", err)
-		}
-		if !info.IsDir() {
-			return usagef("--notes-dir %s is not a directory", f.notesDir)
 		}
 	}
 	_, err := f.build(cmd, []string{"1"}, false)
@@ -85,6 +78,14 @@ func (f *releaseFlags) spec(cmd *cobra.Command, versionCodes []string) (play.Rel
 }
 
 func (f *releaseFlags) build(cmd *cobra.Command, versionCodes []string, readNotesDir bool) (play.ReleaseSpec, error) {
+	if cmd.Flags().Changed("notes-dir") && f.notesDir == "" {
+		return play.ReleaseSpec{}, usagef("--notes-dir needs a directory path")
+	}
+	// ReleaseSpec uses zero for an omitted fraction, which defaults to a
+	// full release. An explicit zero must never take that path.
+	if cmd.Flags().Changed("rollout") && !play.ValidRolloutFraction(f.rollout) {
+		return play.ReleaseSpec{}, usagef("--rollout must be greater than 0 and less than 1. For a draft, omit --rollout and use --status draft")
+	}
 	spec := play.ReleaseSpec{
 		Name:         f.name,
 		VersionCodes: versionCodes,
@@ -401,7 +402,7 @@ func newReleasesRolloutCmd(a *app) *cobra.Command {
 		Example: "  playship releases rollout --track production --fraction 0.5 --confirm",
 		Args:    noArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if fraction <= 0 || fraction >= 1 {
+			if !play.ValidRolloutFraction(fraction) {
 				return usagef("--fraction must be greater than 0 and less than 1; use `playship releases complete` for a full rollout")
 			}
 			return a.changeRelease(cmd, flags, track, versionCode, []string{play.StatusInProgress}, func(rel play.Object) error {
@@ -446,7 +447,7 @@ resumes for all users.`,
 		Example: "  playship releases resume --track production --confirm",
 		Args:    noArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if cmd.Flags().Changed("fraction") && (fraction <= 0 || fraction >= 1) {
+			if cmd.Flags().Changed("fraction") && !play.ValidRolloutFraction(fraction) {
 				return usagef("--fraction must be greater than 0 and less than 1")
 			}
 			return a.changeRelease(cmd, flags, track, versionCode, []string{play.StatusHalted}, func(rel play.Object) error {
