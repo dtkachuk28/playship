@@ -114,22 +114,31 @@ func AppPath(pkg string, segs ...string) string {
 
 // CheckAppAccess confirms the credentials can read the app, without opening
 // an edit and without spending the small quota for listing releases. It
-// lists device tier configs, a read that returns an empty object for most
-// apps and counts against the general publishing quota.
+// lists device tier configs, a read that counts against the general
+// publishing quota.
 func (c *Client) CheckAppAccess(ctx context.Context, pkg string) error {
-	return c.checkReadAccess(ctx, AppPath(pkg, "deviceTierConfigs"), url.Values{"pageSize": {"1"}})
+	raw, err := c.Do(ctx, http.MethodGet, AppPath(pkg, "deviceTierConfigs"), url.Values{"pageSize": {"1"}}, nil)
+	if err != nil {
+		return err
+	}
+	// A successful empty list can have no body. Interpret it like the
+	// empty object used for a list with no device tier configurations.
+	if len(bytes.TrimSpace(raw)) == 0 {
+		return nil
+	}
+	return validateAccessResponse(raw)
 }
 
 // CheckVitalsAccess reads metric set metadata without querying any rows.
 func (c *Client) CheckVitalsAccess(ctx context.Context, pkg string) error {
-	return c.checkReadAccess(ctx, ReportingAppPath(pkg, CrashRate.Resource), nil)
-}
-
-func (c *Client) checkReadAccess(ctx context.Context, path string, query url.Values) error {
-	raw, err := c.Do(ctx, http.MethodGet, path, query, nil)
+	raw, err := c.Do(ctx, http.MethodGet, ReportingAppPath(pkg, CrashRate.Resource), nil, nil)
 	if err != nil {
 		return err
 	}
+	return validateAccessResponse(raw)
+}
+
+func validateAccessResponse(raw json.RawMessage) error {
 	// An empty object is normal. A proxy's HTML login page or an error
 	// envelope with a 200 status is not evidence of access.
 	var obj map[string]json.RawMessage
