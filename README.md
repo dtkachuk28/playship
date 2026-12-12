@@ -43,7 +43,7 @@ Set `PLAYSHIP_VERSION` to pin a version and `PLAYSHIP_INSTALL_DIR` to choose the
 **GitHub Actions.** One step installs it in a workflow; see [docs/CI.md](docs/CI.md):
 
 ```yaml
-- uses: dtkachuk28/playship@v0.15.1
+- uses: dtkachuk28/playship@v0.15.2
 ```
 
 **Manual download.** The [latest release](https://github.com/dtkachuk28/playship/releases/latest) has archives for macOS, Linux and Windows, each for `amd64` and `arm64`. Compare the SHA-256 checksum for your archive with its entry in `checksums.txt` before extracting it.
