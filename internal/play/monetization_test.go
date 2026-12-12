@@ -69,7 +69,7 @@ func TestDecodeResourceKeepsNumbers(t *testing.T) {
 	if string(got) != `{"big":12345678901234567890,"price":{"nanos":990000000,"units":"4"}}` {
 		t.Errorf("round trip = %s", got)
 	}
-	for _, bad := range []string{``, `[]`, `null`, `{} {}`, `{"a":`} {
+	for _, bad := range []string{``, `[]`, `null`, `{} {}`, `{"a":`, `{}]`, `{}}`} {
 		if _, err := DecodeResource([]byte(bad)); err == nil {
 			t.Errorf("DecodeResource(%q) must fail", bad)
 		}

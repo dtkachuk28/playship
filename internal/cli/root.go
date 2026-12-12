@@ -230,6 +230,7 @@ Get started:
 		newApksCmd(a),
 		newExpansionFilesCmd(a),
 		newGeneratedAPKsCmd(a),
+		newSystemAPKsCmd(a),
 		newDeviceTierConfigsCmd(a),
 		newAppRecoveryCmd(a),
 		newDataSafetyCmd(a),

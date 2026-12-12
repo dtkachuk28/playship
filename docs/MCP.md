@@ -92,6 +92,7 @@ Omit optional arguments to use their defaults. Send a version list with at least
 | Account | `auth_status`, `doctor`, `users_list` |
 | Reports | `reports_list` |
 | Releases, read | `tracks_list`, `tracks_availability`, `releases_status`, `releases_next_version_code`, `bundles_list`, `generated_apks_list` |
+| System APKs, read | `system_apks_list`, `system_apks_get`. Pass `version_code` and, for `get`, `variant_id` as decimal strings. Use the CLI for file downloads and creation. |
 | Releases, change | `publish`, `releases_create`, `releases_promote`, `releases_rollout`, `releases_halt`, `releases_resume`, `releases_complete` |
 | Store listing, read | `listings_list`, `listings_get`, `details_get`, `images_list` |
 | Store listing, change | `listings_update`, `images_upload`, `metadata_push` |

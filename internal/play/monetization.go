@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"regexp"
 	"sort"
@@ -111,8 +112,10 @@ func DecodeResource(data []byte) (Object, error) {
 	if obj == nil {
 		return nil, fmt.Errorf("want a JSON object")
 	}
-	if dec.More() {
-		return nil, fmt.Errorf("more than one JSON value")
+	// More reports false at a closing bracket even at the top level.
+	// Only whitespace may follow a complete input resource.
+	if err := dec.Decode(new(json.RawMessage)); err != io.EOF {
+		return nil, fmt.Errorf("unexpected data after the JSON object")
 	}
 	return obj, nil
 }

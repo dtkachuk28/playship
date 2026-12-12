@@ -149,67 +149,15 @@ download leaves the previous file intact.`,
 			if universal == (downloadID != "") {
 				return usagef("say which APK to download: --download-id <id> (from \"playship generated-apks list\") or --universal")
 			}
-			if strings.TrimSpace(out) == "" {
-				return usagef("--out is required: the file to save the APK as")
-			}
-			dir, name := filepath.Split(out)
-			if name == "" || name == "." || name == ".." {
-				return usagef("--out %q is not a file name", out)
-			}
-			if dir == "" {
-				dir = "."
-			}
-			if info, err := os.Stat(dir); err != nil || !info.IsDir() {
-				return usagef("--out: directory %q does not exist", dir)
-			}
-			root, err := os.OpenRoot(dir)
-			if err != nil {
-				return usagef("--out: %v", err)
-			}
-			defer root.Close()
-			if info, err := root.Lstat(name); err == nil {
-				if !info.Mode().IsRegular() && info.Mode()&os.ModeSymlink == 0 {
-					return usagef("--out %q is not a regular file or symlink", out)
+			return a.downloadAPK(cmd, out, func(c *play.Client, pkg string) (string, play.Object, error) {
+				if universal {
+					if downloadID, err = universalDownloadID(cmd, c, pkg, code); err != nil {
+						return "", nil, err
+					}
 				}
-			} else if !os.IsNotExist(err) {
-				return usagef("--out: %v", err)
-			}
-			pkg, err := a.packageName()
-			if err != nil {
-				return err
-			}
-			file, err := newPrivateFile(root)
-			if err != nil {
-				return fmt.Errorf("save %s: %w", out, err)
-			}
-			defer file.discard()
-			c, err := a.api(cmd.Context())
-			if err != nil {
-				return err
-			}
-			if universal {
-				if downloadID, err = universalDownloadID(cmd, c, pkg, code); err != nil {
-					return err
-				}
-			}
-			a.notef("Downloading %s...", out)
-			path := play.AppPath(pkg, "generatedApks", code, "downloads", downloadID+":download")
-			n, err := c.Download(cmd.Context(), path, file)
-			if err != nil {
-				return err
-			}
-			if err := checkAPKDownload(file.File); err != nil {
-				return err
-			}
-			if err := file.install(name); err != nil {
-				return fmt.Errorf("save %s: %w", out, err)
-			}
-			return a.printValue(map[string]any{
-				"versionCode": versionCode,
-				"downloadId":  downloadID,
-				"path":        out,
-				"bytes":       n,
-			}, nil)
+				path := play.AppPath(pkg, "generatedApks", code, "downloads", downloadID+":download")
+				return path, play.Object{"versionCode": versionCode, "downloadId": downloadID}, nil
+			})
 		},
 	}
 	cmd.Flags().IntVar(&versionCode, "version-code", 0, "version code of the app bundle")
@@ -217,6 +165,67 @@ download leaves the previous file intact.`,
 	cmd.Flags().BoolVar(&universal, "universal", false, "download the universal APK")
 	cmd.Flags().StringVar(&out, "out", "", "file to save the APK as")
 	return cmd
+}
+
+// downloadAPK checks the destination before any API calls, including
+// resolving a universal APK's download ID. Both APK services use the
+// same private file and replacement checks.
+func (a *app) downloadAPK(cmd *cobra.Command, out string, resolve func(*play.Client, string) (string, play.Object, error)) error {
+	if strings.TrimSpace(out) == "" {
+		return usagef("--out is required: the file to save the APK as")
+	}
+	dir, name := filepath.Split(out)
+	if name == "" || name == "." || name == ".." {
+		return usagef("--out %q is not a file name", out)
+	}
+	if dir == "" {
+		dir = "."
+	}
+	if info, err := os.Stat(dir); err != nil || !info.IsDir() {
+		return usagef("--out: directory %q does not exist", dir)
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return usagef("--out: %v", err)
+	}
+	defer root.Close()
+	if info, err := root.Lstat(name); err == nil {
+		if !info.Mode().IsRegular() && info.Mode()&os.ModeSymlink == 0 {
+			return usagef("--out %q is not a regular file or symlink", out)
+		}
+	} else if !os.IsNotExist(err) {
+		return usagef("--out: %v", err)
+	}
+	pkg, err := a.packageName()
+	if err != nil {
+		return err
+	}
+	file, err := newPrivateFile(root)
+	if err != nil {
+		return fmt.Errorf("save %s: %w", out, err)
+	}
+	defer file.discard()
+	c, err := a.api(cmd.Context())
+	if err != nil {
+		return err
+	}
+	path, result, err := resolve(c, pkg)
+	if err != nil {
+		return err
+	}
+	a.notef("Downloading %s...", out)
+	n, err := c.Download(cmd.Context(), path, file)
+	if err != nil {
+		return err
+	}
+	if err := checkAPKDownload(file.File); err != nil {
+		return err
+	}
+	if err := file.install(name); err != nil {
+		return fmt.Errorf("save %s: %w", out, err)
+	}
+	result["path"], result["bytes"] = out, n
+	return a.printValue(result, nil)
 }
 
 // Proxies sometimes answer with a sign-in page or a JSON error and

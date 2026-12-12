@@ -321,6 +321,7 @@ func TestMutationsNeedConfirmation(t *testing.T) {
 		{"expansion-files", "upload", "--version-code", "42", "--file", aab},
 		{"expansion-files", "reference", "--version-code", "43", "--from-version-code", "42"},
 		{"device-tier-configs", "create", "--file", writeFile(t, "tiers.json", "{}")},
+		{"system-apks", "create", "--version-code", "42", "--file", writeFile(t, "variant.json", variantJSON)},
 		{"app-recovery", "deploy", "--recovery-id", "9"},
 		{"data-safety", "update", "--file", writeFile(t, "data_safety.csv", "a,b\n")},
 		{"catalog", "push", "--dir", t.TempDir()},

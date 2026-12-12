@@ -151,6 +151,11 @@ Every command also documents itself: `playship <command> --help`.
     - [`playship subscriptions offers get`](#playship-subscriptions-offers-get): Show one offer
     - [`playship subscriptions offers update`](#playship-subscriptions-offers-update): Update an offer from a JSON file
   - [`playship subscriptions update`](#playship-subscriptions-update): Update a subscription from a JSON file
+- [`playship system-apks`](#playship-system-apks): Manage APK variants for Android system images
+  - [`playship system-apks create`](#playship-system-apks-create): Create a system APK variant from a JSON file
+  - [`playship system-apks download`](#playship-system-apks-download): Save a previously created system APK to a file
+  - [`playship system-apks get`](#playship-system-apks-get): Show one system APK variant and its device specification
+  - [`playship system-apks list`](#playship-system-apks-list): List system APK variants for an uploaded bundle
 - [`playship testers`](#playship-testers): Manage the Google Groups that can test a track
   - [`playship testers get`](#playship-testers-get): Show the tester groups of a track
   - [`playship testers update`](#playship-testers-update): Set the tester groups of a track
@@ -3099,6 +3104,108 @@ playship subscriptions update --file premium.json --update-mask listings --confi
 | `--product-id string` | subscription product ID (default: the file's productId) |
 | `--regions-version string` | version of Google's list of regions, e.g. 2026/01 (default: ask Google for the current one) |
 | `--update-mask string` | comma-separated fields to write (default: the fields present in the file) |
+
+### playship system-apks
+
+Manage APKs for preinstallation in an Android system image. Each variant
+comes from an uploaded app bundle and a device specification. Google Play
+assigns a variant ID when you create one.
+
+Use "playship generated-apks" for the APKs Google Play generates for
+ordinary app distribution. Neither group needs an edit.
+
+### playship system-apks create
+
+Create a system APK from an uploaded app bundle. Supply a Variant JSON
+object with a deviceSpec and optional options. For example:
+
+  {
+    "deviceSpec": {
+      "supportedAbis": ["arm64-v8a", "armeabi-v7a"],
+      "supportedLocales": ["en-US"],
+      "screenDensity": 420
+    },
+    "options": {"uncompressedNativeLibraries": true}
+  }
+
+You can reuse JSON from "system-apks get". The output-only variantId
+is ignored. Check the device settings and signing option before creating
+the variant. The request takes effect immediately and has no dry run.
+
+```
+playship system-apks create [flags]
+```
+
+Examples:
+
+```bash
+playship system-apks create --version-code 42 --file variant.json --confirm
+```
+
+| Flag | Description |
+| --- | --- |
+| `--confirm` | create the system APK variant |
+| `--file string` | Variant JSON file, or - for standard input |
+| `--version-code string` | version code of the uploaded app bundle |
+
+### playship system-apks download
+
+Download a system APK by variant ID. The APK streams to a private
+temporary file beside --out. Only a complete download replaces the
+destination.
+
+```
+playship system-apks download [flags]
+```
+
+Examples:
+
+```bash
+playship system-apks download --version-code 42 --variant-id 7 --out system.apk
+```
+
+| Flag | Description |
+| --- | --- |
+| `--out string` | file to save the APK as |
+| `--variant-id string` | system APK variant ID from system-apks list |
+| `--version-code string` | version code of the uploaded app bundle |
+
+### playship system-apks get
+
+Show one system APK variant and its device specification
+
+```
+playship system-apks get [flags]
+```
+
+Examples:
+
+```bash
+playship system-apks get --version-code 42 --variant-id 7
+```
+
+| Flag | Description |
+| --- | --- |
+| `--variant-id string` | system APK variant ID from system-apks list |
+| `--version-code string` | version code of the uploaded app bundle |
+
+### playship system-apks list
+
+List system APK variants for an uploaded bundle
+
+```
+playship system-apks list [flags]
+```
+
+Examples:
+
+```bash
+playship system-apks list --version-code 42
+```
+
+| Flag | Description |
+| --- | --- |
+| `--version-code string` | version code of the uploaded app bundle |
 
 ### playship testers
 
