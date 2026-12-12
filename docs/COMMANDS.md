@@ -412,15 +412,18 @@ playship auth list
 ### playship auth login
 
 Save a named profile that tells playship where a service account key is.
-The saved profile becomes the default.
+The saved profile becomes the default. When replacing an existing
+profile, its policy stays in force unless you pass --policy.
+Use --name to choose the profile to save. An explicit --profile must
+agree with that name.
 
 There are three ways to keep the key:
 
   --service-account FILE              record the file's path; the file stays
                                       where it is
   --service-account FILE --keychain   copy the key into the system keychain
-                                      (macOS); the file is then no longer
-                                      needed and you can delete it
+                                      (macOS, Windows or Linux). You can
+                                      then delete the file.
   --key-command COMMAND               run COMMAND each time and read the key
                                       from its output, for password managers
 
@@ -436,7 +439,7 @@ account can read that app.
                  releasing, promoting, rolling out, halting or
                  completing there, even as a dry run. Other changes,
                  such as the store listing or prices, are allowed.
-  full           everything (the default)
+  full           everything (the default for a new profile)
 
 The PLAYSHIP_POLICY environment variable sets the same limit for a shell or
 a CI job. The stricter of the two applies, and no flag can loosen either.
@@ -459,13 +462,17 @@ playship auth login --name client-a --service-account ./client-a.json
 | `--key-command string` | shell command that prints the key file's content, raw or base64 |
 | `--keychain` | store the key in the system keychain instead of recording the file path (macOS Keychain, Windows Credential Manager, or the Linux Secret Service) |
 | `--name string` | profile name |
-| `--policy string` | limit what this profile may do: full (default), no-production, dry-run or read-only |
+| `--policy string` | limit what this profile may do: full (new profiles), no-production, dry-run or read-only |
 | `--reports-bucket string` | the developer account's reports bucket, as a name or a gs:// URI, used by playship reports |
 | `--skip-validation` | save the profile without contacting Google |
 
 ### playship auth logout
 
-Remove a saved profile. A key stored in the keychain is deleted with it.
+Remove the default profile or choose another with --name. An explicit
+--profile must match the profile being removed. Use --all on its own
+to remove every profile.
+
+Keys stored in the keychain are removed after saving the profile changes.
 Key files are never deleted.
 
 ```

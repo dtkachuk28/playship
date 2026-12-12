@@ -7,6 +7,7 @@
 package config
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -47,7 +48,8 @@ type Config struct {
 	DefaultProfile string             `json:"default_profile,omitempty"`
 	Profiles       map[string]Profile `json:"profiles,omitempty"`
 
-	path string
+	path     string
+	original []byte
 }
 
 // Path returns the config file location.
@@ -92,6 +94,7 @@ func Load() (*Config, error) {
 	if err := json.Unmarshal(data, cfg); err != nil {
 		return nil, fmt.Errorf("parse config %s: %w", path, err)
 	}
+	cfg.original = data
 	if cfg.Profiles == nil {
 		cfg.Profiles = map[string]Profile{}
 	}
@@ -101,21 +104,107 @@ func Load() (*Config, error) {
 // FilePath returns the path this config was loaded from.
 func (c *Config) FilePath() string { return c.path }
 
-// Save writes the config with owner-only permissions.
+// CheckUnchanged catches edits made while a command was waiting for
+// credentials or a network response. This is not an interprocess lock.
+func (c *Config) CheckUnchanged() error {
+	data, err := os.ReadFile(c.path)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("recheck config: %w", err)
+	}
+	wasMissing := c.original == nil
+	if wasMissing != errors.Is(err, fs.ErrNotExist) || !bytes.Equal(c.original, data) {
+		return errors.New("config changed during this command. Check the saved profiles and retry")
+	}
+	return nil
+}
+
+// Follow a linked config instead of replacing the link. The final file
+// need not exist on the first save, so EvalSymlinks alone is insufficient.
+func saveTarget(path string) (string, error) {
+	for range 40 {
+		// Resolve directory links before interpreting .. in a relative
+		// target. Cleaning the path first can select an unrelated file.
+		dir, file := filepath.Split(path)
+		if dir != "" {
+			parent, err := filepath.EvalSymlinks(dir)
+			if err != nil {
+				return "", err
+			}
+			path = filepath.Join(parent, file)
+		}
+		info, err := os.Lstat(path)
+		if errors.Is(err, fs.ErrNotExist) {
+			return path, nil
+		}
+		if err != nil {
+			return "", err
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			target, err := os.Readlink(path)
+			if err != nil {
+				return "", err
+			}
+			if !filepath.IsAbs(target) {
+				parent, _ := filepath.Split(path)
+				target = parent + target // leave intermediate links and .. for EvalSymlinks
+			}
+			path = target
+			continue
+		}
+		if !info.Mode().IsRegular() {
+			return "", fmt.Errorf("config %s is not a regular file", path)
+		}
+		// Rename checks the parent directory, so explicitly respect a
+		// config the owner has marked read-only.
+		if info.Mode().Perm()&0o222 == 0 {
+			return "", fmt.Errorf("config %s is read-only", path)
+		}
+		return path, nil
+	}
+	return "", errors.New("too many symbolic links in config path")
+}
+
+// Save writes a private temporary file beside the config, then replaces
+// the old document only after the new one has been written and closed.
 func (c *Config) Save() error {
 	if c.path == "" {
 		return errors.New("config has no path")
 	}
-	if err := os.MkdirAll(filepath.Dir(c.path), 0o700); err != nil {
-		return fmt.Errorf("create config directory: %w", err)
+	if dir, _ := filepath.Split(c.path); dir != "" {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return fmt.Errorf("create config directory: %w", err)
+		}
 	}
 	data, err := json.MarshalIndent(c, "", "  ")
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(c.path, append(data, '\n'), 0o600); err != nil {
+	data = append(data, '\n')
+	path, err := saveTarget(c.path)
+	if err != nil {
+		return fmt.Errorf("resolve config: %w", err)
+	}
+	f, err := os.CreateTemp(filepath.Dir(path), ".playship-config-*")
+	if err != nil {
+		return fmt.Errorf("create temporary config: %w", err)
+	}
+	defer os.Remove(f.Name())
+	if _, err = f.Write(data); err == nil {
+		err = f.Sync()
+	}
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
 		return fmt.Errorf("write config: %w", err)
 	}
+	if err := c.CheckUnchanged(); err != nil {
+		return err
+	}
+	if err := os.Rename(f.Name(), path); err != nil {
+		return fmt.Errorf("replace config: %w", err)
+	}
+	c.original = data
 	return nil
 }
 

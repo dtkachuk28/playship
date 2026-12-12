@@ -56,6 +56,15 @@ func profileStorage(p config.Profile) string {
 	return storageFile
 }
 
+// The global --profile selects credentials. Do not silently change a
+// different profile when a command also has a --name target or default.
+func (a *app) checkProfileTarget(name string) error {
+	if a.profile != "" && a.profile != name {
+		return usagef("--profile conflicts with the profile this command would change. Use --name to select the intended profile")
+	}
+	return nil
+}
+
 func newAuthLoginCmd(a *app) *cobra.Command {
 	var name, keyCommand, policyName, reportsBucket string
 	var skipValidation, useKeychain bool
@@ -63,15 +72,18 @@ func newAuthLoginCmd(a *app) *cobra.Command {
 		Use:   "login",
 		Short: "Save a service account key as a profile",
 		Long: `Save a named profile that tells playship where a service account key is.
-The saved profile becomes the default.
+The saved profile becomes the default. When replacing an existing
+profile, its policy stays in force unless you pass --policy.
+Use --name to choose the profile to save. An explicit --profile must
+agree with that name.
 
 There are three ways to keep the key:
 
   --service-account FILE              record the file's path; the file stays
                                       where it is
   --service-account FILE --keychain   copy the key into the system keychain
-                                      (macOS); the file is then no longer
-                                      needed and you can delete it
+                                      (macOS, Windows or Linux). You can
+                                      then delete the file.
   --key-command COMMAND               run COMMAND each time and read the key
                                       from its output, for password managers
 
@@ -87,7 +99,7 @@ account can read that app.
                  releasing, promoting, rolling out, halting or
                  completing there, even as a dry run. Other changes,
                  such as the store listing or prices, are allowed.
-  full           everything (the default)
+  full           everything (the default for a new profile)
 
 The PLAYSHIP_POLICY environment variable sets the same limit for a shell or
 a CI job. The stricter of the two applies, and no flag can loosen either.`,
@@ -97,6 +109,9 @@ a CI job. The stricter of the two applies, and no flag can loosen either.`,
   playship auth login --name client-a --service-account ./client-a.json`,
 		Args: noArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if err := a.checkProfileTarget(name); err != nil {
+				return err
+			}
 			switch {
 			case keyCommand != "" && (a.serviceAccount != "" || useKeychain):
 				return usagef("--key-command cannot be combined with --service-account or --keychain")
@@ -107,6 +122,14 @@ a CI job. The stricter of the two applies, and no flag can loosen either.`,
 				if err := keychain.CheckAccount(name); err != nil {
 					return &usageError{msg: err.Error()}
 				}
+			}
+			cfg, err := a.config()
+			if err != nil {
+				return err
+			}
+			old, hadProfile := cfg.Profiles[name]
+			if hadProfile && !cmd.Flags().Changed("policy") {
+				policyName = old.Policy
 			}
 			profilePolicy, err := play.ParsePolicy(policyName)
 			if err != nil {
@@ -164,41 +187,30 @@ a CI job. The stricter of the two applies, and no flag can loosen either.`,
 				result["client_email"] = src.ClientEmail
 			}
 
-			cfg, err := a.config()
-			if err != nil {
-				return err
-			}
-			old, hadProfile := cfg.Profiles[name]
-
+			cfg.Set(name, profile)
+			cfg.DefaultProfile = name
 			if useKeychain {
 				// Store the key only once it is known to work.
 				var compact bytes.Buffer
 				if err := json.Compact(&compact, keyData); err != nil {
 					return usagef("%s: not valid JSON", keyPath)
 				}
-				err := a.keychain().Set(name, compact.Bytes())
+				err := saveKeychainProfile(cfg, a.keychain(), name, compact.Bytes())
 				if errors.Is(err, keychain.ErrUnsupported) {
 					return usagef("--keychain cannot be used here: %v. Use --key-command with your password manager, or a key file", err)
 				}
 				if err != nil {
 					return err
 				}
-			}
-
-			if hadProfile && old.Keychain && !profile.Keychain {
-				a.forgetKeychainItem(name)
-			}
-			cfg.Set(name, profile)
-			cfg.DefaultProfile = name
-			if err := cfg.Save(); err != nil {
-				// Without the profile nothing refers to a key stored just
-				// now, so take it out again. A key that replaced one an
-				// existing keychain profile uses stays, as that profile
-				// still reads it.
-				if useKeychain && !(hadProfile && old.Keychain) {
+			} else {
+				if err := cfg.Save(); err != nil {
+					return err
+				}
+				// Leave the old key available until the profile on disk no
+				// longer needs it.
+				if hadProfile && old.Keychain {
 					a.forgetKeychainItem(name)
 				}
-				return err
 			}
 			a.notef("Saved profile %q to %s", name, cfg.FilePath())
 			if useKeychain {
@@ -211,7 +223,7 @@ a CI job. The stricter of the two applies, and no flag can loosen either.`,
 	cmd.Flags().BoolVar(&useKeychain, "keychain", false, "store the key in the system keychain instead of recording the file path (macOS Keychain, Windows Credential Manager, or the Linux Secret Service)")
 	cmd.Flags().StringVar(&keyCommand, "key-command", "", "shell command that prints the key file's content, raw or base64")
 	cmd.Flags().BoolVar(&skipValidation, "skip-validation", false, "save the profile without contacting Google")
-	cmd.Flags().StringVar(&policyName, "policy", "", "limit what this profile may do: full (default), no-production, dry-run or read-only")
+	cmd.Flags().StringVar(&policyName, "policy", "", "limit what this profile may do: full (new profiles), no-production, dry-run or read-only")
 	cmd.Flags().StringVar(&reportsBucket, "reports-bucket", "", "the developer account's reports bucket, as a name or a gs:// URI, used by playship reports")
 	return cmd
 }
@@ -258,6 +270,9 @@ Nothing is sent to Google.`,
 			if name == "" {
 				name = cfg.DefaultProfile
 			}
+			if err := a.checkProfileTarget(name); err != nil {
+				return err
+			}
 			profile, ok := cfg.Profiles[name]
 			if !ok && name != "" {
 				return usagef("profile %q not found; run `playship auth list`", name)
@@ -300,6 +315,47 @@ func (a *app) validate(ctx context.Context, opts auth.Options, pkg string) (auth
 		return src, nil
 	}
 	return src, a.newClient(ctx, ts, os.Getenv(EnvBaseURL)).CheckAppAccess(ctx, pkg)
+}
+
+// Keep any previous key in memory until the profile has been saved. A
+// keychain that stores a key in parts can also fail midway through Set.
+func saveKeychainProfile(cfg *config.Config, store keychain.Store, name string, key []byte) error {
+	if err := cfg.CheckUnchanged(); err != nil {
+		return err
+	}
+	previous, err := store.Get(name)
+	hadKey := err == nil
+	if err != nil && !errors.Is(err, keychain.ErrNotFound) {
+		return err
+	}
+	if hadKey && bytes.Equal(previous, key) {
+		return cfg.Save()
+	}
+	if err = store.Set(name, key); err == nil {
+		err = cfg.Save()
+	}
+	if err == nil {
+		return nil
+	}
+
+	// Avoid overwriting an unchanged item or a different writer's key.
+	current, readErr := store.Get(name)
+	missing := errors.Is(readErr, keychain.ErrNotFound)
+	switch {
+	case missing && !hadKey, readErr == nil && hadKey && bytes.Equal(current, previous):
+		return err
+	case !missing && (readErr != nil || !bytes.Equal(current, key)):
+		return errors.Join(err, errors.New("could not verify the keychain item after the failed login"))
+	case hadKey:
+		if restoreErr := store.Set(name, previous); restoreErr != nil {
+			return errors.Join(err, errors.New("could not restore the previous keychain item"))
+		}
+	default:
+		if deleteErr := store.Delete(name); deleteErr != nil && !errors.Is(deleteErr, keychain.ErrNotFound) {
+			return errors.Join(err, errors.New("could not remove the new keychain item after the failed login"))
+		}
+	}
+	return err
 }
 
 // forgetKeychainItem removes a profile's key from the keychain. A missing
@@ -441,6 +497,9 @@ func newAuthUseCmd(a *app) *cobra.Command {
 			if name == "" {
 				return usagef("--name is required")
 			}
+			if err := a.checkProfileTarget(name); err != nil {
+				return err
+			}
 			cfg, err := a.config()
 			if err != nil {
 				return err
@@ -465,7 +524,11 @@ func newAuthLogoutCmd(a *app) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "logout",
 		Short: "Remove a saved profile",
-		Long: `Remove a saved profile. A key stored in the keychain is deleted with it.
+		Long: `Remove the default profile or choose another with --name. An explicit
+--profile must match the profile being removed. Use --all on its own
+to remove every profile.
+
+Keys stored in the keychain are removed after saving the profile changes.
 Key files are never deleted.`,
 		Args: noArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
@@ -475,25 +538,34 @@ Key files are never deleted.`,
 			}
 			var removed []string
 			switch {
+			case all && (name != "" || a.profile != ""):
+				return usagef("--all cannot be combined with --name or --profile")
 			case all:
 				removed = cfg.Names()
 			default:
 				if name == "" {
 					name = cfg.DefaultProfile
 				}
+				if err := a.checkProfileTarget(name); err != nil {
+					return err
+				}
 				if _, ok := cfg.Profiles[name]; !ok {
 					return usagef("no profile to remove; run `playship auth list`")
 				}
 				removed = []string{name}
 			}
+			var keychainItems []string
 			for _, n := range removed {
 				if cfg.Profiles[n].Keychain {
-					a.forgetKeychainItem(n)
+					keychainItems = append(keychainItems, n)
 				}
 				cfg.Remove(n)
 			}
 			if err := cfg.Save(); err != nil {
 				return err
+			}
+			for _, n := range keychainItems {
+				a.forgetKeychainItem(n)
 			}
 			return a.printValue(map[string]any{"removed": removed}, nil)
 		},
