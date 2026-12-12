@@ -72,6 +72,8 @@ The dry run uploads into a temporary edit, has Google Play validate it, and disc
 - Image types with no files on disk are left alone. To delete all images of a type, use `playship images delete --language <lang> --type <type> --all`.
 - Languages on Google Play with no directory are left alone.
 
+If playship cannot read a remote listing or compare an image hash, stop and check the remote state. A push with `--edit` can leave changes staged if it fails, including a new language created before its images were checked. Inspect the edit before committing.
+
 When the dry run matches what the user expects and they agree:
 
 ```bash

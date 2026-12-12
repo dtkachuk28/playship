@@ -1545,7 +1545,7 @@ func TestMetadataPullImagesLeavesTheDirectoryAloneOnAFailedDownload(t *testing.T
 }
 
 func TestMetadataPullRejectsMalformedListingsBeforeWriting(t *testing.T) {
-	for _, reply := range []string{`{"error":{"code":502}}`, `{"listings":null}`, `{"listings":[{"language":"en-US","title":42}]}`, ""} {
+	for _, reply := range []string{`{"error":{"code":502}}`, `{"message":"not a list"}`, `{"listings":null}`, `{"listings":[{"language":"en-US","title":42}]}`, ""} {
 		f, srv := newFakePlay(t)
 		f.on("GET "+editPath+"/listings", 200, reply)
 		dir := t.TempDir()
@@ -1560,8 +1560,25 @@ func TestMetadataPullRejectsMalformedListingsBeforeWriting(t *testing.T) {
 	}
 }
 
+func TestMetadataPullCannotReplaceFilesWithUnverifiedImages(t *testing.T) {
+	f, srv := newFakePlay(t)
+	serveListing(f)
+	f.on("GET "+editPath+"/listings/en-US/icon", 200, `{"images":[{"url":"`+srv.URL+`/img/no-hash"}]}`)
+	f.on("GET /img/no-hash=s0", 200, iconC)
+	dir := t.TempDir()
+	writeImages(t, dir, map[string]string{"en-US/images/icon.png": "draft"})
+
+	res := run(t, srv, "metadata", "pull", "--dir", dir, "--images")
+	if res.code != ExitError || res.stdout != "" || !strings.Contains(res.stderr, "SHA-256") {
+		t.Errorf("unexpected result: %+v", res)
+	}
+	if got := listDir(t, dir); len(got) != 1 || got[0] != "en-US/images/icon.png" {
+		t.Errorf("files changed after missing hash: %v", got)
+	}
+}
+
 func TestMetadataPullInvalidImageListCannotClearFiles(t *testing.T) {
-	for _, reply := range []string{`null`, `{"error":{"message":"failed"}}`, `{"images":"invalid"}`, `{"images":null}`} {
+	for _, reply := range []string{`null`, `{"error":{"message":"failed"}}`, `{"message":"not a list"}`, `{"images":"invalid"}`, `{"images":null}`} {
 		f, srv := newFakePlay(t)
 		serveListing(f)
 		f.on("GET "+editPath+"/listings/en-US/icon", 200, reply)
@@ -1633,8 +1650,9 @@ func TestMetadataPushImages(t *testing.T) {
 		}
 		f.assertCalls(
 			"POST "+appPrefix+"/edits",
-			"GET "+shots, "DELETE "+shots, "POST /upload"+shots+"?uploadType=media", "POST /upload"+shots+"?uploadType=media",
-			"GET "+icon, "DELETE "+icon, "POST /upload"+icon+"?uploadType=media",
+			"GET "+shots, "GET "+icon,
+			"DELETE "+shots, "POST /upload"+shots+"?uploadType=media", "POST /upload"+shots+"?uploadType=media",
+			"DELETE "+icon, "POST /upload"+icon+"?uploadType=media",
 			"POST "+editPath+":validate", "DELETE "+editPath,
 		)
 		if got := f.bodies["POST /upload"+shots]; got != shotA {
