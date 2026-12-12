@@ -202,7 +202,7 @@ Get started:
 		SilenceUsage:      true,
 		SilenceErrors:     true,
 		Args:              cobra.ArbitraryArgs,
-		PersistentPreRunE: a.resolveOutput,
+		PersistentPreRunE: a.validateFlags,
 		RunE:              groupRun,
 	}
 	root.SetIn(streams.In)
@@ -482,8 +482,28 @@ func envBool(name string) bool {
 	return false
 }
 
+// A blank shell variable must not select the default account, app, edit
+// or release. Check before a command can use credentials or write files.
+func (a *app) validateFlags(cmd *cobra.Command, _ []string) error {
+	names := []string{"profile", "service-account", "edit", "track", "status"}
+	authCommand := cmd.Parent() != nil && cmd.Parent().Name() == "auth"
+	if authCommand {
+		names = append(names, "name", "policy", "key-command")
+	}
+	// auth update --package="" explicitly clears the saved package.
+	if !(authCommand && cmd.Name() == "update" && a.pkg == "") {
+		names = append(names, "package")
+	}
+	for _, name := range names {
+		if f := cmd.Flags().Lookup(name); f != nil && f.Changed && strings.TrimSpace(f.Value.String()) == "" {
+			return usagef("--%s cannot be blank", name)
+		}
+	}
+	return a.resolveOutput(cmd)
+}
+
 // Resolve the format before a command can commit a change or write files.
-func (a *app) resolveOutput(cmd *cobra.Command, _ []string) error {
+func (a *app) resolveOutput(cmd *cobra.Command) error {
 	if !cmd.Flags().Changed("output") {
 		a.format = os.Getenv(EnvOutput)
 		if a.format == "" {

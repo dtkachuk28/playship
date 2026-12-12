@@ -68,6 +68,9 @@ checks further apart; it does not fail.`,
   playship releases wait --track production --version-code 42 --until approved`,
 		Args: noArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if err := checkVersionSelector(cmd, versionCode); err != nil {
+				return err
+			}
 			if !contains(play.WaitTargets, until) {
 				return usagef("--until must be one of: %s", strings.Join(play.WaitTargets, ", "))
 			}

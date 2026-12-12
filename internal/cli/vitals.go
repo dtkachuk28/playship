@@ -179,7 +179,7 @@ command fails with exit code 1, because nothing could be checked.`
 			if err != nil {
 				return err
 			}
-			versions, err := play.VersionClause(versionCodes)
+			versions, err := play.VersionClause(versionCodeList(versionCodes))
 			if err != nil {
 				return usagef("--version-code: %v", err)
 			}
@@ -268,7 +268,7 @@ command fails with exit code 1, because nothing could be checked.`
 	}
 	fl.StringSliceVar(&metrics, "metric", nil, "metric to read (repeatable or comma-separated; default: see above)")
 	fl.StringSliceVar(&dimensions, "dimension", nil, "break the numbers down by a dimension, e.g. versionCode, countryCode, apiLevel, deviceModel (repeatable)")
-	fl.StringSliceVar(&versionCodes, "version-code", nil, "only count these version codes (repeatable)")
+	fl.StringArrayVar(&versionCodes, "version-code", nil, "only count these version codes (repeatable or comma-separated)")
 	fl.StringVar(&filter, "filter", "", "extra filter on dimensions, e.g. 'countryCode = US OR countryCode = CA'")
 	fl.StringVar(&userCohort, "user-cohort", "", "whose data to read: OS_PUBLIC (default), APP_TESTERS or OS_BETA")
 	fl.StringVar(&failAbove, "fail-above", "", "exit with code 7 if the first metric's newest value is above this, e.g. 1.09% or 0.0109")
@@ -428,7 +428,7 @@ type errorSearchFlags struct {
 func (f *errorSearchFlags) register(cmd *cobra.Command) {
 	fl := cmd.Flags()
 	fl.StringVar(&f.kind, "type", "", "only this kind of error: crash, anr or non-fatal")
-	fl.StringSliceVar(&f.versionCodes, "version-code", nil, "only errors in these version codes (repeatable)")
+	fl.StringArrayVar(&f.versionCodes, "version-code", nil, "only errors in these version codes (repeatable or comma-separated)")
 	fl.BoolVar(&f.perceived, "user-perceived", false, "only errors the user is likely to have noticed")
 	fl.StringVar(&f.filter, "filter", "", "extra filter, e.g. 'apiLevel = 34' or 'deviceBrand = \"Google\"'")
 	fl.IntVar(&f.days, "days", 0, "look back this many days (default: Google's own default, the last 24 hours)")
@@ -457,7 +457,7 @@ func (f *errorSearchFlags) query(cmd *cobra.Command, now time.Time, extra ...str
 	if f.perceived {
 		perceived = "isUserPerceived"
 	}
-	versions, err := play.VersionClause(f.versionCodes)
+	versions, err := play.VersionClause(versionCodeList(f.versionCodes))
 	if err != nil {
 		return nil, usagef("--version-code: %v", err)
 	}

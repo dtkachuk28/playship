@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -139,14 +140,27 @@ func (f *releaseFlags) releaseNotes(versionCodes []string, readNotesDir bool) ([
 	return notes, nil
 }
 
-// versionCodeList splits repeated and comma-separated --version-code values.
+// An omitted selector chooses the latest or active release. An explicitly
+// supplied selector must name a build, even when it came from a variable.
+func checkVersionSelector(cmd *cobra.Command, code string) error {
+	if !cmd.Flags().Changed("version-code") {
+		return nil
+	}
+	// Track and lifecycle responses are matched by their exact strings.
+	n, err := strconv.ParseInt(code, 10, 64)
+	if err != nil || n < 1 || strconv.FormatInt(n, 10) != code {
+		return usagef("--version-code must be a positive integer without signs or leading zeros")
+	}
+	return nil
+}
+
+// Use StringArray flags so pflag cannot discard an empty occurrence.
+// Keep empty entries for the caller's version code validation.
 func versionCodeList(values []string) []string {
 	var out []string
 	for _, v := range values {
 		for _, part := range strings.Split(v, ",") {
-			if part = strings.TrimSpace(part); part != "" {
-				out = append(out, part)
-			}
+			out = append(out, strings.TrimSpace(part))
 		}
 	}
 	return out
@@ -268,7 +282,7 @@ has. To upload a build and release it in one step, use "playship publish".`,
 		},
 	}
 	cmd.Flags().StringVar(&track, "track", "", "track identifier")
-	cmd.Flags().StringSliceVar(&versionCodes, "version-code", nil, "version code to include (repeatable or comma-separated)")
+	cmd.Flags().StringArrayVar(&versionCodes, "version-code", nil, "version code to include (repeatable or comma-separated)")
 	rf.register(cmd)
 	flags.register(cmd, true)
 	return cmd
@@ -290,11 +304,14 @@ over unless overridden. The source track is left unchanged.`,
 		Example: `  playship releases promote --from internal --to production --rollout 0.05 --confirm`,
 		Args:    noArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if from == "" || to == "" {
+			if strings.TrimSpace(from) == "" || strings.TrimSpace(to) == "" {
 				return usagef("--from and --to are required")
 			}
 			if from == to {
 				return usagef("--from and --to must be different tracks")
+			}
+			if err := checkVersionSelector(cmd, versionCode); err != nil {
+				return err
 			}
 			if err := a.checkTrackPolicy(to); err != nil {
 				return err
@@ -353,6 +370,9 @@ over unless overridden. The source track is left unchanged.`,
 // pick a release, change it, and send only that release back.
 func (a *app) changeRelease(cmd *cobra.Command, flags *editFlags, track, versionCode string, statuses []string, change func(play.Object) error) error {
 	if err := requireTrack(track); err != nil {
+		return err
+	}
+	if err := checkVersionSelector(cmd, versionCode); err != nil {
 		return err
 	}
 	if err := a.checkTrackPolicy(track); err != nil {

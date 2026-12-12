@@ -48,7 +48,7 @@ func toolNames(t *testing.T, cs *mcp.ClientSession) map[string]*mcp.Tool {
 }
 
 // call invokes a tool and returns the text of its result.
-func call(t *testing.T, cs *mcp.ClientSession, name string, args map[string]any) (text string, isError bool, res *mcp.CallToolResult) {
+func call(t *testing.T, cs *mcp.ClientSession, name string, args any) (text string, isError bool, res *mcp.CallToolResult) {
 	t.Helper()
 	res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: name, Arguments: args})
 	if err != nil {
@@ -229,6 +229,21 @@ func TestMCPImmediateToolNeedsConfirm(t *testing.T) {
 	f.assertBody("POST "+appPrefix+"/reviews/r1:reply", `{"replyText":"Thanks"}`)
 }
 
+func TestMCPArgumentObject(t *testing.T) {
+	f, srv := newFakePlay(t)
+	cs := mcpClient(t, srv, mcpOptions{})
+	f.on(releasesRoute, 200, `{"releases":[]}`)
+	for _, args := range []any{nil, map[string]any{}} {
+		if text, failed, _ := call(t, cs, "releases_status", args); failed {
+			t.Errorf("omitted or empty arguments: %s", text)
+		}
+	}
+	if text, failed, _ := call(t, cs, "releases_status", json.RawMessage(`null`)); !failed || !strings.Contains(text, "JSON object") {
+		t.Errorf("null arguments: %s", text)
+	}
+	f.assertCalls(releasesRoute, releasesRoute)
+}
+
 func TestMCPArgumentErrorsMakeNoRequests(t *testing.T) {
 	tests := []struct {
 		name string
@@ -242,6 +257,10 @@ func TestMCPArgumentErrorsMakeNoRequests(t *testing.T) {
 		{"not a whole number", "reviews_list", map[string]any{"max_results": 2.5}, "whole number"},
 		{"list of non-strings", "releases_create", map[string]any{"track": "internal", "version_codes": []any{42}}, "list of strings"},
 		{"empty package", "tracks_list", map[string]any{"package": ""}, "non-empty string"},
+		{"null package", "tracks_list", map[string]any{"package": nil}, "non-empty string"},
+		{"empty release selector", "releases_halt", map[string]any{"track": "production", "version_code": ""}, "--version-code"},
+		{"null rollout", "releases_create", map[string]any{"track": "production", "version_codes": []string{"42"}, "rollout": nil}, "must be a number"},
+		{"empty version list", "vitals_crashes", map[string]any{"version_codes": []string{}}, "version_codes"},
 		{"command usage error", "releases_rollout", map[string]any{"track": "production", "fraction": 1.5}, "less than 1"},
 		{"explicit zero rollout", "releases_create", map[string]any{"track": "production", "version_codes": []string{"42"}, "rollout": 0}, "--rollout"},
 	}

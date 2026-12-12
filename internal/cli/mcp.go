@@ -148,6 +148,9 @@ func (t toolSpec) tool(opts mcpOptions) *mcp.Tool {
 		prop := map[string]any{"type": p.Type, "description": p.Desc}
 		if p.Type == typeArray {
 			prop["items"] = map[string]any{"type": typeString}
+			if p.isVersionList() {
+				prop["minItems"] = 1
+			}
 		}
 		props[p.Name] = prop
 		if p.Required {
@@ -272,6 +275,9 @@ func (t toolSpec) commandLine(opts mcpOptions, raw json.RawMessage) ([]string, e
 		if err := dec.Decode(&values); err != nil {
 			return nil, fmt.Errorf("arguments must be a JSON object: %v", err)
 		}
+		if values == nil {
+			return nil, fmt.Errorf("arguments must be a JSON object")
+		}
 	}
 
 	args := append([]string{}, t.Command...)
@@ -279,7 +285,7 @@ func (t toolSpec) commandLine(opts mcpOptions, raw json.RawMessage) ([]string, e
 	for _, p := range t.Params {
 		known[p.Name] = true
 		v, ok := values[p.Name]
-		if !ok || v == nil {
+		if !ok {
 			if p.Required {
 				return nil, fmt.Errorf("missing required argument %q", p.Name)
 			}
@@ -292,9 +298,9 @@ func (t toolSpec) commandLine(opts mcpOptions, raw json.RawMessage) ([]string, e
 		args = append(args, flags...)
 	}
 
-	if pkg, ok := values[argPackage]; ok && pkg != nil {
+	if pkg, ok := values[argPackage]; ok {
 		s, isString := pkg.(string)
-		if !isString || s == "" {
+		if !isString || strings.TrimSpace(s) == "" {
 			return nil, fmt.Errorf("argument %q must be a non-empty string", argPackage)
 		}
 		args = append(args, "--package="+s)
@@ -342,7 +348,7 @@ func (t toolSpec) commandLine(opts mcpOptions, raw json.RawMessage) ([]string, e
 
 func boolArg(values map[string]any, name string) (bool, error) {
 	v, ok := values[name]
-	if !ok || v == nil {
+	if !ok {
 		return false, nil
 	}
 	b, isBool := v.(bool)
@@ -350,6 +356,12 @@ func boolArg(values map[string]any, name string) (bool, error) {
 		return false, fmt.Errorf("argument %q must be true or false", name)
 	}
 	return b, nil
+}
+
+// An empty version list would emit no flags, dropping the requested
+// filter or omitting the builds that should stay in a release.
+func (p toolParam) isVersionList() bool {
+	return p.Type == typeArray && (p.Flag == "version-code" || p.Flag == "retain-version-code")
 }
 
 // flags renders one argument value as command-line flags. Values are
@@ -389,6 +401,9 @@ func (p toolParam) flags(v any) ([]string, error) {
 		items, ok := v.([]any)
 		if !ok {
 			return nil, fmt.Errorf("argument %q must be a list of strings", p.Name)
+		}
+		if len(items) == 0 && p.isVersionList() {
+			return nil, fmt.Errorf("argument %q must contain at least one version code", p.Name)
 		}
 		out := make([]string, 0, len(items))
 		for _, item := range items {
