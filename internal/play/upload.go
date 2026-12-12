@@ -66,7 +66,7 @@ func (c *Client) uploadSimple(ctx context.Context, path string, query url.Values
 		}
 		req.ContentLength = size
 		req.Header.Set("Content-Type", contentType)
-		status, body, err := c.send(req)
+		status, body, err := c.send(req, nil)
 		if err != nil {
 			return nil, err
 		}

@@ -1,12 +1,14 @@
 package cli
 
 import (
+	"bytes"
 	"fmt"
+	"io"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -130,9 +132,9 @@ func newGeneratedAPKsDownloadCmd(a *app) *cobra.Command {
 		Long: `Download one APK generated from an app bundle, by its download ID from
 "playship generated-apks list", or the universal APK with --universal.
 
-The file is written to --out through a temporary file that is renamed
-into place, so an interrupted download leaves no partial APK behind. It
-is readable by you only.`,
+The APK streams to a private temporary file beside --out. A complete
+download replaces the destination. An interrupted, partial or empty
+download leaves the previous file intact.`,
 		Example: `  playship generated-apks download --version-code 21 --universal --out app-universal.apk
   playship generated-apks download --version-code 21 --download-id <id> --out base-arm64.apk`,
 		Args: noArgs,
@@ -141,10 +143,13 @@ is readable by you only.`,
 			if err != nil {
 				return err
 			}
+			if cmd.Flags().Changed("download-id") && strings.TrimSpace(downloadID) == "" {
+				return usagef("--download-id cannot be blank")
+			}
 			if universal == (downloadID != "") {
 				return usagef("say which APK to download: --download-id <id> (from \"playship generated-apks list\") or --universal")
 			}
-			if out == "" {
+			if strings.TrimSpace(out) == "" {
 				return usagef("--out is required: the file to save the APK as")
 			}
 			dir, name := filepath.Split(out)
@@ -157,10 +162,27 @@ is readable by you only.`,
 			if info, err := os.Stat(dir); err != nil || !info.IsDir() {
 				return usagef("--out: directory %q does not exist", dir)
 			}
+			root, err := os.OpenRoot(dir)
+			if err != nil {
+				return usagef("--out: %v", err)
+			}
+			defer root.Close()
+			if info, err := root.Lstat(name); err == nil {
+				if !info.Mode().IsRegular() && info.Mode()&os.ModeSymlink == 0 {
+					return usagef("--out %q is not a regular file or symlink", out)
+				}
+			} else if !os.IsNotExist(err) {
+				return usagef("--out: %v", err)
+			}
 			pkg, err := a.packageName()
 			if err != nil {
 				return err
 			}
+			file, err := newPrivateFile(root)
+			if err != nil {
+				return fmt.Errorf("save %s: %w", out, err)
+			}
+			defer file.discard()
 			c, err := a.api(cmd.Context())
 			if err != nil {
 				return err
@@ -171,25 +193,22 @@ is readable by you only.`,
 				}
 			}
 			a.notef("Downloading %s...", out)
-			data, err := c.Do(cmd.Context(), http.MethodGet,
-				play.AppPath(pkg, "generatedApks", code, "downloads", downloadID+":download"),
-				url.Values{"alt": {"media"}}, nil)
+			path := play.AppPath(pkg, "generatedApks", code, "downloads", downloadID+":download")
+			n, err := c.Download(cmd.Context(), path, file)
 			if err != nil {
 				return err
 			}
-			root, err := os.OpenRoot(dir)
-			if err != nil {
+			if err := checkAPKDownload(file.File); err != nil {
 				return err
 			}
-			defer root.Close()
-			if err := writePrivateFile(root, name, data); err != nil {
+			if err := file.install(name); err != nil {
 				return fmt.Errorf("save %s: %w", out, err)
 			}
 			return a.printValue(map[string]any{
 				"versionCode": versionCode,
 				"downloadId":  downloadID,
 				"path":        out,
-				"bytes":       len(data),
+				"bytes":       n,
 			}, nil)
 		},
 	}
@@ -198,6 +217,24 @@ is readable by you only.`,
 	cmd.Flags().BoolVar(&universal, "universal", false, "download the universal APK")
 	cmd.Flags().StringVar(&out, "out", "", "file to save the APK as")
 	return cmd
+}
+
+// Proxies sometimes answer with a sign-in page or a JSON error and
+// status 200. Check a bounded prefix before replacing an existing APK.
+// This guards against those responses, not a corrupt or unsigned APK.
+func checkAPKDownload(file *os.File) error {
+	prefix, err := io.ReadAll(io.NewSectionReader(file, 0, 512))
+	if err != nil {
+		return err
+	}
+	prefix = bytes.TrimSpace(bytes.TrimPrefix(prefix, []byte("\uFEFF")))
+	if len(prefix) == 0 {
+		return fmt.Errorf("downloaded APK is empty")
+	}
+	if prefix[0] == '{' || strings.HasPrefix(http.DetectContentType(prefix), "text/html") {
+		return fmt.Errorf("expected an APK but received JSON or HTML. Check the API endpoint and proxy settings")
+	}
+	return nil
 }
 
 // universalDownloadID finds the universal APK's download ID. An app that

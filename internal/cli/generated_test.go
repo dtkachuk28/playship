@@ -117,6 +117,9 @@ func TestGeneratedAPKsUsageErrorsMakeNoRequests(t *testing.T) {
 		"neither":           {[]string{"generated-apks", "download", "--version-code", "21", "--out", "a.apk"}, "--download-id <id>"},
 		"both":              {[]string{"generated-apks", "download", "--version-code", "21", "--universal", "--download-id", "x", "--out", "a.apk"}, "--download-id <id>"},
 		"no out":            {[]string{"generated-apks", "download", "--version-code", "21", "--universal"}, "--out is required"},
+		"blank out":         {[]string{"generated-apks", "download", "--version-code", "21", "--universal", "--out", "  "}, "--out is required"},
+		"blank id":          {[]string{"generated-apks", "download", "--version-code", "21", "--download-id", " ", "--out", "app.apk"}, "--download-id cannot be blank"},
+		"directory as file": {[]string{"generated-apks", "download", "--version-code", "21", "--universal", "--out", t.TempDir()}, "--out"},
 		"missing directory": {[]string{"generated-apks", "download", "--version-code", "21", "--universal", "--out", missing}, "does not exist"},
 	}
 	for name, tc := range tests {

@@ -1,8 +1,10 @@
 package play
 
 import (
+	"context"
 	"encoding/binary"
 	"fmt"
+	"io"
 	"net/url"
 	"regexp"
 	"strings"
@@ -112,25 +114,56 @@ func ReportSelection(t ReportType, pkg, month string) (url.Values, error) {
 	return query, nil
 }
 
-// DecodeUTF16 converts text that starts with a UTF-16 byte order mark to
-// UTF-8, as Play Console's CSV reports do. Anything else is returned as it
-// is, with ok false.
-func DecodeUTF16(data []byte) (out []byte, ok bool) {
-	if len(data) < 2 || len(data)%2 != 0 {
-		return data, false
+// DecodeUTF16 writes a UTF-16 report to dst in UTF-8, one block at a
+// time. For an odd length or a missing byte order mark it writes nothing
+// and returns false so the caller can keep the original file.
+func DecodeUTF16(ctx context.Context, src io.ReaderAt, size int64, dst io.Writer) (int64, bool, error) {
+	if size < 2 || size%2 != 0 {
+		return 0, false, nil
+	}
+	var mark [2]byte
+	if _, err := src.ReadAt(mark[:], 0); err != nil {
+		return 0, false, err
 	}
 	var order binary.ByteOrder
-	switch {
-	case data[0] == 0xFF && data[1] == 0xFE:
+	switch mark {
+	case [2]byte{0xFF, 0xFE}:
 		order = binary.LittleEndian
-	case data[0] == 0xFE && data[1] == 0xFF:
+	case [2]byte{0xFE, 0xFF}:
 		order = binary.BigEndian
 	default:
-		return data, false
+		return 0, false, nil
 	}
-	units := make([]uint16, 0, len(data)/2-1)
-	for i := 2; i < len(data); i += 2 {
-		units = append(units, order.Uint16(data[i:]))
+	buf := make([]byte, 32*1024)
+	units := make([]uint16, len(buf)/2)
+	var written int64
+	for offset := int64(2); offset < size; {
+		if err := ctx.Err(); err != nil {
+			return written, false, err
+		}
+		block := buf[:min(int64(len(buf)), size-offset)]
+		if _, err := src.ReadAt(block, offset); err != nil {
+			return written, false, err
+		}
+		n := len(block) / 2
+		for i := range n {
+			units[i] = order.Uint16(block[i*2:])
+		}
+		// Re-read a trailing high surrogate with its possible low
+		// surrogate in the next block, preserving split characters.
+		if last := units[n-1]; offset+int64(len(block)) < size && last >= 0xD800 && last <= 0xDBFF {
+			n--
+		}
+		offset += int64(n * 2)
+		text := string(utf16.Decode(units[:n]))
+		count, err := io.WriteString(dst, text)
+		written += int64(count)
+		if err != nil {
+			return written, false, err
+		}
+		if count != len(text) {
+			return written, false, io.ErrShortWrite
+		}
 	}
-	return []byte(string(utf16.Decode(units))), true
+	return written, true, ctx.Err()
 }
