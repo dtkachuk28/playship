@@ -27,6 +27,9 @@ import (
 // Types that hold one image are a single file named after the type; types
 // that hold several are a directory whose files are uploaded in name order.
 
+// MaxImageUploadBytes is the limit for edits.images.upload.
+const MaxImageUploadBytes = 15 << 20
+
 // ScreenshotTypes are the image types that hold several images.
 var ScreenshotTypes = []string{"phoneScreenshots", "sevenInchScreenshots", "tenInchScreenshots", "tvScreenshots", "wearScreenshots"}
 
@@ -154,9 +157,12 @@ func LocalImages(dir, language, imageType string) ([]ImageFile, error) {
 
 	files := make([]ImageFile, 0, len(names))
 	for _, n := range names {
-		data, _, err := readRegular(root, n)
+		data, _, err := readRegular(root, n, MaxImageUploadBytes)
 		if err != nil {
 			return nil, err
+		}
+		if len(data) == 0 {
+			return nil, fmt.Errorf("%s is empty or missing", filepath.Join(dir, n))
 		}
 		sum := sha256.Sum256(data)
 		files = append(files, ImageFile{

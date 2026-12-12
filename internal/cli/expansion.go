@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"os"
 	"strconv"
 
 	"github.com/spf13/cobra"
@@ -126,11 +125,8 @@ Google Play serves the file with the APK once a release includes it.`,
 			if file == "" {
 				return usagef("--file is required: the .obb expansion file to upload")
 			}
-			if info, err := os.Stat(file); err == nil && info.Size() > maxExpansionFile {
-				return usagef("%s is larger than 2 GiB, Google Play's limit for an expansion file", file)
-			}
-			raw, err := a.withEdit(cmd.Context(), flags, func(ctx context.Context, c *play.Client, pkg, editID string) (json.RawMessage, error) {
-				return a.uploadFile(ctx, c, target.path(pkg, editID), nil, contentTypeBinary, file)
+			raw, err := a.withUploadEdit(cmd.Context(), flags, []string{file}, maxExpansionFile, func(ctx context.Context, c *play.Client, pkg, editID string, files []*uploadInput) (json.RawMessage, error) {
+				return a.uploadFile(ctx, c, target.path(pkg, editID), nil, contentTypeBinary, files[0])
 			})
 			if err != nil {
 				return err
