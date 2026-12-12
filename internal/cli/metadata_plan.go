@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"fmt"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -10,17 +11,44 @@ import (
 	"github.com/dtkachuk28/playship/internal/play"
 )
 
-// Diff and push must select the same files and compare the same image groups.
-type metadataSource struct {
+type metadataFlags struct {
 	dir       string
 	languages []string
 	images    bool
 }
 
-func (s *metadataSource) register(cmd *cobra.Command) {
-	cmd.Flags().StringVar(&s.dir, "dir", "metadata", "directory to read")
+func (s *metadataFlags) register(cmd *cobra.Command) {
+	cmd.Flags().StringVar(&s.dir, "dir", "metadata", "local metadata directory")
 	cmd.Flags().StringArrayVar(&s.languages, "language", nil, "only include these languages (repeatable or comma-separated, no blank entries)")
 	cmd.Flags().BoolVar(&s.images, "images", false, "include screenshots and graphics")
+}
+
+// An omitted selector includes every language. A blank selector is an error.
+func (s metadataFlags) selection() ([]string, error) {
+	if strings.TrimSpace(s.dir) == "" {
+		return nil, usagef("--dir cannot be blank")
+	}
+	selected, err := nonBlankList("language", s.languages)
+	if err != nil {
+		return nil, err
+	}
+	var unique []string
+	seen := make(map[string]string, len(selected))
+	for _, lang := range selected {
+		if err := metadata.CheckLanguage(lang); err != nil {
+			return nil, usagef("--language: %v", err)
+		}
+		key := strings.ToLower(lang)
+		if prior, ok := seen[key]; ok {
+			if prior != lang {
+				return nil, usagef("--language: %s and %s differ only in capitalization", prior, lang)
+			}
+			continue
+		}
+		seen[key] = lang
+		unique = append(unique, lang)
+	}
+	return unique, nil
 }
 
 type metadataPlan struct {
@@ -39,19 +67,11 @@ func (p *metadataPlan) creating(language string) bool {
 
 type imageReader func(dir, language, imageType string) ([]metadata.ImageFile, error)
 
-// Read and hash the selected files before opening an edit.
-func (s metadataSource) read(readImages imageReader) (*metadataPlan, error) {
-	if strings.TrimSpace(s.dir) == "" {
-		return nil, usagef("--dir cannot be blank")
-	}
-	selected, err := nonBlankList("language", s.languages)
+// Diff and push read and hash the same files before opening an edit.
+func (s metadataFlags) read(readImages imageReader) (*metadataPlan, error) {
+	selected, err := s.selection()
 	if err != nil {
 		return nil, err
-	}
-	for _, lang := range selected {
-		if err := metadata.CheckLanguage(lang); err != nil {
-			return nil, usagef("--language: %v", err)
-		}
 	}
 	listings, err := metadata.ReadListings(s.dir, selected...)
 	if err != nil {
@@ -95,14 +115,18 @@ func (p *metadataPlan) compare(ctx context.Context, c *play.Client, pkg, editID 
 		if err != nil {
 			return err
 		}
+		remote := make(map[string]metadata.Listing, len(current))
+		for _, l := range current {
+			remote[strings.ToLower(l.Language)] = l
+		}
 		p.current = make(map[string]map[string]string, len(p.listings))
 		for _, l := range p.listings {
-			p.current[l.Language] = nil
-		}
-		for _, l := range current {
-			if _, selected := p.current[l.Language]; selected {
-				p.current[l.Language] = l.Fields
+			// A case mismatch must never turn an update into a create.
+			existing, found := remote[strings.ToLower(l.Language)]
+			if found && existing.Language != l.Language {
+				return fmt.Errorf("local language %s differs from %s on Play, use the exact capitalization shown by Play", l.Language, existing.Language)
 			}
+			p.current[l.Language] = existing.Fields
 		}
 	}
 	for i := range p.groups {

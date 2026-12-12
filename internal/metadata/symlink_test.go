@@ -98,3 +98,73 @@ func TestWritingStaysInTheDirectory(t *testing.T) {
 		t.Errorf("a file outside the directory was overwritten: %q", data)
 	}
 }
+
+func TestPullRefusesLinksToSiblingDrafts(t *testing.T) {
+	listing := Listing{Language: "en-US", Fields: map[string]string{"title": "New"}}
+	for _, tc := range []struct {
+		link, file, imageType string
+	}{
+		{"", "title.txt", ""},
+		{"title.txt", "title.txt", ""},
+		{"images", "images/icon.png", "icon"},
+		{"images/icon.png", "images/icon.png", "icon"},
+		{"images/phoneScreenshots", "images/phoneScreenshots/01.png", "phoneScreenshots"},
+		{"images/phoneScreenshots/01.png", "images/phoneScreenshots/01.png", "phoneScreenshots"},
+	} {
+		t.Run(filepath.Join("en-US", tc.link), func(t *testing.T) {
+			dir := t.TempDir()
+			draft := filepath.Join(dir, "fr-CA", tc.file)
+			write(t, draft, "Draft")
+			link := filepath.Join(dir, "en-US", tc.link)
+			rel, err := filepath.Rel(filepath.Dir(link), filepath.Join(dir, "fr-CA", tc.link))
+			if err != nil {
+				t.Fatal(err)
+			}
+			symlink(t, rel, link)
+			if err := CheckPullTargets(dir, []string{listing.Language}, true); err == nil {
+				t.Error("accepted linked destination")
+			}
+			if tc.imageType == "" {
+				err = WriteListing(dir, listing)
+			} else {
+				if err := CheckPullTargets(dir, []string{listing.Language}, false); err != nil {
+					t.Errorf("a text-only pull checked image paths: %v", err)
+				}
+				_, err = WriteImages(dir, "en-US", tc.imageType, nil)
+			}
+			if err == nil {
+				t.Error("wrote to a linked destination")
+			}
+			if _, err := os.Readlink(link); err != nil {
+				t.Errorf("link removed: %v", err)
+			}
+			if got, err := os.ReadFile(draft); err != nil || string(got) != "Draft" {
+				t.Errorf("sibling draft changed: %q, %v", got, err)
+			}
+		})
+	}
+}
+
+func TestPullReplacesOnlySelectedHardLink(t *testing.T) {
+	dir := t.TempDir()
+	draft := filepath.Join(dir, "fr-CA", "title.txt")
+	write(t, draft, "Draft")
+	selected := filepath.Join(dir, "en-US", "title.txt")
+	if err := os.Mkdir(filepath.Dir(selected), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(draft, selected); err != nil {
+		t.Fatal(err)
+	}
+	if err := WriteListing(dir, Listing{Language: "en-US", Fields: map[string]string{"title": "New"}}); err != nil {
+		t.Fatal(err)
+	}
+	for path, want := range map[string]string{draft: "Draft", selected: "New\n"} {
+		if data, err := os.ReadFile(path); err != nil || string(data) != want {
+			t.Errorf("%s: got %q, %v", path, data, err)
+		}
+	}
+	if files, err := os.ReadDir(filepath.Dir(selected)); err != nil || len(files) != 1 {
+		t.Errorf("unexpected files after pull: %v, %v", files, err)
+	}
+}

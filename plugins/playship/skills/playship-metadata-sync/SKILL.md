@@ -47,17 +47,17 @@ Pass `--edit ID` (MCP `edit`) if an edit is already open. A new temporary edit w
 
 Report which fields would be created, updated or cleared. An image group is replaced if the count, content or order differs. For a new language, `pending` means the images can be checked only after the listing is created. The preview sends no files to Play. Use `--show-text -o json` only when the user needs the actual text.
 
-## Pull what is live
+## Refresh local files
+
+Back up local drafts before replacing them. For an initial download of every language, use an empty directory. If the user wants only selected languages, check that `playship metadata pull --help` lists `--language` or that `metadata_pull` accepts `languages`. Versions through v0.15.2 lack this filter. Never retry a scoped pull without the filter.
 
 ```bash
-playship metadata pull --dir metadata --images
+playship metadata pull --dir metadata --language fr-CA --images
 ```
 
-- Text: writes the four files for every language.
-- Images (with `--images`): downloads every image at its original size and checks it against Google Play's hash. The image files for each language and type are then replaced so the directory mirrors Google Play. Other files in those folders are left alone.
-- For an initial download, use an empty directory. Committing the result lets `git diff` show later local edits.
+Repeat `--language` for more tags, matching the capitalization on Play exactly. Pass `--edit ID` (MCP `edit`) to read an open edit and leave it open. Omitting the language filter pulls every language on Play.
 
-Pull overwrites local text and image files. If the user has unpushed local edits, say so before pulling.
+Pull replaces all four text files per selected language. With `--images`, it also checks each original image against Google's hash and replaces local image groups, including removing stale images. Release notes stay untouched. If the user has unpushed edits, flag them before pulling. Use `git diff` to inspect tracked files afterwards.
 
 ## Edit
 

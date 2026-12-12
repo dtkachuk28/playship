@@ -113,6 +113,9 @@ func WriteListing(dir string, l Listing) error {
 		return err
 	}
 	defer root.Close()
+	if err := checkPullDir(root, l.Language); err != nil {
+		return err
+	}
 	if err := root.MkdirAll(l.Language, 0o755); err != nil {
 		return err
 	}
@@ -121,7 +124,7 @@ func WriteListing(dir string, l Listing) error {
 		if !ok {
 			continue
 		}
-		if err := root.WriteFile(filepath.Join(l.Language, file), []byte(text+"\n"), 0o644); err != nil {
+		if err := writeListingText(root, filepath.Join(l.Language, file), text); err != nil {
 			return err
 		}
 	}

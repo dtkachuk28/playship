@@ -74,7 +74,8 @@ var (
 	paramImgType  = str("type", "type", "Image type: phoneScreenshots, sevenInchScreenshots, tenInchScreenshots, tvScreenshots, wearScreenshots, icon, featureGraphic or tvBanner.")
 
 	paramMetadataDir = req(str("dir", "dir", "Directory to read, e.g. metadata."))
-	paramLanguages   = toolParam{Name: "languages", Flag: "language", Type: typeArray, Desc: "Only include these languages. Omit to include every local language."}
+	paramLanguages   = toolParam{Name: "languages", Flag: "language", Type: typeArray, Desc: "Only include these languages. Omit to include every language."}
+	paramReadEdit    = str("edit", "edit", "Read this open edit and leave it open. Otherwise a temporary edit invalidates any existing edit for the same account and app.")
 
 	paramVersions  = toolParam{Name: "version_codes", Flag: "version-code", Type: typeArray, Desc: "Only count these version codes, as strings."}
 	paramErrorType = str("type", "type", "Only this kind of error: crash, anr or non-fatal.")
@@ -200,14 +201,13 @@ var mcpTools = []toolSpec{
 		}},
 
 	{Name: "metadata_diff", Title: "Preview store listing changes", Mode: toolRead, Command: []string{"metadata", "diff"},
-		Desc: "Compare local files with Google Play without uploading or staging changes. Returns changed field names and image counts without listing text. Images for new languages are pending until push creates the listing.",
-		Params: []toolParam{paramMetadataDir, paramImages, paramLanguages,
-			str("edit", "edit", "Read this open edit and leave it open. Otherwise a temporary edit invalidates any existing edit for the same account and app.")}},
+		Desc:   "Compare local files with Google Play without uploading or staging changes. Returns changed field names and image counts without listing text. Images for new languages are pending until push creates the listing.",
+		Params: []toolParam{paramMetadataDir, paramImages, paramLanguages, paramReadEdit}},
 
 	// Reads Google Play, writes local files.
 	{Name: "metadata_pull", Title: "Download the store listing to files", Mode: toolLocal, Command: []string{"metadata", "pull"},
-		Desc:   "Download the store listing for every language into a directory on this machine, one folder per language. With images, existing image files for each language and type are replaced so the directory mirrors Google Play.",
-		Params: []toolParam{req(str("dir", "dir", "Directory to write, e.g. metadata.")), paramImages}},
+		Desc:   "Download store listings into one local folder per language. Replaces text and, with images, the local images for the selected languages. Omitting languages selects every language on Google Play.",
+		Params: []toolParam{req(str("dir", "dir", "Directory to write, e.g. metadata.")), paramImages, paramLanguages, paramReadEdit}},
 
 	// Changing Google Play through an edit: dry run unless apply is set.
 	{Name: "publish", Title: "Upload a build and release it", Mode: toolEdit, Command: []string{"publish"},

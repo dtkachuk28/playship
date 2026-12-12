@@ -16,6 +16,7 @@ func TestMetadataPushCannotInferANewLanguageFromAnInvalidResponse(t *testing.T) 
 		`{"listings":[null]}`, `{"listings":[{"title":"Remote title"}]}`,
 		`{"listings":[{"language":"en-US"},{"language":42}]}`,
 		`{"listings":[{"language":"en-US","title":"One"},{"language":"en-US","title":"Two"}]}`,
+		`{"listings":[{"language":"en-US"},{"language":"en-us"}]}`,
 	} {
 		f, srv := newFakePlay(t)
 		path := editPath + "/listings"

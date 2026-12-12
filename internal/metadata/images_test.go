@@ -161,6 +161,31 @@ func TestWriteImagesSingleTypeReplacesOtherFormat(t *testing.T) {
 	}
 }
 
+func TestWriteImagesChecksWholeGroupBeforeRemoval(t *testing.T) {
+	dir := t.TempDir()
+	base := filepath.Join(dir, "en-US", "images")
+	shots := filepath.Join(base, "phoneScreenshots")
+	draft := filepath.Join(shots, "01.png")
+	write(t, draft, string(pngA))
+	for _, tc := range []struct{ kind, path string }{
+		{"icon", filepath.Join(base, "icon.png")},
+		{"phoneScreenshots", filepath.Join(shots, "02.png")},
+	} {
+		if err := os.Mkdir(tc.path, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := WriteImages(dir, "en-US", tc.kind, nil); err == nil {
+			t.Errorf("accepted directory at %s", tc.path)
+		}
+		if info, err := os.Stat(tc.path); err != nil || !info.IsDir() {
+			t.Errorf("expected directory at %s: %v", tc.path, err)
+		}
+	}
+	if got, err := os.ReadFile(draft); err != nil || string(got) != string(pngA) {
+		t.Errorf("removed an earlier screenshot: %q, %v", got, err)
+	}
+}
+
 func TestWriteImagesRejectsBadInput(t *testing.T) {
 	dir := t.TempDir()
 	tests := []struct {

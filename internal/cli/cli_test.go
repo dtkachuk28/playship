@@ -1547,6 +1547,8 @@ func TestMetadataPullImagesLeavesTheDirectoryAloneOnAFailedDownload(t *testing.T
 func TestMetadataPullRejectsMalformedListingsBeforeWriting(t *testing.T) {
 	for _, reply := range []string{
 		`{"error":{"code":502}}`, `{"message":"not a list"}`, `{"listings":null}`, `{"listings":[{"language":"en-US","title":42}]}`, "",
+		`{"listings":[{"language":"en-US"}]}`,
+		`{"listings":[{"language":"en-US","text":"Release notes"}]}`,
 		`{"listings":[{"language":"en-US","title":"One"},{"language":"en-US","title":"Two"}]}`,
 	} {
 		f, srv := newFakePlay(t)
