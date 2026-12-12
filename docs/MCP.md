@@ -93,6 +93,8 @@ Use `metadata_pull` to refresh local files. For example, `{"dir":"metadata","lan
 
 The `metadata_diff` tool and the `languages` and `edit` parameters on `metadata_pull` require v0.16.0 or later. Check that the server advertises `languages` before narrowing a pull.
 
+From v0.16.1, `metadata_diff` and `metadata_push` stop before contacting Play if any selected language lacks matching input. Set `images` to true for image-only folders. Release notes alone do not count.
+
 Use the exact capitalization of each language tag on Play. Omitting `languages` selects **every language on Play** for `metadata_pull` and **every local language** for `metadata_diff` and `metadata_push`. Never send a blank entry or an empty array. On v0.15.0 an empty array selects every language for `metadata_push`. In v0.15.1 and later, that tool rejects empty arrays and blank entries before opening an edit.
 
 | Area | Tools |

@@ -29,6 +29,10 @@ are shown. Missing text files and image types with no local files leave
 the corresponding items on Play alone. An empty text file clears a
 populated field. Listing text must be UTF-8.
 
+Each --language must match a local folder by exact tag and contain
+listing text or, with --images, at least one image. A missing selection
+stops the comparison before any request (exit 2).
+
 With --images, compare SHA-256 hashes in upload order. A change in count,
 content or order means push would replace the whole group. Images for a
 new language are pending until push creates its listing.

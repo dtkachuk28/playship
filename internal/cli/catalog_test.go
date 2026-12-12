@@ -116,13 +116,15 @@ func TestCatalogPushUsageErrorsMakeNoRequests(t *testing.T) {
 		args []string
 		want string
 	}{
-		"no mode":       {[]string{"catalog", "push", "--dir", good}, "pass --dry-run"},
-		"both modes":    {[]string{"catalog", "push", "--dir", good, "--dry-run", "--confirm"}, "mutually exclusive"},
-		"no dir":        {[]string{"catalog", "push", "--confirm"}, "--dir is required"},
-		"empty dir":     {[]string{"catalog", "push", "--dir", t.TempDir(), "--dry-run"}, "catalog pull"},
-		"id mismatch":   {[]string{"catalog", "push", "--dir", mismatch, "--dry-run"}, "must match"},
-		"bad file name": {[]string{"catalog", "push", "--dir", badName, "--dry-run"}, "not a product ID"},
-		"other package": {[]string{"catalog", "push", "--dir", otherPkg, "--dry-run"}, "com.other"},
+		"no mode":        {[]string{"catalog", "push", "--dir", good}, "pass --dry-run"},
+		"both modes":     {[]string{"catalog", "push", "--dir", good, "--dry-run", "--confirm"}, "mutually exclusive"},
+		"no dir":         {[]string{"catalog", "push", "--confirm"}, "--dir is required"},
+		"blank push dir": {[]string{"catalog", "push", "--dir", " ", "--dry-run"}, "--dir is required"},
+		"blank pull dir": {[]string{"catalog", "pull", "--dir", " "}, "--dir is required"},
+		"empty dir":      {[]string{"catalog", "push", "--dir", t.TempDir(), "--dry-run"}, "catalog pull"},
+		"id mismatch":    {[]string{"catalog", "push", "--dir", mismatch, "--dry-run"}, "must match"},
+		"bad file name":  {[]string{"catalog", "push", "--dir", badName, "--dry-run"}, "not a product ID"},
+		"other package":  {[]string{"catalog", "push", "--dir", otherPkg, "--dry-run"}, "com.other"},
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -130,6 +132,125 @@ func TestCatalogPushUsageErrorsMakeNoRequests(t *testing.T) {
 			res := run(t, srv, tc.args...)
 			if res.code != ExitUsage || !strings.Contains(res.stderr, tc.want) {
 				t.Errorf("exit %d, stderr %q, want %q", res.code, res.stderr, tc.want)
+			}
+			f.assertCalls()
+		})
+	}
+}
+
+func TestCatalogInvalidPagesCannotChangeFilesOrProducts(t *testing.T) {
+	const sub = `{"packageName":"` + testPkg + `","productId":"premium","basePlans":[]}`
+	const item = `{"packageName":"` + testPkg + `","productId":"coins","purchaseOptions":[]}`
+	const first = `{"oneTimeProducts":[` + item + `],"nextPageToken":"more"}`
+	const product = `{"productId":"gems","packageName":"` + testPkg + `"`
+	for name, page := range map[string]string{
+		"unrelated object": `{"message":"unavailable"}`,
+		"missing array":    `{"products":[]}`,
+		"null entry":       `{"oneTimeProducts":[null]}`,
+		"string entry":     `{"oneTimeProducts":["coins"]}`,
+		"missing ID":       `{"oneTimeProducts":[{"packageName":"` + testPkg + `"}]}`,
+		"numeric ID":       `{"oneTimeProducts":[{"packageName":"` + testPkg + `","productId":123}]}`,
+		"unsafe ID":        `{"oneTimeProducts":[{"packageName":"` + testPkg + `","productId":"../coins"}]}`,
+		"duplicate":        `{"oneTimeProducts":[` + item + `]}`,
+		"missing package":  `{"oneTimeProducts":[{"productId":"gems"}]}`,
+		"wrong package":    `{"oneTimeProducts":[{"productId":"gems","packageName":"com.example.wrong"}]}`,
+		"item error":       `{"oneTimeProducts":[` + product + `,"error":{"code":500}}]}`,
+		"invalid UTF-8":    `{"oneTimeProducts":[` + product + `,"title":"` + "\xff" + `"}]}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			for _, args := range [][]string{{"pull"}, {"push", "--dry-run"}, {"push", "--confirm"}} {
+				f, srv := newFakePlay(t)
+				f.on(catalogSubsRoute, 200, `{"subscriptions":[`+sub+`]}`)
+				f.on(catalogOTPRoute+"?pageSize=100", 200, first)
+				f.on(catalogOTPRoute+"?pageSize=100&pageToken=more", 200, page)
+				dir := t.TempDir()
+				writeImages(t, dir, map[string]string{"subscriptions/premium.json": `{"basePlans":[{}]}`})
+				res := run(t, srv, append([]string{"catalog", args[0], "--dir", dir}, args[1:]...)...)
+				if res.code != ExitError || res.stdout != "" {
+					t.Errorf("%v: %+v", args, res)
+				}
+				f.assertCalls(catalogSubsRoute+"?pageSize=100", catalogOTPRoute+"?pageSize=100", catalogOTPRoute+"?pageSize=100&pageToken=more")
+				if got := listDir(t, dir); len(got) != 1 {
+					t.Errorf("%v: wrote files %v", args, got)
+				}
+				if b, err := os.ReadFile(filepath.Join(dir, "subscriptions", "premium.json")); err != nil || string(b) != `{"basePlans":[{}]}` {
+					t.Errorf("local draft changed: %q, %v", b, err)
+				}
+			}
+		})
+	}
+}
+
+func TestCatalogAcceptsEmptyPagesAndPreservesNumbers(t *testing.T) {
+	f, srv := newFakePlay(t)
+	f.on(catalogSubsRoute, 200, `{}`)
+	f.on(catalogOTPRoute+"?pageSize=100", 200, `{"nextPageToken":"next"}`)
+	f.on(catalogOTPRoute+"?pageSize=100&pageToken=next", 200, `{"future":true,"oneTimeProducts":[{"packageName":"`+testPkg+`","productId":"coins","future":999999999999999999}]}`)
+	dir := t.TempDir()
+	res := run(t, srv, "catalog", "pull", "--dir", dir)
+	if res.code != ExitOK {
+		t.Fatal(res.stderr)
+	}
+	f.assertCalls(catalogSubsRoute+"?pageSize=100", catalogOTPRoute+"?pageSize=100", catalogOTPRoute+"?pageSize=100&pageToken=next")
+	if b, err := os.ReadFile(filepath.Join(dir, "products", "coins.json")); err != nil || !strings.Contains(string(b), "999999999999999999") {
+		t.Fatalf("lost exact field: %s, %v", b, err)
+	}
+}
+
+func TestCatalogValidatesSubscriptionIDsBeforeWriting(t *testing.T) {
+	id := strings.Repeat("a", 41)
+	f, srv := newFakePlay(t)
+	f.on(catalogSubsRoute, 200, `{"subscriptions":[{"packageName":"`+testPkg+`","productId":"`+id+`"}]}`)
+	dir := t.TempDir()
+	if got := run(t, srv, "catalog", "pull", "--dir", dir); got.code != ExitError || !strings.Contains(got.stderr, "productId") {
+		t.Errorf("accepted invalid remote subscription ID: %+v", got)
+	}
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) > 0 {
+		t.Fatalf("unexpected destination: %v, %v", entries, err)
+	}
+	writeImages(t, dir, map[string]string{"subscriptions/" + id + ".json": `{}`})
+	if got := run(t, srv, "catalog", "push", "--dir", dir, "--dry-run"); got.code != ExitUsage {
+		t.Errorf("accepted invalid local subscription ID: %+v", got)
+	}
+	f.assertCalls(catalogSubsRoute + "?pageSize=100")
+	if !validCatalogID("products", id) || !validCatalogID("subscriptions", id[:40]) {
+		t.Error("rejected valid catalog IDs")
+	}
+}
+
+func TestCatalogPullChecksBothFoldersBeforeWriting(t *testing.T) {
+	for _, invalid := range []string{"subscriptions/" + strings.Repeat("a", 41) + ".json", "products/INVALID.json"} {
+		f, srv := newFakePlay(t)
+		f.on(catalogSubsRoute, 200, `{"subscriptions":[{"packageName":"`+testPkg+`","productId":"premium"}]}`)
+		f.on(catalogOTPRoute, 200, `{}`)
+		dir := t.TempDir()
+		writeImages(t, dir, map[string]string{"subscriptions/premium.json": "draft", invalid: "{}"})
+		got := run(t, srv, "catalog", "pull", "--dir", dir)
+		if got.code != ExitUsage || got.stdout != "" {
+			t.Errorf("invalid %s: %+v", invalid, got)
+		}
+		if b, err := os.ReadFile(filepath.Join(dir, "subscriptions", "premium.json")); err != nil || string(b) != "draft" {
+			t.Errorf("invalid %s: draft changed to %q, %v", invalid, b, err)
+		}
+		f.assertCalls(catalogSubsRoute+"?pageSize=100", catalogOTPRoute+"?pageSize=100")
+	}
+}
+
+func TestCatalogRejectsInvalidLocalIdentityBeforeReadingPlay(t *testing.T) {
+	for name, body := range map[string]string{
+		"wrong ID type":      `{"productId":123}`,
+		"empty ID":           `{"productId":""}`,
+		"missing package":    `{"packageName":null}`,
+		"wrong package type": `{"packageName":{}}`,
+		"invalid UTF-8":      `{"listings":[{"title":"` + "\xff" + `"}]}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			f, srv := newFakePlay(t)
+			dir := t.TempDir()
+			writeImages(t, dir, map[string]string{"subscriptions/premium.json": body})
+			res := run(t, srv, "catalog", "push", "--dir", dir, "--confirm")
+			if res.code != ExitUsage || !strings.Contains(res.stderr, "premium.json") {
+				t.Errorf("unexpected result: %+v", res)
 			}
 			f.assertCalls()
 		})

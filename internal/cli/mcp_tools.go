@@ -74,7 +74,7 @@ var (
 	paramImgType  = str("type", "type", "Image type: phoneScreenshots, sevenInchScreenshots, tenInchScreenshots, tvScreenshots, wearScreenshots, icon, featureGraphic or tvBanner.")
 
 	paramMetadataDir = req(str("dir", "dir", "Directory to read, e.g. metadata."))
-	paramLanguages   = toolParam{Name: "languages", Flag: "language", Type: typeArray, Desc: "Only include these languages. Omit to include every language."}
+	paramLanguages   = toolParam{Name: "languages", Flag: "language", Type: typeArray, Desc: "Exact language tags. Each must have input on Play for pull, or locally for diff and push. Include images for image-only folders. Omit to include every language."}
 	paramReadEdit    = str("edit", "edit", "Read this open edit and leave it open. Otherwise a temporary edit invalidates any existing edit for the same account and app.")
 
 	paramVersions  = toolParam{Name: "version_codes", Flag: "version-code", Type: typeArray, Desc: "Only count these version codes, as strings."}
@@ -115,7 +115,7 @@ var mcpTools = []toolSpec{
 		Desc:   "Show the countries where a track's releases are available, whether the rest of the world is included, and whether the track syncs with production. The internal testing track has none.",
 		Params: []toolParam{req(paramTrack)}},
 	{Name: "releases_status", Title: "Show review state of releases", Mode: toolRead, Command: []string{"releases", "status"},
-		Desc:   "Show each release on a track with its lifecycle state: draft, not sent for review, in review, approved, rejected or published.",
+		Desc:   "Check the review and publishing state of a track once. All tracks of the app share a small quota. Use the playship releases wait CLI command for repeated checks.",
 		Params: []toolParam{paramTrack}},
 	{Name: "releases_next_version_code", Title: "Find the next version code", Mode: toolRead, Command: []string{"releases", "next-version-code"},
 		Desc: "Return the highest version code Google Play has seen for the app, on any track or only uploaded, and the next one, which a new build should use."},

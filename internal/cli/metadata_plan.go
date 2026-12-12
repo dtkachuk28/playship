@@ -98,6 +98,26 @@ func (s metadataFlags) read(readImages imageReader) (*metadataPlan, error) {
 			}
 		}
 	}
+	// A partial match must not turn a misspelled language into a clean
+	// comparison or let a push stage just part of the requested set.
+	if len(selected) > 0 {
+		present := make(map[string]bool)
+		for _, l := range plan.listings {
+			present[l.Language] = true
+		}
+		for _, group := range plan.groups {
+			present[group.language] = true
+		}
+		var missing []string
+		for _, lang := range selected {
+			if !present[lang] {
+				missing = append(missing, lang)
+			}
+		}
+		if len(missing) > 0 {
+			return nil, usagef("--language: no matching input for %s in %s. Check tag capitalization and include --images for image-only languages", strings.Join(missing, ", "), s.dir)
+		}
+	}
 	if len(plan.listings) == 0 && len(plan.groups) == 0 {
 		if s.images {
 			return nil, usagef("no listing files or images found in %s", s.dir)

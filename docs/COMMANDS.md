@@ -602,6 +602,9 @@ Subscription offers and one-time product offers are not part of the
 catalog; manage them with "playship subscriptions offers" and "playship
 products offers".
 
+Both commands check all pages for valid, unique product IDs and the
+selected package before changing files or products.
+
 ### playship catalog pull
 
 Write every subscription and one-time product of the app to the folder,
@@ -1436,6 +1439,10 @@ are shown. Missing text files and image types with no local files leave
 the corresponding items on Play alone. An empty text file clears a
 populated field. Listing text must be UTF-8.
 
+Each --language must match a local folder by exact tag and contain
+listing text or, with --images, at least one image. A missing selection
+stops the comparison before any request (exit 2).
+
 With --images, compare SHA-256 hashes in upload order. A change in count,
 content or order means push would replace the whole group. Images for a
 new language are pending until push creates its listing.
@@ -1513,6 +1520,10 @@ playship metadata pull --dir metadata --images
 Upload the UTF-8 listing text found in a directory. Only fields that have
 a file are sent. Languages on Google Play with no directory are left alone.
 Use metadata diff to preview differences without staging changes.
+
+Each --language must match a local folder by exact tag and contain
+listing text or, with --images, at least one image. A missing selection
+stops the entire push before any request (exit 2).
 
 With --images, also upload screenshots and graphics. For each language and
 image type that has files on disk, the files are compared with what is on
@@ -2464,7 +2475,9 @@ Show each release on a track with its lifecycle state: draft, not sent
 for review, in review, approved but not published, not approved, or
 published.
 
-This reads live state and does not open an edit, so it is safe to poll.
+This makes one live request without opening an edit. All tracks of an
+app share a small listing quota. Use "playship releases wait" to monitor
+a release over time.
 
 Google Play can list no releases for a track that has some: seen on an
 open testing track with a completed release. When the list is empty,
@@ -2511,8 +2524,10 @@ check the current state.
 
 Google Play allows only a small number of release listings in a short
 time, shared by every track of the app, so checks are five minutes apart
-by default. If the limit is hit anyway, the wait continues and spaces its
-checks further apart; it does not fail.
+by default. Each check makes one listing request. After a quota error
+the interval doubles up to 15 minutes, unless already longer. A longer
+Retry-After from Google Play takes precedence. A successful check resets
+the interval. The timeout still applies during these pauses.
 
 ```
 playship releases wait [flags]

@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -190,7 +191,9 @@ func newReleasesStatusCmd(a *app) *cobra.Command {
 for review, in review, approved but not published, not approved, or
 published.
 
-This reads live state and does not open an edit, so it is safe to poll.
+This makes one live request without opening an edit. All tracks of an
+app share a small listing quota. Use "playship releases wait" to monitor
+a release over time.
 
 Google Play can list no releases for a track that has some: seen on an
 open testing track with a completed release. When the list is empty,
@@ -207,15 +210,23 @@ their review state.`,
 			if err != nil {
 				return err
 			}
-			raw, err := c.Do(cmd.Context(), http.MethodGet, play.AppPath(pkg, "tracks", track, "releases"), nil, nil)
+			raw, err := c.ListReleases(cmd.Context(), pkg, track)
+			if err != nil {
+				var apiErr *play.APIError
+				if errors.As(err, &apiErr) && apiErr.RetryAfter > 0 {
+					a.notef("Google Play requests a delay of at least %s before checking again.", apiErr.RetryAfter)
+				}
+				return err
+			}
+			_, summaries, err := releaseSummaries(raw, track)
 			if err != nil {
 				return err
 			}
-			if _, summaries, err := releaseSummaries(raw); err == nil && len(summaries) == 0 {
+			if len(summaries) == 0 {
 				a.notef("%s", emptyReleaseListNote(track))
 			}
-			return a.print(raw, func(obj play.Object) *output.TableData {
-				return summaryTable(play.Objects(obj, "releases"))
+			return a.print(raw, func(play.Object) *output.TableData {
+				return summaryTable(summaries)
 			})
 		},
 	}

@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/spf13/cobra"
 
@@ -64,9 +65,13 @@ var catalogKinds = []catalogKind{
 	},
 }
 
-// catalogFileName is the file name an item's ID may have. Product IDs are
-// made of these characters, so a file name never leaves its folder.
-var catalogFileName = regexp.MustCompile(`^[a-z0-9][a-z0-9._]*\.json$`)
+var catalogID = regexp.MustCompile(`^[a-z0-9][a-z0-9._]*$`)
+
+// Both resources use the ID as a file name. Only the subscription
+// schema specifies a 40-character limit.
+func validCatalogID(dir, id string) bool {
+	return catalogID.MatchString(id) && (dir != "subscriptions" || len(id) <= 40)
+}
 
 func newCatalogCmd(a *app) *cobra.Command {
 	cmd := group("catalog", "Keep subscriptions and one-time products in files",
@@ -79,7 +84,10 @@ catalog can live in version control and changes can be reviewed.
 
 Subscription offers and one-time product offers are not part of the
 catalog; manage them with "playship subscriptions offers" and "playship
-products offers".`)
+products offers".
+
+Both commands check all pages for valid, unique product IDs and the
+selected package before changing files or products.`)
 	cmd.AddCommand(newCatalogPullCmd(a), newCatalogPushCmd(a))
 	return cmd
 }
@@ -95,7 +103,7 @@ that are no longer on Google Play are left alone, and listed.`,
 		Example: "  playship catalog pull --dir catalog",
 		Args:    noArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if dir == "" {
+			if strings.TrimSpace(dir) == "" {
 				return usagef("--dir is required")
 			}
 			pkg, err := a.packageName()
@@ -119,6 +127,15 @@ that are no longer on Google Play are left alone, and listed.`,
 			}
 			defer root.Close()
 
+			// Check both existing folders before replacing any draft. Keep
+			// the original names to report local-only items after the pull.
+			local := make(map[string][]string, len(catalogKinds))
+			for _, kind := range catalogKinds {
+				local[kind.dir], err = catalogLocalNames(root, kind.dir)
+				if err != nil {
+					return err
+				}
+			}
 			var written []string
 			for _, kind := range catalogKinds {
 				if err := root.MkdirAll(kind.dir, 0o755); err != nil {
@@ -131,9 +148,6 @@ that are no longer on Google Play are left alone, and listed.`,
 				defer sub.Close()
 				for _, id := range sortedKeys(remote[kind.dir]) {
 					name := id + ".json"
-					if !catalogFileName.MatchString(name) {
-						return fmt.Errorf("Google Play returned a %s ID that cannot be a file name: %q", kind.what, id)
-					}
 					data, err := json.MarshalIndent(remote[kind.dir][id], "", "  ")
 					if err != nil {
 						return err
@@ -143,11 +157,7 @@ that are no longer on Google Play are left alone, and listed.`,
 					}
 					written = append(written, path.Join(kind.dir, name))
 				}
-				local, err := catalogLocalNames(root, kind.dir)
-				if err != nil {
-					return err
-				}
-				for _, id := range local {
+				for _, id := range local[kind.dir] {
 					if _, ok := remote[kind.dir][id]; !ok {
 						a.notef("%s: not on Google Play; left as it is.", path.Join(kind.dir, id+".json"))
 					}
@@ -203,7 +213,7 @@ it.`,
   playship catalog push --dir catalog --confirm`,
 		Args: noArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if dir == "" {
+			if strings.TrimSpace(dir) == "" {
 				return usagef("--dir is required")
 			}
 			if confirm && dryRun {
@@ -316,20 +326,49 @@ it.`,
 // and product ID.
 func catalogRemote(ctx context.Context, c *play.Client, pkg string) (map[string]map[string]play.Object, error) {
 	out := map[string]map[string]play.Object{}
-	pages := &pageFlags{size: 100, paginate: true}
 	for _, kind := range catalogKinds {
-		raw, err := pages.list(ctx, c, play.AppPath(pkg, kind.list), kind.items)
+		items, _, err := collectPages[json.RawMessage](kind.items, "pageToken", "", func(token string) (json.RawMessage, error) {
+			query := url.Values{"pageSize": {"100"}}
+			if token != "" {
+				query.Set("pageToken", token)
+			}
+			raw, err := c.Do(ctx, http.MethodGet, play.AppPath(pkg, kind.list), query, nil)
+			if err != nil {
+				return nil, err
+			}
+			// Check the envelope before pagination drops it. An empty page
+			// may omit its array, but an unrelated object is not an empty page.
+			var page map[string]json.RawMessage
+			if !utf8.Valid(raw) || json.Unmarshal(raw, &page) != nil || page == nil {
+				return nil, fmt.Errorf("invalid %s response", kind.items)
+			}
+			if page[kind.items] == nil && len(page) != 0 && !(len(page) == 1 && page["nextPageToken"] != nil) {
+				return nil, fmt.Errorf("expected %s in the API response", kind.items)
+			}
+			return raw, nil
+		})
 		if err != nil {
 			return nil, err
 		}
-		obj, err := play.DecodeResource(nonEmpty(raw))
-		if err != nil {
-			return nil, fmt.Errorf("decode API response: %w", err)
+		byID := make(map[string]play.Object, len(items))
+		for i, raw := range items {
+			item, err := play.DecodeResource(raw)
+			if _, failed := item["error"]; err != nil || failed {
+				return nil, fmt.Errorf("invalid %s at position %d in API response", kind.what, i+1)
+			}
+			id, _ := item["productId"].(string)
+			if !validCatalogID(kind.dir, id) {
+				return nil, fmt.Errorf("missing or invalid productId for %s at position %d", kind.what, i+1)
+			}
+			if item["packageName"] != pkg {
+				return nil, fmt.Errorf("%s %s: expected packageName %s in API response", kind.what, id, pkg)
+			}
+			if _, exists := byID[id]; exists {
+				return nil, fmt.Errorf("Google Play returned more than one %s with productId %s", kind.what, id)
+			}
+			byID[id] = item
 		}
-		out[kind.dir] = map[string]play.Object{}
-		for _, item := range play.Objects(obj, kind.items) {
-			out[kind.dir][play.String(item, "productId")] = item
-		}
+		out[kind.dir] = byID
 	}
 	return out, nil
 }
@@ -356,15 +395,24 @@ func catalogLocal(dir, pkg string) (map[string]map[string]play.Object, error) {
 			if err != nil {
 				return nil, usagef("cannot read %s: %v", name, err)
 			}
+			if !utf8.Valid(data) {
+				return nil, usagef("%s is not valid UTF-8", name)
+			}
 			obj, err := play.DecodeResource(data)
 			if err != nil {
 				return nil, usagef("%s is not a JSON object: %v", name, err)
 			}
-			if in, _ := obj["packageName"].(string); in != "" && in != pkg {
-				return nil, usagef("%s is for package %s, but the selected package is %s", name, in, pkg)
+			if _, present := obj["packageName"]; present {
+				in, ok := obj["packageName"].(string)
+				if !ok || in == "" {
+					return nil, usagef("%s has an invalid packageName", name)
+				}
+				if in != pkg {
+					return nil, usagef("%s is for package %s, but the selected package is %s", name, in, pkg)
+				}
 			}
-			if in, _ := obj["productId"].(string); in != "" && in != id {
-				return nil, usagef("%s has productId %s; the file name and the productId must match", name, in)
+			if in, present := obj["productId"]; present && in != id {
+				return nil, usagef("%s: the file name and the productId must match", name)
 			}
 			obj["packageName"], obj["productId"] = pkg, id
 			out[kind.dir][id] = obj
@@ -397,10 +445,11 @@ func catalogLocalNames(root *os.Root, sub string) ([]string, error) {
 		if e.IsDir() || !strings.HasSuffix(e.Name(), ".json") || strings.HasPrefix(e.Name(), ".") {
 			continue
 		}
-		if !catalogFileName.MatchString(e.Name()) {
+		id := strings.TrimSuffix(e.Name(), ".json")
+		if !validCatalogID(sub, id) {
 			return nil, usagef("%s: %q is not a product ID followed by .json", sub, e.Name())
 		}
-		ids = append(ids, strings.TrimSuffix(e.Name(), ".json"))
+		ids = append(ids, id)
 	}
 	sort.Strings(ids)
 	return ids, nil

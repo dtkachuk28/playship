@@ -278,6 +278,44 @@ func TestMetadataDiffAndPushSkipUnselectedFiles(t *testing.T) {
 	f.assertBody("PATCH "+path+"/en-US", `{"title":"Draft"}`)
 }
 
+func TestMetadataRequiresInputForEachSelectedLanguage(t *testing.T) {
+	dir := t.TempDir()
+	writeImages(t, dir, map[string]string{
+		"en-US/title.txt":         "Same",
+		"fr-CA/title.txt":         "Changed",
+		"es-ES/changelogs/42.txt": "Notes only",
+		"de-DE/images/icon.jpg":   iconC,
+	})
+	for _, missing := range []string{"fr-ca", "it-IT", "es-ES", "de-DE"} {
+		t.Run(missing, func(t *testing.T) {
+			f, srv := newFakePlay(t)
+			for _, args := range [][]string{{"diff", "--check"}, {"push", "--dry-run"}, {"push", "--edit=e1"}} {
+				res := run(t, srv, "metadata", args[0], args[1], "--dir", dir, "--language=en-US,"+missing)
+				if res.code != ExitUsage || res.stdout != "" || !strings.Contains(res.stderr, missing) {
+					t.Errorf("%s accepted a partial selection: %+v", args[0], res)
+				}
+			}
+			f.assertCalls()
+		})
+	}
+	f, srv := newFakePlay(t)
+	cs := mcpClient(t, srv, mcpOptions{})
+	for _, tool := range []string{"metadata_diff", "metadata_push"} {
+		msg, failed, _ := call(t, cs, tool, map[string]any{"dir": dir, "languages": []string{"en-US", "fr-ca"}, "images": true})
+		if !failed || !strings.Contains(msg, "fr-ca") {
+			t.Errorf("%s accepted a partial selection: %s", tool, msg)
+		}
+	}
+	f.assertCalls()
+	// With --images a language can supply just an image.
+	path := editPath + "/listings"
+	f.on("GET "+path, 200, `{"listings":[{"language":"en-US","title":"Same"}]}`)
+	f.on("GET "+path+"/de-DE/icon", 200, `{"images":[{"sha256":"`+sha(iconC)+`"}]}`)
+	res := run(t, srv, "metadata", "diff", "--check", "--edit=e1", "--dir", dir, "--images", "--language=en-US,de-DE", "--language=de-DE")
+	checkMetadataDiff(t, res, `{"changes":[]}`)
+	f.assertCalls("GET "+path, "GET "+path+"/de-DE/icon")
+}
+
 func TestMCPMetadataDiff(t *testing.T) {
 	f, srv := newFakePlay(t)
 	dir := t.TempDir()

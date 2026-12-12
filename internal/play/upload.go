@@ -66,10 +66,11 @@ func (c *Client) uploadSimple(ctx context.Context, path string, query url.Values
 		}
 		req.ContentLength = size
 		req.Header.Set("Content-Type", contentType)
-		status, body, err := c.send(req, nil)
+		resp, body, err := c.send(req, nil)
 		if err != nil {
 			return nil, err
 		}
+		status := resp.StatusCode
 		if status >= 200 && status < 300 {
 			progress(size, size)
 			return body, nil

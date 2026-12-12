@@ -165,6 +165,8 @@ The first command shows which fields would change and which image groups would b
 
 Save listing text as UTF-8. An empty text file clears a populated field. A missing text file leaves the field alone. If a screenshot directory contains any images, a push replaces the whole group when it differs. An empty directory leaves the group alone.
 
+In v0.16.1 and later, every language selected for `metadata diff` or `metadata push` must have local input. Match the folder name exactly and include `--images` for image-only languages. If even one selection has no matching files, the command exits 2 before contacting Play.
+
 Images for a new language appear as `pending` because Play may require the listing first. Use `metadata push --dry-run` when you want Play to validate the upload.
 
 To refresh just one language after reviewing your drafts, use `playship metadata pull --dir metadata --language fr-CA --images`. The `--language` filter on `pull` requires v0.16.0 or later. Repeat `--language` or separate tags with commas. Match the capitalization on Play exactly.
@@ -339,7 +341,7 @@ Coming from fastlane supply or the `r0adkll/upload-google-play` action? [docs/MI
 - The app must already exist in Play Console, and its first build must be uploaded there. The API cannot create apps.
 - Reviews are only available for the last week, and only those with a comment.
 - Tester email lists can only be edited in Play Console. The API manages tester Google Groups.
-- Listing a track's releases (`releases status`, `releases wait`) has a small quota of its own, shared by every track of the app and not in Google's published limits. It is small: eight calls in about ten minutes have used it up, and Google Play then answers "Listing releases quota exceeded" for a while. `releases wait` checks every five minutes by default for this reason and keeps waiting if the limit is hit.
+- All tracks of an app share a small quota for listing releases. Eight calls in about ten minutes have exhausted it. Use `releases status` for a single check and `releases wait` for monitoring. Starting in v0.16.1 each check makes one listing request. The wait defaults to five minutes between checks, backs off on quota errors and respects longer `Retry-After` delays from Play.
 
 ## Roadmap
 
