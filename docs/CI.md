@@ -30,7 +30,7 @@ jobs:
       - name: Build the app bundle
         run: ./gradlew bundleRelease
 
-      - uses: dtkachuk28/playship@v0.15.2
+      - uses: dtkachuk28/playship@v0.16.0
 
       - name: Publish
         run: |
@@ -44,7 +44,7 @@ jobs:
 When pinned to a release tag, the action downloads that release, verifies its checksums and puts `playship` on `PATH`. It works on Linux, macOS and Windows runners. The optional `version` input overrides the tag.
 
 ```yaml
-      - uses: dtkachuk28/playship@v0.15.2
+      - uses: dtkachuk28/playship@v0.16.0
         with:
           version: latest
 ```
@@ -66,7 +66,7 @@ curl -fsSL https://raw.githubusercontent.com/dtkachuk28/playship/main/install.sh
 
 ## Checking store listings
 
-Use `metadata diff --check` to catch differences between the listing files in git and Google Play. Use a build that includes `metadata diff`. The command is unavailable in v0.15.2 and earlier.
+In v0.16.0 and later, use `metadata diff --check` to catch differences between the listing files in git and Google Play.
 
 ```yaml
       - name: Check store listing text and screenshots

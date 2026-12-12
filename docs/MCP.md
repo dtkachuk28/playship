@@ -91,7 +91,9 @@ Use `metadata_diff` to [preview changes](../README.md#preview-store-listing-chan
 
 Use `metadata_pull` to refresh local files. For example, `{"dir":"metadata","languages":["fr-CA"],"images":true}` replaces only the French (Canada) listing text, screenshots and graphics. Back up those drafts first. Pass `edit` to reuse an open edit. This tool writes files, so `mcp --read-only` excludes it.
 
-Use the exact capitalization of each language tag on Play. Omitting `languages` selects **every language on Play** for `metadata_pull` and **every local language** for `metadata_diff` and `metadata_push`. To narrow a pull, check that the server advertises the `languages` parameter first. Versions through v0.15.2 lack it. Never send a blank entry or an empty array. On v0.15.0 an empty array selects every language for `metadata_push`. In v0.15.1 and later, that tool rejects empty arrays and blank entries before opening an edit.
+The `metadata_diff` tool and the `languages` and `edit` parameters on `metadata_pull` require v0.16.0 or later. Check that the server advertises `languages` before narrowing a pull.
+
+Use the exact capitalization of each language tag on Play. Omitting `languages` selects **every language on Play** for `metadata_pull` and **every local language** for `metadata_diff` and `metadata_push`. Never send a blank entry or an empty array. On v0.15.0 an empty array selects every language for `metadata_push`. In v0.15.1 and later, that tool rejects empty arrays and blank entries before opening an edit.
 
 | Area | Tools |
 | --- | --- |

@@ -37,7 +37,7 @@ metadata/
 
 ## Preview local changes
 
-Use the read-only `metadata_diff` tool or the CLI. Check for `playship metadata diff --help` on older installations. Versions through v0.15.2 lack this command.
+In v0.16.0 and later, use the read-only `metadata_diff` tool or the CLI. If the installed version is unknown, check `playship metadata diff --help` first.
 
 ```bash
 playship metadata diff --dir metadata --images
@@ -49,7 +49,7 @@ Report which fields would be created, updated or cleared. An image group is repl
 
 ## Refresh local files
 
-Back up local drafts before replacing them. For an initial download of every language, use an empty directory. If the user wants only selected languages, check that `playship metadata pull --help` lists `--language` or that `metadata_pull` accepts `languages`. Versions through v0.15.2 lack this filter. Never retry a scoped pull without the filter.
+Back up local drafts before replacing them. For an initial download of every language, use an empty directory. Downloading selected languages requires v0.16.0 or later. Check that `playship metadata pull --help` lists `--language` or that `metadata_pull` accepts `languages`. Never retry a scoped pull without the filter.
 
 ```bash
 playship metadata pull --dir metadata --language fr-CA --images

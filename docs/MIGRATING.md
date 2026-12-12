@@ -107,7 +107,7 @@ fastlane/metadata/android/
 
 In v0.15.2 and later, `metadata push --images` and `metadata pull --images` require a valid SHA-256 hash for every remote image they check.
 
-Commit local drafts before pulling. A successful `metadata pull --images` replaces the local text and images for every language listed on Play by default. With a build newer than v0.15.2, use `playship metadata pull --dir fastlane/metadata/android --language fr-CA --images` to refresh just one language. Match the language tag on Play exactly.
+Commit local drafts before pulling. A successful `metadata pull --images` replaces the local text and images for every language listed on Play by default. In v0.16.0 and later, use `playship metadata pull --dir fastlane/metadata/android --language fr-CA --images` to refresh just one language. Match the language tag on Play exactly.
 
 ## From r0adkll/upload-google-play
 
@@ -127,7 +127,7 @@ Commit local drafts before pulling. A successful `metadata pull --images` replac
 becomes:
 
 ```yaml
-- uses: dtkachuk28/playship@v0.15.2
+- uses: dtkachuk28/playship@v0.16.0
 
 - name: Publish
   env:
