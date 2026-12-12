@@ -2013,7 +2013,7 @@ playship publish --apk phone.apk --apk tablet.apk --mapping phone-mapping.txt \
 | `--notes stringArray` | release notes as language=text, e.g. --notes "en-US=Bug fixes" (repeatable) |
 | `--notes-dir string` | directory of release notes: <language>.txt, <language>/changelogs/<versionCode>.txt or whatsnew-<language> files |
 | `--priority int` | in-app update priority, 0 to 5 |
-| `--retain-version-code stringSlice` | version code from an earlier release to keep in this one (repeatable or comma-separated) |
+| `--retain-version-code stringArray` | version code from an earlier release to keep in this one (repeatable or comma-separated) |
 | `--rollout float64` | staged rollout fraction, greater than 0 and less than 1 (e.g. 0.1 for 10%); not allowed for the first release on a track |
 | `--status string` | release status: draft, inProgress, halted or completed (default: completed, or inProgress with --rollout) |
 | `--track string` | track to release on |
@@ -2243,7 +2243,7 @@ playship releases create --track production --version-code 42 --rollout 0.1 \
 | `--rollout float64` | staged rollout fraction, greater than 0 and less than 1 (e.g. 0.1 for 10%); not allowed for the first release on a track |
 | `--status string` | release status: draft, inProgress, halted or completed (default: completed, or inProgress with --rollout) |
 | `--track string` | track identifier |
-| `--version-code stringSlice` | version code to include (repeatable or comma-separated) |
+| `--version-code stringArray` | version code to include (repeatable or comma-separated) |
 
 ### playship releases halt
 
@@ -3485,7 +3485,7 @@ playship vitals anrs --from 2026-11-01 --to 2026-11-14 --dimension countryCode
 | `--paginate` | fetch all pages and merge them |
 | `--to string` | last day of the window, YYYY-MM-DD (default: the newest day with data) |
 | `--user-cohort string` | whose data to read: OS_PUBLIC (default), APP_TESTERS or OS_BETA |
-| `--version-code stringSlice` | only count these version codes (repeatable) |
+| `--version-code stringArray` | only count these version codes (repeatable or comma-separated) |
 
 ### playship vitals crashes
 
@@ -3538,7 +3538,7 @@ playship vitals crashes --from 2026-11-01 --to 2026-11-14 --dimension countryCod
 | `--paginate` | fetch all pages and merge them |
 | `--to string` | last day of the window, YYYY-MM-DD (default: the newest day with data) |
 | `--user-cohort string` | whose data to read: OS_PUBLIC (default), APP_TESTERS or OS_BETA |
-| `--version-code stringSlice` | only count these version codes (repeatable) |
+| `--version-code stringArray` | only count these version codes (repeatable or comma-separated) |
 
 ### playship vitals error-counts
 
@@ -3591,7 +3591,7 @@ playship vitals error-counts --from 2026-11-01 --to 2026-11-14 --dimension count
 | `--paginate` | fetch all pages and merge them |
 | `--to string` | last day of the window, YYYY-MM-DD (default: the newest day with data) |
 | `--user-cohort string` | whose data to read: OS_PUBLIC (default), APP_TESTERS or OS_BETA |
-| `--version-code stringSlice` | only count these version codes (repeatable) |
+| `--version-code stringArray` | only count these version codes (repeatable or comma-separated) |
 
 ### playship vitals issues
 
@@ -3626,7 +3626,7 @@ playship vitals issues --days 28 --paginate
 | `--sample` | include the name of one sample report per issue; read it with vitals reports --report-id |
 | `--type string` | only this kind of error: crash, anr or non-fatal |
 | `--user-perceived` | only errors the user is likely to have noticed |
-| `--version-code stringSlice` | only errors in these version codes (repeatable) |
+| `--version-code stringArray` | only errors in these version codes (repeatable or comma-separated) |
 
 ### playship vitals low-memory-kills
 
@@ -3671,7 +3671,7 @@ playship vitals low-memory-kills --from 2026-11-01 --to 2026-11-14 --dimension c
 | `--paginate` | fetch all pages and merge them |
 | `--to string` | last day of the window, YYYY-MM-DD (default: the newest day with data) |
 | `--user-cohort string` | whose data to read: OS_PUBLIC (default), APP_TESTERS or OS_BETA |
-| `--version-code stringSlice` | only count these version codes (repeatable) |
+| `--version-code stringArray` | only count these version codes (repeatable or comma-separated) |
 
 ### playship vitals reports
 
@@ -3704,7 +3704,7 @@ playship vitals reports --type crash --version-code 42 --page-size 5
 | `--report-id string` | only the report with this ID |
 | `--type string` | only this kind of error: crash, anr or non-fatal |
 | `--user-perceived` | only errors the user is likely to have noticed |
-| `--version-code stringSlice` | only errors in these version codes (repeatable) |
+| `--version-code stringArray` | only errors in these version codes (repeatable or comma-separated) |
 
 ### playship vitals slow-rendering
 
@@ -3751,7 +3751,7 @@ playship vitals slow-rendering --from 2026-11-01 --to 2026-11-14 --dimension cou
 | `--paginate` | fetch all pages and merge them |
 | `--to string` | last day of the window, YYYY-MM-DD (default: the newest day with data) |
 | `--user-cohort string` | whose data to read: OS_PUBLIC (default), APP_TESTERS or OS_BETA |
-| `--version-code stringSlice` | only count these version codes (repeatable) |
+| `--version-code stringArray` | only count these version codes (repeatable or comma-separated) |
 
 ### playship vitals slow-starts
 
@@ -3797,7 +3797,7 @@ playship vitals slow-starts --from 2026-11-01 --to 2026-11-14 --dimension countr
 | `--paginate` | fetch all pages and merge them |
 | `--to string` | last day of the window, YYYY-MM-DD (default: the newest day with data) |
 | `--user-cohort string` | whose data to read: OS_PUBLIC (default), APP_TESTERS or OS_BETA |
-| `--version-code stringSlice` | only count these version codes (repeatable) |
+| `--version-code stringArray` | only count these version codes (repeatable or comma-separated) |
 
 ### playship vitals wakelocks
 
@@ -3842,7 +3842,7 @@ playship vitals wakelocks --from 2026-11-01 --to 2026-11-14 --dimension countryC
 | `--paginate` | fetch all pages and merge them |
 | `--to string` | last day of the window, YYYY-MM-DD (default: the newest day with data) |
 | `--user-cohort string` | whose data to read: OS_PUBLIC (default), APP_TESTERS or OS_BETA |
-| `--version-code stringSlice` | only count these version codes (repeatable) |
+| `--version-code stringArray` | only count these version codes (repeatable or comma-separated) |
 
 ### playship vitals wakeups
 
@@ -3887,5 +3887,5 @@ playship vitals wakeups --from 2026-11-01 --to 2026-11-14 --dimension countryCod
 | `--paginate` | fetch all pages and merge them |
 | `--to string` | last day of the window, YYYY-MM-DD (default: the newest day with data) |
 | `--user-cohort string` | whose data to read: OS_PUBLIC (default), APP_TESTERS or OS_BETA |
-| `--version-code stringSlice` | only count these version codes (repeatable) |
+| `--version-code stringArray` | only count these version codes (repeatable or comma-separated) |
 

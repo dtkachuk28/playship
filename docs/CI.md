@@ -102,6 +102,12 @@ Start the job once the staged rollout is live. Set `VERSION_CODE` to the build y
 - Without `--halt` it only reads, so it also runs under the `read-only` policy. Under `no-production`, `--halt` is refused for the production track.
 - Allow time for setup and the final check. [GitHub-hosted jobs have a six-hour limit](https://docs.github.com/en/actions/reference/limits). For a 24-hour watch, use a runner and job timeout that support the full duration.
 
+## Check release targets before running a job
+
+Require the variables that select an app or a build. For example, `--version-code "${VERSION_CODE:?Set VERSION_CODE}"` stops the shell if the build number is missing. This protects jobs pinned to older versions of playship as well.
+
+Omit a flag when you intend to use its default. On versions after v0.14.0, explicitly blank account, app, edit, track, release status and version selectors fail with exit code 2 before a request. A missing entry in a version list, such as `--version-code 41,`, also fails. To select a specific release, use its positive version code without a sign or leading zeros. To clear a saved package locally, use `playship auth update --package=""`.
+
 ## Jobs that must never ship
 
 Set a policy on jobs that should only check, such as pull request builds. With it, no command in the job can apply a change, whatever flags it is given:

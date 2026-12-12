@@ -70,7 +70,7 @@ completed release on the track keeps serving everyone else.
 			if err := a.checkEdit(flags); err != nil {
 				return err
 			}
-			retained, err := retainedCodes(retain)
+			retained, err := retainedCodes(versionCodeList(retain))
 			if err != nil {
 				return err
 			}
@@ -166,7 +166,7 @@ completed release on the track keeps serving everyone else.
 	fl.StringVar(&track, "track", "", "track to release on")
 	fl.StringArrayVar(&mappings, "mapping", nil, "path to the R8/ProGuard mapping.txt for a build; with several builds, one per build in order (repeatable)")
 	fl.StringArrayVar(&symbols, "native-symbols", nil, "path to the native debug symbols .zip for a build; with several builds, one per build in order (repeatable)")
-	fl.StringSliceVar(&retain, "retain-version-code", nil, "version code from an earlier release to keep in this one (repeatable or comma-separated)")
+	fl.StringArrayVar(&retain, "retain-version-code", nil, "version code from an earlier release to keep in this one (repeatable or comma-separated)")
 	fl.StringVar(&deviceTierConfig, "device-tier-config", "", deviceTierConfigHelp)
 	rf.register(cmd)
 	flags.register(cmd, true)

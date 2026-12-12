@@ -131,10 +131,8 @@ rollout", with a duration that covers the time you want to watch.`,
 			if err := requireTrack(track); err != nil {
 				return err
 			}
-			if cmd.Flags().Changed("version-code") {
-				if n, err := strconv.ParseInt(versionCode, 10, 64); err != nil || n < 1 {
-					return usagef("--version-code must be a positive integer")
-				}
+			if err := checkVersionSelector(cmd, versionCode); err != nil {
+				return err
 			}
 			var limits []*watchLimit
 			for _, l := range []struct {

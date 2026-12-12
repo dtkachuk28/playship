@@ -85,6 +85,8 @@ To pin the app or the profile, add flags: `"args": ["mcp", "--package", "com.exa
 
 Every tool takes an optional `package`. API calls return Google's JSON responses. The read-only `doctor` tool reports local configuration and app read access. Set `vitals` to check the Reporting API too, or `offline` to skip credentials and network calls. A failed check returns a tool error with the first failure and its exit code.
 
+Omit optional arguments to use their defaults. Send a version list with at least one code when selecting builds. Empty version lists and explicit `null` values return a tool error before any request.
+
 | Area | Tools |
 | --- | --- |
 | Account | `auth_status`, `doctor`, `users_list` |
