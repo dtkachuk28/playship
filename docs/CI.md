@@ -94,6 +94,24 @@ The report on stdout uses paths relative to `--dir` and omits draft text. For ex
 - Exit 9 means the check completed and found errors or, in strict mode, warnings. Both modes produce the same report. Bad flags and an inaccessible metadata root exit 2.
 - Lint checks local text files up to 64 KiB each. It checks a preview link's shape, leaving playback and visibility to YouTube. With `--images` it checks local PNG and JPEG assets. The [Play listing guidance](https://support.google.com/googleplay/android-developer/answer/9866151?hl=en) specifies PNG or JPEG even though the sync commands also recognize WebP.
 
+### Annotate pull requests
+
+In v0.18.0 and later, use `--github-annotations` in a GitHub Actions step after checkout and installation. The step needs no secrets or write permissions.
+
+```yaml
+      - name: Check store listing files
+        shell: bash
+        run: |
+          playship metadata lint --dir metadata --images --github-annotations --strict -o json \
+            > "$RUNNER_TEMP/listing-lint.json"
+```
+
+Errors and warnings go to stderr as [workflow commands](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-commands#setting-an-error-message). Keep stderr connected to the runner. `--strict` makes warnings fail the step with exit 9. They still appear as warnings.
+
+File links start at `GITHUB_WORKSPACE`, even if the step runs in a subdirectory. Outside Actions, the working directory is the default. For text that exceeds a character limit, playship points to the first line over the limit. Missing files, folders and paths outside the checkout get a message with the relative path instead of a file link.
+
+GitHub [limits each step to 10 warnings and 10 errors](https://docs.github.com/en/rest/checks/runs#create-a-check-run). The JSON file contains every finding, with paths relative to `--dir` and no draft text. To print that report in the log, omit the redirection.
+
 ### Compare with Google Play
 
 In v0.16.0 and later, use `metadata diff --check` to catch differences between the listing files in git and Google Play.

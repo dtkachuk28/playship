@@ -29,6 +29,9 @@ type LintIssue struct {
 	Severity string `json:"severity"`
 	Code     string `json:"code"`
 	Message  string `json:"message"`
+	// Line is the first offending text line for annotations, when known.
+	// Keep the JSON report independent of how it is presented.
+	Line int `json:"-"`
 }
 
 type linter struct {
@@ -102,13 +105,17 @@ func Lint(dir string, images bool, only ...string) (LintReport, error) {
 }
 
 func (l *linter) fail(name, code, message string) {
+	l.failAt(name, 0, code, message)
+}
+
+func (l *linter) failAt(name string, line int, code, message string) {
 	l.report.Errors++
-	l.report.Issues = append(l.report.Issues, LintIssue{name, "error", code, message})
+	l.report.Issues = append(l.report.Issues, LintIssue{Path: name, Severity: "error", Code: code, Message: message, Line: line})
 }
 
 func (l *linter) warn(name, code, message string) {
 	l.report.Warnings++
-	l.report.Issues = append(l.report.Issues, LintIssue{name, "warning", code, message})
+	l.report.Issues = append(l.report.Issues, LintIssue{Path: name, Severity: "warning", Code: code, Message: message})
 }
 
 func (l *linter) unreadable(name string) {
@@ -191,13 +198,31 @@ func (l *linter) text(name, file string) {
 	if !ok {
 		return
 	}
-	if !utf8.Valid(b) {
-		l.fail(name, "invalid_utf8", "Save this file as UTF-8.")
-		return
-	}
 	text := strings.TrimRight(string(b), "\r\n")
-	if strings.IndexFunc(text, func(r rune) bool { return unicode.IsControl(r) && r != '\n' && r != '\r' && r != '\t' }) >= 0 {
-		l.fail(name, "invalid_text", "Remove embedded control characters.")
+	// Find the first offending line while counting code points. Invalid
+	// encoding takes precedence over other checks anywhere in the file.
+	limit := listingLimits[file]
+	line := 1
+	var n, controlLine, excessLine int
+	for rest := text; len(rest) > 0; {
+		r, size := utf8.DecodeRuneInString(rest)
+		if r == utf8.RuneError && size == 1 {
+			l.failAt(name, line, "invalid_utf8", "Save this file as UTF-8.")
+			return
+		}
+		rest = rest[size:]
+		n++
+		if n == limit+1 {
+			excessLine = line
+		}
+		if r == '\n' {
+			line++
+		} else if controlLine == 0 && r != '\r' && r != '\t' && unicode.IsControl(r) {
+			controlLine = line
+		}
+	}
+	if controlLine != 0 {
+		l.failAt(name, controlLine, "invalid_text", "Remove embedded control characters.")
 		return
 	}
 	if file == "video.txt" {
@@ -206,8 +231,8 @@ func (l *linter) text(name, file string) {
 		}
 		return
 	}
-	if n, limit := utf8.RuneCountInString(text), listingLimits[file]; n > limit {
-		l.fail(name, "too_long", fmt.Sprintf("%d characters. Maximum %d.", n, limit))
+	if n > limit {
+		l.failAt(name, excessLine, "too_long", fmt.Sprintf("%d characters. Maximum %d.", n, limit))
 	} else if strings.TrimSpace(text) == "" {
 		l.warn(name, "empty_text", "Blank translation. An empty file clears the field on Play.")
 	}

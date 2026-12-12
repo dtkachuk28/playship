@@ -104,7 +104,12 @@ type app struct {
 // usageError marks mistakes in how a command was invoked (exit code 2).
 type usageError struct{ msg string }
 
-func (e *usageError) Error() string { return e.msg }
+// Flags can come from untrusted file names. Keep diagnostics on one line
+// and escape the legacy workflow command prefix even in parser errors.
+// https://github.com/actions/runner/blob/main/src/Runner.Common/ActionCommand.cs
+var logLineEscapes = strings.NewReplacer("\r", `\r`, "\n", `\n`, "##[", `#\x23[`)
+
+func (e *usageError) Error() string { return logLineEscapes.Replace(e.msg) }
 
 func usagef(format string, args ...any) error {
 	return &usageError{msg: fmt.Sprintf(format, args...)}
