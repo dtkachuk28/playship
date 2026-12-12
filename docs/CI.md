@@ -30,7 +30,7 @@ jobs:
       - name: Build the app bundle
         run: ./gradlew bundleRelease
 
-      - uses: dtkachuk28/playship@v0.14.0
+      - uses: dtkachuk28/playship@v0.15.0
 
       - name: Publish
         run: |
@@ -44,7 +44,7 @@ jobs:
 When pinned to a release tag, the action downloads that release, verifies its checksums and puts `playship` on `PATH`. It works on Linux, macOS and Windows runners. The optional `version` input overrides the tag.
 
 ```yaml
-      - uses: dtkachuk28/playship@v0.14.0
+      - uses: dtkachuk28/playship@v0.15.0
         with:
           version: latest
 ```
@@ -106,7 +106,7 @@ Start the job once the staged rollout is live. Set `VERSION_CODE` to the build y
 
 Require the variables that select an app or a build. For example, `--version-code "${VERSION_CODE:?Set VERSION_CODE}"` stops the shell if the build number is missing. This protects jobs pinned to older versions of playship as well.
 
-Omit a flag when you intend to use its default. On versions after v0.14.0, explicitly blank account, app, edit, track, release status and version selectors fail with exit code 2 before a request. A missing entry in a version list, such as `--version-code 41,`, also fails. To select a specific release, use its positive version code without a sign or leading zeros. To clear a saved package locally, use `playship auth update --package=""`.
+Omit a flag when you intend to use its default. In v0.15.0 and later, explicitly blank account, app, edit, track, release status and version selectors fail with exit code 2 before a request. A missing entry in a version list, such as `--version-code 41,`, also fails. To select a specific release, use its positive version code without a sign or leading zeros. To clear a saved package locally, use `playship auth update --package=""`.
 
 ## Jobs that must never ship
 
@@ -127,10 +127,10 @@ This path has not been tested end to end yet. If you try it, please [open an iss
 
 ## Tips
 
-- **Keep upload files stable.** Finish generating builds, debug files and screenshots before starting an upload. On versions after v0.14.0, playship checks local files and upload size limits before opening an edit. When you supply `--edit`, a later network error or API rejection can leave partial changes staged. Check the edit before committing.
+- **Keep upload files stable.** Finish generating builds, debug files and screenshots before starting an upload. In v0.15.0 and later, playship checks local files and upload size limits before opening an edit. When you supply `--edit`, a later network error or API rejection can leave partial changes staged. Check the edit before committing.
 - **Release notes from files.** `--notes-dir` reads `<language>.txt`, fastlane's `<language>/changelogs/<versionCode>.txt` or `whatsnew-<language>` files. For version-specific notes, provide `default.txt` as a fallback. Play returns the version code after upload, so a missing match can leave builds staged when you use `--edit`. See [MIGRATING.md](MIGRATING.md).
 - **Wait for review.** `playship releases wait --track production --version-code 42 --timeout 2h` follows build 42 without opening an edit. Use `--until approved` to stop as soon as review passes. Exit 0 confirms the target. Exit 1 can indicate rejection or a required action. Exit 5 means playship could not confirm the target in time. Check `releases status` before deciding what to do next.
-- **Budget the wait.** On versions after v0.14.0, `--timeout` includes token requests, API calls, retries and pauses. Leave time for local credential helpers such as the system keychain to return and for the job to handle exit 5. The default polling interval is five minutes. No extra check starts at the deadline. Avoid polling `releases status` in a loop because Google Play limits how often you can list releases.
+- **Budget the wait.** In v0.15.0 and later, `--timeout` includes token requests, API calls, retries and pauses. Leave time for local credential helpers such as the system keychain to return and for the job to handle exit 5. The default polling interval is five minutes. No extra check starts at the deadline. Avoid polling `releases status` in a loop because Google Play limits how often you can list releases.
 - **One edit at a time.** Google Play allows one open edit per account and app. Do not run two `playship` jobs for the same app concurrently with the same service account.
 - **Exit codes.** 2 is a usage error, 3 is authentication or permissions, 4 is a rejection from Google Play, 5 is a `releases wait` timeout, 6 is a refusal by `PLAYSHIP_POLICY`, 7 is a vitals metric above its limit (`--fail-above`, or a `releases watch` limit). See the [README](../README.md#output-and-scripting).
 - **Debugging.** Set `PLAYSHIP_DEBUG=1` to log each HTTP request and status code to stderr. Credentials are never logged.
