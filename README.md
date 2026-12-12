@@ -43,7 +43,7 @@ Set `PLAYSHIP_VERSION` to pin a version and `PLAYSHIP_INSTALL_DIR` to choose the
 **GitHub Actions.** One step installs it in a workflow; see [docs/CI.md](docs/CI.md):
 
 ```yaml
-- uses: dtkachuk28/playship@v0.15.2
+- uses: dtkachuk28/playship@v0.16.0
 ```
 
 **Manual download.** The [latest release](https://github.com/dtkachuk28/playship/releases/latest) has archives for macOS, Linux and Windows, each for `amd64` and `arm64`. Compare the SHA-256 checksum for your archive with its entry in `checksums.txt` before extracting it.
@@ -154,7 +154,7 @@ The full reference is in [docs/COMMANDS.md](docs/COMMANDS.md), generated from th
 
 ### Preview store listing changes
 
-Run `playship metadata diff` before pushing local changes. It reads the files you would push, leaves your drafts intact and sends no listing text or image data to Play. This command requires a newer build than v0.15.2.
+In v0.16.0 and later, run `playship metadata diff` before pushing local changes. It reads the files you would push, leaves your drafts intact and sends no listing text or image data to Play.
 
 ```bash
 playship metadata diff --dir metadata --images
@@ -167,7 +167,7 @@ Save listing text as UTF-8. An empty text file clears a populated field. A missi
 
 Images for a new language appear as `pending` because Play may require the listing first. Use `metadata push --dry-run` when you want Play to validate the upload.
 
-To refresh just one language after reviewing your drafts, use `playship metadata pull --dir metadata --language fr-CA --images`. Like `diff`, the language filter on `pull` requires a newer build than v0.15.2. Repeat `--language` or separate tags with commas. Match the capitalization on Play exactly.
+To refresh just one language after reviewing your drafts, use `playship metadata pull --dir metadata --language fr-CA --images`. The `--language` filter on `pull` requires v0.16.0 or later. Repeat `--language` or separate tags with commas. Match the capitalization on Play exactly.
 
 **Back up drafts before pulling.** A pull replaces the four listing text files and, with `--images`, all screenshots and graphics for the selected languages. Omit `--language` to pull every language on Play. Release notes stay untouched. A missing listing or a failed image download stops the pull before any files change. A disk error during replacement can leave a partial update.
 
