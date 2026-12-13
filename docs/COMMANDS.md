@@ -84,9 +84,10 @@ Every command also documents itself: `playship <command> --help`.
   - [`playship metadata lint`](#playship-metadata-lint): Check local store listing files offline
   - [`playship metadata pull`](#playship-metadata-pull): Download store listings into a directory
   - [`playship metadata push`](#playship-metadata-push): Upload store listings from a directory
-- [`playship orders`](#playship-orders): Look up and refund orders
+- [`playship orders`](#playship-orders): Look up and refund orders, answer chargeback reviews
   - [`playship orders get`](#playship-orders-get): Show one or more orders
   - [`playship orders refund`](#playship-orders-refund): Refund an order
+  - [`playship orders review-refund`](#playship-orders-review-refund): Answer a chargeback review with your refund preference
 - [`playship pricing`](#playship-pricing): Work out regional prices
   - [`playship pricing convert`](#playship-pricing-convert): Convert a price into a price for every region
 - [`playship products`](#playship-products): Manage one-time products
@@ -109,12 +110,22 @@ Every command also documents itself: `playship <command> --help`.
     - [`playship products purchase-options delete`](#playship-products-purchase-options-delete): Delete a purchase option
   - [`playship products update`](#playship-products-update): Update a one-time product from a JSON file
 - [`playship publish`](#playship-publish): Upload a build and release it on a track in one step
-- [`playship purchases`](#playship-purchases): Look up purchases, cancel or revoke subscriptions, list voided purchases
-  - [`playship purchases products`](#playship-purchases-products): Look up one-time product purchases
+- [`playship purchases`](#playship-purchases): Look up and change customers' purchases, list voided purchases
+  - [`playship purchases products`](#playship-purchases-products): Look up, acknowledge or consume one-time product purchases
+    - [`playship purchases products acknowledge`](#playship-purchases-products-acknowledge): Acknowledge a one-time product purchase
+    - [`playship purchases products consume`](#playship-purchases-products-consume): Consume a one-time product purchase
     - [`playship purchases products get`](#playship-purchases-products-get): Show a one-time product purchase
-  - [`playship purchases subscriptions`](#playship-purchases-subscriptions): Look up, cancel or revoke a customer's subscription
+  - [`playship purchases subscriptions`](#playship-purchases-subscriptions): Look up and change a customer's subscription
+    - [`playship purchases subscriptions acknowledge`](#playship-purchases-subscriptions-acknowledge): Acknowledge a subscription purchase
     - [`playship purchases subscriptions cancel`](#playship-purchases-subscriptions-cancel): Stop a subscription's future payments
+    - [`playship purchases subscriptions defer`](#playship-purchases-subscriptions-defer): Push back a subscription's next renewal
     - [`playship purchases subscriptions get`](#playship-purchases-subscriptions-get): Show a subscription purchase
+    - [`playship purchases subscriptions offer-targeting`](#playship-purchases-subscriptions-offer-targeting): Turn the targeting of an offer on or off for one subscription
+      - [`playship purchases subscriptions offer-targeting activate`](#playship-purchases-subscriptions-offer-targeting-activate): Activate targeting of an offer for a subscription purchase
+      - [`playship purchases subscriptions offer-targeting deactivate`](#playship-purchases-subscriptions-offer-targeting-deactivate): Deactivate targeting of an offer for a subscription purchase
+    - [`playship purchases subscriptions plan-transition`](#playship-purchases-subscriptions-plan-transition): Schedule or cancel a subscription's change of plan
+      - [`playship purchases subscriptions plan-transition cancel`](#playship-purchases-subscriptions-plan-transition-cancel): Cancel a plan transition that is in progress
+      - [`playship purchases subscriptions plan-transition schedule`](#playship-purchases-subscriptions-plan-transition-schedule): Schedule a plan transition
     - [`playship purchases subscriptions revoke`](#playship-purchases-subscriptions-revoke): End a subscription at once and refund the customer
   - [`playship purchases voided`](#playship-purchases-voided): List purchases that were refunded, cancelled or charged back
 - [`playship releases`](#playship-releases): Create releases and manage staged rollouts
@@ -1619,11 +1630,11 @@ playship metadata push --dir metadata --language en-US --confirm
 ### playship orders
 
 Look up orders by their ID (the GPA.1234-5678-9012-34567 number on a
-customer's receipt) and refund them.
+customer's receipt), refund them, and answer Google Play's review of a
+chargeback request.
 
 The account needs "View financial data" in Play Console to read orders and
-purchases, and "Manage orders and subscriptions" to refund, cancel or
-revoke.
+purchases, and "Manage orders and subscriptions" to change them.
 
 ### playship orders get
 
@@ -1671,6 +1682,50 @@ playship orders refund --order-id GPA.1234-5678-9012-34567 --revoke --confirm
 | `--confirm` | send the refund |
 | `--order-id string` | order ID |
 | `--revoke` | also end the customer's access to what they bought |
+
+### playship orders review-refund
+
+Tell Google Play, for a chargeback request on an order, whether you would
+refund it and how much of the purchase the customer used.
+
+--pending-refund-token is the token in the pending refund review
+notification Google Play sent you. --preference is your wish; the decision
+stays with Google Play:
+
+  approve   you prefer that Google Play grants the refund in full
+  decline   you prefer that Google Play declines the refund
+  neutral   you have no preference
+
+--sample-provided says whether the customer was given a free sample, a
+trial or information about what they were buying before the purchase. It
+must be given, as --sample-provided or --sample-provided=false.
+
+--consumed-percent is how much of an in-app purchase the customer used,
+from 0 to 100 with up to three decimals; leave it out for a paid app.
+--usage-events-file is a JSON array of up to 1000 consumptionUsageEvents,
+each an instance of the customer using what they bought, in the form
+Google's reference gives for orders.reviewrefund. Requires --confirm.
+
+```
+playship orders review-refund [flags]
+```
+
+Examples:
+
+```bash
+playship orders review-refund --order-id GPA.1234-5678-9012-34567 --pending-refund-token <token> --preference decline --sample-provided --consumed-percent 45.2 --confirm
+```
+
+| Flag | Description |
+| --- | --- |
+| `--confirm` | send the review |
+| `--consumed-percent string` | how much of the purchase the customer used, 0 to 100 |
+| `--order-id string` | order ID |
+| `--pending-refund-token string` | token from the pending refund review notification |
+| `--pending-refund-token-file string` | read that token from this file, or from standard input with - |
+| `--preference string` | approve, decline or neutral |
+| `--sample-provided` | the customer had a free sample, trial or description before buying |
+| `--usage-events-file string` | JSON array of consumption events |
 
 ### playship pricing
 
@@ -2167,22 +2222,79 @@ playship publish --apk phone.apk --apk tablet.apk --mapping phone-mapping.txt \
 
 Look up a purchase by its purchase token, the long string the Play Billing
 Library gives your app (and that `playship orders get` shows as
-purchaseToken), cancel or revoke a customer's subscription, and list the
-purchases that were refunded, cancelled or charged back.
+purchaseToken), change a customer's subscription (cancel or revoke it,
+defer its renewal, schedule a change of plan), and list the purchases
+that were refunded, cancelled or charged back.
 
 Google Play answers "Invalid Value" for a token it does not recognise, for
 example one that was cut short when it was copied.
 
-Acknowledging and consuming purchases belong to your app's backend and are
-not commands here; `playship api` can call them.
+Acknowledging and consuming purchases is the work of your app's backend.
+The acknowledge and consume commands here are for settling one purchase
+by hand when the backend missed it.
 
 The account needs "View financial data" in Play Console to read orders and
-purchases, and "Manage orders and subscriptions" to refund, cancel or
-revoke.
+purchases, and "Manage orders and subscriptions" to change them.
 
 ### playship purchases products
 
-Look up purchases of one-time products.
+Look up a customer's purchase of a one-time product, and acknowledge or
+consume it by hand.
+
+### playship purchases products acknowledge
+
+Acknowledge a customer's purchase of a one-time product: tell Google Play
+that the customer was given what they bought. Google Play refunds a
+purchase that is not acknowledged within three days.
+
+An app's backend normally does this. Use the command for a purchase the
+backend missed, after checking with `playship purchases products get` that
+it is still unacknowledged. It cannot be undone. Requires --confirm.
+
+```
+playship purchases products acknowledge [flags]
+```
+
+Examples:
+
+```bash
+playship purchases products acknowledge --product-id coins_100 --token <purchase token> --confirm
+```
+
+| Flag | Description |
+| --- | --- |
+| `--confirm` | acknowledge the purchase |
+| `--developer-payload string` | text to attach to the purchase |
+| `--product-id string` | ID of the product that was bought |
+| `--token string` | purchase token |
+| `--token-file string` | read the purchase token from this file, or from standard input with - |
+
+### playship purchases products consume
+
+Consume a customer's purchase of a one-time product. Google Play then no
+longer counts the customer as owning the product, so they can buy it
+again; whether they keep what it gave them is up to your app.
+
+An app normally consumes its own purchases. Use the command for one that
+is stuck, for example a test purchase that blocks buying the product
+again. It cannot be undone. Requires --confirm.
+
+```
+playship purchases products consume [flags]
+```
+
+Examples:
+
+```bash
+playship purchases products consume --product-id coins_100 --token <purchase token> --confirm
+```
+
+| Flag | Description |
+| --- | --- |
+| `--confirm` | consume the purchase |
+| `--product-id string` | ID of the product that was bought |
+| `--token string` | purchase token |
+| `--token-file string` | read the purchase token from this file, or from standard input with - |
 
 ### playship purchases products get
 
@@ -2206,11 +2318,54 @@ playship purchases products get --token-file token.txt
 
 ### playship purchases subscriptions
 
-Look up a customer's subscription purchase, cancel it, or revoke it.
+Look up a customer's subscription purchase and change it.
 
-  cancel   stops future payments; the customer keeps access until the
-           period they paid for ends
-  revoke   ends access at once and refunds the customer
+  cancel            stops future payments; the customer keeps access until
+                    the period they paid for ends
+  revoke            ends access at once and refunds the customer
+  defer             pushes the next renewal back; the customer keeps access
+                    and is charged later
+  plan-transition   schedules a change of plan for a renewal, or cancels one
+  offer-targeting   turns the targeting of a discounted offer on or off
+  acknowledge       marks a purchase as delivered, when your backend did not
+
+### playship purchases subscriptions acknowledge
+
+Acknowledge a customer's subscription purchase: tell Google Play that the
+customer was given access. Google Play refunds a purchase that is not
+acknowledged within three days.
+
+An app's backend normally does this. Use the command for a purchase the
+backend missed, after checking with `playship purchases subscriptions get`
+that acknowledgementState is still pending. It cannot be undone.
+
+--obfuscated-account-id and --obfuscated-profile-id attach your app's own
+identifiers for the customer. Never put an email address or other personal
+data in them: Google Play blocks purchases that carry it.
+
+Google's reference says the subscription ID is no longer needed and is not
+recommended for a subscription with add-ons, but it is still part of the
+request's address, so --product-id is required here. Requires --confirm.
+
+```
+playship purchases subscriptions acknowledge [flags]
+```
+
+Examples:
+
+```bash
+playship purchases subscriptions acknowledge --product-id premium --token <purchase token> --confirm
+```
+
+| Flag | Description |
+| --- | --- |
+| `--confirm` | acknowledge the purchase |
+| `--developer-payload string` | text to attach to the purchase |
+| `--obfuscated-account-id string` | your app's obfuscated ID for the customer's account |
+| `--obfuscated-profile-id string` | your app's obfuscated ID for the customer's profile |
+| `--product-id string` | ID of the subscription that was bought |
+| `--token string` | purchase token |
+| `--token-file string` | read the purchase token from this file, or from standard input with - |
 
 ### playship purchases subscriptions cancel
 
@@ -2239,6 +2394,44 @@ playship purchases subscriptions cancel --token <purchase token> --type USER_REQ
 | `--token-file string` | read the purchase token from this file, or from standard input with - |
 | `--type string` | USER_REQUESTED_STOP_RENEWALS or DEVELOPER_REQUESTED_STOP_PAYMENTS |
 
+### playship purchases subscriptions defer
+
+Defer the renewal of a customer's subscription: every item in it expires,
+and is next charged, later by --by. The customer keeps access in the
+meantime and is not charged for it. Google Play answers with the new
+expiry time of each item.
+
+--by takes days, hours, minutes or seconds: 7d, 36h, 90m, 3600s.
+
+--etag is the subscription's state as you last read it, the etag field of
+`playship purchases subscriptions get`. Google Play refuses the deferral
+if the subscription has changed since.
+
+With --dry-run Google Play checks the deferral and answers as if it had
+happened, without changing the subscription. The dry-run and read-only
+policies refuse this command either way, since a rehearsal and a real
+deferral are the same request to them. Requires --confirm or --dry-run.
+
+```
+playship purchases subscriptions defer [flags]
+```
+
+Examples:
+
+```bash
+playship purchases subscriptions defer --token <purchase token> --by 7d --etag <etag> --dry-run
+playship purchases subscriptions defer --token <purchase token> --by 7d --etag <etag> --confirm
+```
+
+| Flag | Description |
+| --- | --- |
+| `--by string` | how long to defer the renewal, e.g. 7d or 36h |
+| `--confirm` | defer the renewal |
+| `--dry-run` | have Google Play check the deferral without changing the subscription |
+| `--etag string` | the subscription's etag, as purchases subscriptions get shows it |
+| `--token string` | purchase token |
+| `--token-file string` | read the purchase token from this file, or from standard input with - |
+
 ### playship purchases subscriptions get
 
 Show a subscription purchase
@@ -2256,6 +2449,119 @@ playship purchases subscriptions get --token-file - < token.txt
 
 | Flag | Description |
 | --- | --- |
+| `--token string` | purchase token |
+| `--token-file string` | read the purchase token from this file, or from standard input with - |
+
+### playship purchases subscriptions offer-targeting
+
+Activate or deactivate the targeting of a discounted offer for a customer's
+subscription purchase.
+
+### playship purchases subscriptions offer-targeting activate
+
+Activate targeting of an offer for a subscription purchase. --offer-id is the discounted offer's ID. Requires --confirm.
+
+```
+playship purchases subscriptions offer-targeting activate [flags]
+```
+
+Examples:
+
+```bash
+playship purchases subscriptions offer-targeting activate --token <purchase token> --offer-id winback --confirm
+```
+
+| Flag | Description |
+| --- | --- |
+| `--confirm` | activate the targeting |
+| `--offer-id string` | ID of the discounted offer |
+| `--token string` | purchase token |
+| `--token-file string` | read the purchase token from this file, or from standard input with - |
+
+### playship purchases subscriptions offer-targeting deactivate
+
+Deactivate targeting of an offer for a subscription purchase. --offer-id is the discounted offer's ID. Requires --confirm.
+
+```
+playship purchases subscriptions offer-targeting deactivate [flags]
+```
+
+Examples:
+
+```bash
+playship purchases subscriptions offer-targeting deactivate --token <purchase token> --offer-id winback --confirm
+```
+
+| Flag | Description |
+| --- | --- |
+| `--confirm` | deactivate the targeting |
+| `--offer-id string` | ID of the discounted offer |
+| `--token string` | purchase token |
+| `--token-file string` | read the purchase token from this file, or from standard input with - |
+
+### playship purchases subscriptions plan-transition
+
+Schedule a plan transition for a customer's subscription, or cancel one
+that is in progress. A scheduled transition takes place when the
+subscription renews.
+
+`playship purchases subscriptions get` shows a transition that is
+scheduled, as planTransitionDetails on the subscription's item.
+
+### playship purchases subscriptions plan-transition cancel
+
+Cancel the plan transition that is in progress for one subscription
+product of a customer's purchase. With --etag, Google Play refuses if the
+subscription has changed since you read it. Requires --confirm.
+
+```
+playship purchases subscriptions plan-transition cancel [flags]
+```
+
+Examples:
+
+```bash
+playship purchases subscriptions plan-transition cancel --token <purchase token> --product-id premium --confirm
+```
+
+| Flag | Description |
+| --- | --- |
+| `--confirm` | cancel the transition |
+| `--etag string` | refuse unless the subscription still has this etag |
+| `--product-id string` | subscription product whose transition to cancel |
+| `--token string` | purchase token |
+| `--token-file string` | read the purchase token from this file, or from standard input with - |
+
+### playship purchases subscriptions plan-transition schedule
+
+Schedule a plan transition for one subscription product of a customer's
+purchase. The transition takes place at the renewal on or after
+--not-before. --mode says whether it can be taken back:
+
+  tentative   the transition can be cancelled before it happens
+  definite    the transition cannot be cancelled
+
+Google Play answers with the plan the item will move to. With --etag,
+Google Play refuses if the subscription has changed since you read it.
+Requires --confirm.
+
+```
+playship purchases subscriptions plan-transition schedule [flags]
+```
+
+Examples:
+
+```bash
+playship purchases subscriptions plan-transition schedule --token <purchase token> --product-id premium --not-before 2027-01-15T00:00:00Z --mode tentative --confirm
+```
+
+| Flag | Description |
+| --- | --- |
+| `--confirm` | schedule the transition |
+| `--etag string` | refuse unless the subscription still has this etag |
+| `--mode string` | tentative or definite |
+| `--not-before string` | earliest time the transition may take effect, RFC 3339 |
+| `--product-id string` | subscription product to schedule the transition for |
 | `--token string` | purchase token |
 | `--token-file string` | read the purchase token from this file, or from standard input with - |
 

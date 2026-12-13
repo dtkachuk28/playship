@@ -1,11 +1,11 @@
 ---
 name: playship-orders-and-purchases
-description: Look up a customer's Google Play order or purchase with playship, list refunded and charged-back purchases, and, only on the user's explicit request, refund an order or cancel or revoke a subscription. Use when the user has an order ID (GPA...) or a purchase token and asks what was bought, whether it was paid or refunded, whether a subscription is active, wants the list of voided purchases, or asks to refund a customer or end their subscription.
+description: Look up a customer's Google Play order or purchase with playship, list refunded and charged-back purchases, and, only on the user's explicit request, refund an order, cancel or revoke a subscription, defer its renewal, schedule a change of plan, acknowledge or consume a purchase, or answer a chargeback review. Use when the user has an order ID (GPA...) or a purchase token and asks what was bought, whether it was paid or refunded, whether a subscription is active, wants the list of voided purchases, or asks to refund a customer, end or extend their subscription, fix an unacknowledged purchase, or respond to a chargeback.
 ---
 
 # Orders and purchases
 
-Looking things up is safe. **Refunding, cancelling and revoking move a customer's money or end their access, at once, and cannot be undone.** There are no MCP tools for any of this; it is CLI only.
+Looking things up is safe. **Everything else here changes a customer's purchase at once: it moves their money, ends or extends their access, or settles a dispute. Most of it cannot be undone.** There are no MCP tools for any of this; it is CLI only.
 
 ## What identifies a purchase
 
@@ -60,11 +60,56 @@ playship purchases subscriptions revoke --token <purchase token> --refund prorat
 - Orders older than three years cannot be refunded.
 - There is no dry run. `--confirm` sends it.
 
+## Defer a renewal, change a plan
+
+| The user wants | Command | Effect |
+| --- | --- | --- |
+| Give a subscriber extra time | `purchases subscriptions defer` | Every item expires, and is next charged, later by `--by`; access continues meanwhile |
+| Move a subscriber to another plan at a renewal | `purchases subscriptions plan-transition schedule` | Takes place at the renewal on or after `--not-before` |
+| Take a scheduled move back | `purchases subscriptions plan-transition cancel` | Only a transition scheduled with `--mode tentative` can be cancelled |
+| Turn a discounted offer's targeting on or off for one subscriber | `purchases subscriptions offer-targeting activate` or `deactivate` | Takes `--offer-id` |
+
+```bash
+playship purchases subscriptions get --token <purchase token>          # read the etag
+playship purchases subscriptions defer --token <purchase token> --by 7d --etag <etag> --dry-run
+playship purchases subscriptions defer --token <purchase token> --by 7d --etag <etag> --confirm
+playship purchases subscriptions plan-transition schedule --token <purchase token> --product-id premium --not-before 2027-01-15T00:00:00Z --mode tentative --confirm
+```
+
+- `defer` is the one command here with a dry run: with `--dry-run` Google Play checks the deferral and answers with the new expiry times without changing anything. Run it first and show the user the result.
+- `--etag` is the subscription's `etag` from `purchases subscriptions get`. `defer` requires it; Google Play refuses if the subscription changed since it was read. Read it again and retry; do not loop.
+- `--mode definite` schedules a plan transition that cannot be cancelled. Never choose it for the user.
+
+## Acknowledge or consume by hand
+
+The app's backend acknowledges and consumes purchases. These commands settle one purchase the backend missed:
+
+```bash
+playship purchases products acknowledge --product-id coins_100 --token <purchase token> --confirm
+playship purchases products consume --product-id coins_100 --token <purchase token> --confirm
+playship purchases subscriptions acknowledge --product-id premium --token <purchase token> --confirm
+```
+
+- Google Play refunds a purchase that is not acknowledged within three days. Look the purchase up first; acknowledge only if it is still unacknowledged and the customer did get what they bought.
+- Consuming lets the customer buy the product again. Whether they keep what it gave them is up to the app.
+- Neither can be undone, and neither is a fix for a backend that keeps missing purchases: say so, and leave the backend to the user.
+
+## Answer a chargeback review
+
+When Google Play notifies the developer of a pending refund review for a chargeback, `orders review-refund` sends the developer's side: a preference (`approve`, `decline` or `neutral`), whether the customer had a sample or trial before buying, and optionally how much of the purchase they used.
+
+```bash
+playship orders review-refund --order-id GPA.1234-5678-9012-34567 --pending-refund-token-file token.txt --preference decline --sample-provided --consumed-percent 45.2 --confirm
+```
+
+- The pending refund token comes from Google Play's notification. If the user does not have it, the command cannot be run; do not guess one.
+- Every answer is the user's: the preference, `--sample-provided` or `--sample-provided=false`, and the usage figures. Ask for each; never fill one in.
+- Google Play makes the decision. The command only states a preference.
+
 ## Guardrails
 
 - One request from the user covers one order or purchase. Do not refund a list because one refund was approved.
-- Never choose between refund, cancel and revoke for the user. If the request is unclear, show the table above and ask.
+- Never choose between refund, cancel, revoke and defer for the user. If the request is unclear, show the tables above and ask.
 - State the amount and what the customer loses before running anything, and report the result from the command output.
 - These actions need "Manage orders and subscriptions" in Play Console. If the account lacks it, tell the user; do not look for another route.
 - Order and purchase details are a customer's personal data. Show what the task needs and do not copy them elsewhere.
-- Acknowledging and consuming purchases belong to the app's backend, not to this skill.
