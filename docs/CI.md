@@ -122,6 +122,30 @@ File links start at `GITHUB_WORKSPACE`, even if the step runs in a subdirectory.
 
 GitHub [limits each step to 10 warnings and 10 errors](https://docs.github.com/en/rest/checks/runs#create-a-check-run). The JSON report contains every finding, with paths relative to `--dir` and no draft text. To save it for a later step, append `> "$RUNNER_TEMP/listing-lint.json"` to the command. Use `if: always()` on the step that reads the file so it also runs when lint finds errors.
 
+### Check only changed languages
+
+In v0.19.0 and later, `--changed-since REF` limits lint to languages touched by committed listing changes. With Git 2.30 or later, run this from your branch using a local branch, tag or commit ID as the base.
+
+```sh
+playship metadata lint --dir metadata --changed-since origin/main --images --strict
+```
+
+Git finds the [merge base](https://git-scm.com/docs/git-diff) shared by `REF` and `HEAD`, then compares that commit with `HEAD`. Updates made only on the base branch stay out of scope. Each selected language gets the same checks as a full lint, using the files currently on disk. Uncommitted edits alone never select a language. For local drafts, omit `--changed-since` or use `--language` instead.
+
+- Release notes and unrelated files do not select a language. Add `--images` to include artwork changes and check each selected language's images.
+- A rename checks both affected languages. A deleted field can trigger a missing translation warning in the remaining listing. A removed language has nothing left to check.
+- If no listings qualify, the command exits 0 with empty `languages` and `issues` arrays, even with `--strict`.
+- The command exits 2 if the base or merge history is missing, if the metadata directory is inaccessible or if you combine `--language` with `--changed-since`. It never fetches history.
+
+For the [pull request workflow above](#annotate-pull-requests), use playship v0.19.0 or later and set `fetch-depth: 2` under the checkout step's `with` block. This includes the parents of GitHub's default [pull request merge commit](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request). If you check out the PR head instead, use [`fetch-depth: 0`](https://github.com/actions/checkout#fetch-all-history-for-all-tags-and-branches) so Git can find the common ancestor.
+
+```yaml
+      - name: Check changed store listings
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: playship metadata lint --dir metadata --changed-since "$BASE_SHA" --images --github-annotations --strict -o json
+```
+
 ### Compare with Google Play
 
 In v0.16.0 and later, use `metadata diff --check` to catch differences between the listing files in git and Google Play.

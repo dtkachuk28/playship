@@ -1499,6 +1499,12 @@ Repeat --language to check specific folders by exact tag. An explicitly
 selected language without matching input is an error. For image-only
 folders include --images.
 
+Use --changed-since REF to check the current files in languages touched
+by committed listing changes since the common ancestor of REF and HEAD.
+Git and both commits must be available locally. Uncommitted edits alone
+do not select languages. With no relevant changes the check succeeds
+with an empty report. Use --changed-since or --language, never both.
+
 Use --github-annotations to send errors and warnings to GitHub Actions
 on stderr. File links are relative to GITHUB_WORKSPACE or, when unset,
 the working directory. The usual report stays on stdout.
@@ -1516,12 +1522,14 @@ Examples:
 
 ```bash
 playship metadata lint --dir metadata --images
+playship metadata lint --changed-since origin/main --images --strict
 playship metadata lint --images --github-annotations --strict
 playship metadata lint --language en-US --language fr-CA --strict -o json
 ```
 
 | Flag | Description |
 | --- | --- |
+| `--changed-since string` | check languages with committed listing changes since the Git merge base with this ref |
 | `--dir string` | local metadata directory |
 | `--github-annotations` | emit GitHub Actions errors and warnings on stderr |
 | `--images` | include screenshots and graphics |

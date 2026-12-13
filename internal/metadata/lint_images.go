@@ -37,9 +37,7 @@ func (l *linter) images(base string) bool {
 			screenshots += l.screenshots(name, file)
 			continue
 		}
-		ext := path.Ext(file)
-		kind := strings.TrimSuffix(file, ext)
-		if isSingleImageType(kind) && ext == strings.ToLower(ext) {
+		if kind := singleImageKind(file); kind != "" {
 			counts[kind]++
 			l.image(name, kind)
 		} else if e.IsDir() || looksLikeImage(file) {
@@ -57,6 +55,15 @@ func (l *linter) images(base string) bool {
 		l.warn(base, "image_count", "Only one local screenshot. Check the minimum of two across devices.")
 	}
 	return len(counts) > 0 || screenshots > 0
+}
+
+func singleImageKind(file string) string {
+	ext := path.Ext(file)
+	kind := strings.TrimSuffix(file, ext)
+	if isSingleImageType(kind) && ext == strings.ToLower(ext) {
+		return kind
+	}
+	return ""
 }
 
 // Ignore auxiliary files such as README and notes, but report artwork
@@ -78,12 +85,12 @@ func (l *linter) screenshots(base, kind string) int {
 	count := 0
 	for _, e := range entries {
 		file := e.Name()
+		if !screenshotCandidate(file, e.IsDir()) {
+			continue
+		}
 		if isImageFile(file) {
 			// Push includes hidden files with an image extension too.
 			count++
-		} else if e.IsDir() || strings.HasPrefix(file, ".") || strings.EqualFold(file, "README") ||
-			strings.EqualFold(path.Ext(file), ".txt") || strings.EqualFold(path.Ext(file), ".md") {
-			continue
 		}
 		l.image(path.Join(base, file), kind)
 	}
@@ -93,7 +100,20 @@ func (l *linter) screenshots(base, kind string) int {
 	return count
 }
 
+// Directories named like screenshots are malformed inputs. Ordinary
+// nested directories and supporting files are outside the listing.
+func screenshotCandidate(file string, directory bool) bool {
+	if isImageFile(file) {
+		return true
+	}
+	return !directory && !strings.HasPrefix(file, ".") && !strings.EqualFold(file, "README") &&
+		!strings.EqualFold(path.Ext(file), ".txt") && !strings.EqualFold(path.Ext(file), ".md")
+}
+
 func (l *linter) image(name, kind string) {
+	if l.namesOnly {
+		return
+	}
 	ext := strings.ToLower(path.Ext(name))
 	if ext == ".jpeg" {
 		ext = ".jpg"

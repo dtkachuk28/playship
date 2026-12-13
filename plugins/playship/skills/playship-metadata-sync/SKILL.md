@@ -47,6 +47,8 @@ Use the same language selection as the planned push. Report the paths and issues
 
 For GitHub Actions with playship v0.18.0 or later, add `--github-annotations` to the CLI command. Keep stderr connected to the runner and save stdout separately for the full report. Use `--strict` only when incomplete translations should fail the check.
 
+In v0.19.0 and later, use the CLI with `--changed-since origin/main` to check languages touched by committed listing changes since the Git merge base. Use the project's actual base ref and make sure the checkout includes the common ancestor. No matching changes is a successful empty report. Omit this flag for uncommitted drafts and never combine it with `--language`.
+
 ## Preview local changes
 
 In v0.16.0 and later, use the read-only `metadata_diff` tool or the CLI. If the installed version is unknown, check `playship metadata diff --help` first.
