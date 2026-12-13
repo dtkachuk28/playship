@@ -91,12 +91,20 @@ Then:
 
 1. Register it in `NewRootCmd` in `internal/cli/root.go`, or in its group.
 2. Add a test in `internal/cli/cli_test.go`. `newFakePlay` gives you a fake API; assert the exact requests with `assertCalls` and request bodies with `assertBody`. For a command that changes something, add it to `TestMutationsNeedConfirmation`.
-3. Run `make docs` and commit the updated `docs/COMMANDS.md`.
+3. Run `make docs` and commit the updated `docs/COMMANDS.md` and `docs/surface.txt`. A new command is experimental until it is added to `stableCommands` in `internal/cli/stability.go`; [docs/STABILITY.md](docs/STABILITY.md) says when that is.
 4. Add a line to the README if it is a headline feature.
 5. To offer it to AI assistants, add a row to the table in `internal/cli/mcp_tools.go` and list it in `docs/MCP.md`. `TestMCPToolTableMatchesCommands` checks the row against the command.
 6. If a skill in `plugins/playship/skills` should teach it, add it there. `TestPluginSkillCommandsExist` fails when a skill shows a command or flag that does not exist, so renaming a flag means updating the skills too.
 
 Passing `nil` as the table function to `a.print` renders a field/value table. Pass a function to pick columns for lists.
+
+## Changing a stable command
+
+[docs/STABILITY.md](docs/STABILITY.md) promises that a stable command's name, flags, defaults and exit codes keep working. `docs/surface.txt` is a generated snapshot of all of that, and `make docs` compares the program with it:
+
+- Adding a command, a flag or an exit code is fine. The snapshot changes, and the change is in your pull request for a reviewer to see.
+- Taking something away from a stable command stops `make docs` with a list of what broke. Add the new form beside the old one, keep the old one working with a warning on stderr, and remove it in a later release.
+- If a break really is meant, run `ALLOW_BREAKING=1 make docs` and say so in the pull request, so that it reaches the release notes.
 
 ## Explaining a Google Play error
 

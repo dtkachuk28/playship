@@ -26,6 +26,8 @@ The CLI includes `auth`, `doctor`, `apps`, `tracks`, `releases`, `publish`, `bun
 
 For Android system images, use `playship system-apks list --version-code 42` and `playship system-apks get --version-code 42 --variant-id 7`. Both reads are available through MCP. Creation is immediate and needs explicit user approval. Review the device and signing options first.
 
+In v0.23.0 and later, some commands are marked experimental: their `--help` ends with a line starting "Experimental". Their flags and output may change in a later release, so in a script or CI job that must keep working, prefer a stable command where one does the job, and pin the playship version when the job depends on an experimental one. Experimental commands are as safe as the others: the same `--confirm`, dry run and policy rules apply.
+
 Use `playship api GET <path>` only when no dedicated command exists. Paths are relative to `/androidpublisher/v3/`, and `{package}` is replaced with the selected package.
 
 ## Flags
