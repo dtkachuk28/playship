@@ -29,7 +29,7 @@ func newPublishCmd(a *app) *cobra.Command {
 commit, all in a single edit so either everything goes live or nothing
 does.
 
-Before uploading a build, check your --notes-dir files offline with
+Before uploading a build, check --notes-dir and --notes offline with
 "playship releases lint-notes".
 
 With --dry-run the build is uploaded into a temporary edit, the whole
@@ -59,7 +59,7 @@ completed release on the track keeps serving everyone else.
   # Release two APKs, each with its mapping file, and keep version code 30
   playship publish --apk phone.apk --apk tablet.apk --mapping phone-mapping.txt \
       --mapping tablet-mapping.txt --retain-version-code 30 --track production --confirm`,
-		Args: noArgs,
+		Args: noReleaseArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			builds, err := publishBuilds(aabs, apks, mappings, symbols)
 			if err != nil {

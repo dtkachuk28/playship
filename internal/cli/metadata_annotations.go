@@ -20,19 +20,32 @@ var (
 	annotationProperty = strings.NewReplacer("%", "%25", "\r", "%0D", "\n", "%0A", ":", "%3A", ",", "%2C")
 )
 
-func writeLintAnnotations(w io.Writer, dir string, issues []metadata.LintIssue) error {
-	if len(issues) == 0 {
+func writeLintAnnotations(w io.Writer, dir string, report metadata.LintReport) error {
+	if len(report.Issues) == 0 {
 		return nil
 	}
-	base := annotationBase(dir)
-	root, err := os.OpenRoot(dir)
-	if err == nil {
-		defer root.Close()
+	inline := make(map[string]bool)
+	for _, note := range report.Notes {
+		if note.Inline {
+			inline[note.Location()] = true
+		}
 	}
-	for _, issue := range issues {
+	var base string
+	var root *os.Root
+	if dir != "" {
+		base = annotationBase(dir)
+		root, _ = os.OpenRoot(dir)
+		if root != nil {
+			defer root.Close()
+		}
+	}
+	for _, issue := range report.Issues {
 		name := path.Join(base, issue.Path)
 		location, message := "", issue.Message
-		if base != "" && root != nil && annotationFile(root, name, issue) {
+		if inline[issue.Path] {
+			// An inline source is a flag, even if a file shares its label.
+			message = lintPath(issue.Path) + " — " + message
+		} else if base != "" && root != nil && annotationFile(root, name, issue) {
 			location = "file=" + annotationProperty.Replace(name) + ","
 			line := issue.Line
 			if line == 0 && strings.HasSuffix(name, ".txt") {

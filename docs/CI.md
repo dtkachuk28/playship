@@ -66,7 +66,7 @@ curl -fsSL https://raw.githubusercontent.com/dtkachuk28/playship/main/install.sh
 
 ## Checking release notes
 
-In v0.20.0 and later, run `releases lint-notes` before the upload step, using the same `--notes-dir` as `publish`. The check runs locally without a build, Play credentials or an open edit. It reads files only. Check any inline `--notes` overrides separately.
+In v0.20.0 and later, run `releases lint-notes` before uploading a build. Give it the same `--notes-dir` and inline `--notes` arguments as `publish`. The check runs locally without a build, Play credentials or an open edit.
 
 ```yaml
       - name: Check release notes
@@ -89,11 +89,20 @@ Set `VERSION_CODE` to the Android version code for the build and replace the exa
 
 Supply `--version-code` whenever there are numbered changelogs, even alongside a default. For several builds, list the codes in upload order followed by retained codes. For example, `--version-code 42,43` picks `42.txt` when both exist. Each language can select a different file. The checker examines filenames but reads only the chosen files, so an older translation's contents cannot fail the check.
 
+### Inline notes
+
+```bash
+playship releases lint-notes --notes "en-US=Faster search"
+playship releases lint-notes --notes-dir notes --notes "en-US=Faster search" --require-language en-US,fr-CA
+```
+
+The last `--notes` entry for an exact tag overrides that language's file. Other translations still count. An explicit directory must have matching, readable files because `publish` reads them before applying overrides. Prefer files for private drafts since a shell or CI runner can log command arguments.
+
 ### Reading the result
 
-JSON on stdout includes `languages`, `notes`, `errors`, `warnings` and `issues`. Each selected note reports its language, relative path and character count when readable. The count excludes trailing line breaks, just as the upload does. Draft text stays private. `--github-annotations` writes findings to stderr, including the first line over the limit.
+JSON on stdout includes `languages`, `notes`, `errors`, `warnings` and `issues`. Each selected note reports its language and a relative `path` or `"inline":true`, plus a character count when readable. As in an upload, the count excludes trailing line breaks in files and includes them in inline notes. Reports omit draft text. `--github-annotations` writes findings to stderr. Oversized files link to the first line over the limit. Inline findings use labels such as `--notes[en-US]`.
 
-- A missing or blank required translation, an invalid filename, duplicate sources for a language, invalid UTF-8, a file over the 64 KiB read limit or more than 500 Unicode characters is an error. The check also fails if no files match.
+- Errors include missing or blank required translations, invalid filenames, duplicate sources for a language, invalid UTF-8, files over the 64 KiB read limit and notes over 500 Unicode characters.
 - A blank optional translation or a language with changelogs for other builds only is a warning. A matching `default.txt` is a valid fallback. A note containing only whitespace or Unicode formatting characters counts as blank.
 - Exit 0 means the check passed. Exit 9 indicates errors, or warnings with `--strict`. Bad flags and an inaccessible root directory exit 2.
 

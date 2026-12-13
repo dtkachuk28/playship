@@ -132,14 +132,33 @@ func (f *releaseFlags) releaseNotes(versionCodes []string, readNotesDir bool) ([
 			add(n.Language, n.Text)
 		}
 	}
-	for _, entry := range f.notes {
-		lang, text, ok := strings.Cut(entry, "=")
-		if !ok || strings.TrimSpace(lang) == "" {
-			return nil, usagef("invalid --notes %q: want language=text, e.g. en-US=Bug fixes", entry)
+	for i, entry := range f.notes {
+		note, err := parseInlineNote(entry, i+1)
+		if err != nil {
+			return nil, err
 		}
-		add(strings.TrimSpace(lang), text)
+		add(note.Language, note.Text)
 	}
 	return notes, nil
+}
+
+// Extra words may belong to an unquoted draft. Don't print them.
+func noReleaseArgs(cmd *cobra.Command, args []string) error {
+	if len(args) > 0 && cmd.Flags().Changed("notes") {
+		return usagef(`%q takes no positional arguments. Quote the entire --notes value, e.g. --notes "en-US=Bug fixes"`, cmd.CommandPath())
+	}
+	return noArgs(cmd, args)
+}
+
+// Keep the text verbatim, including additional '=' signs and trailing
+// line breaks. Never echo a malformed flag that may contain draft text.
+func parseInlineNote(entry string, position int) (metadata.Note, error) {
+	lang, text, ok := strings.Cut(entry, "=")
+	lang = strings.TrimSpace(lang)
+	if !ok || lang == "" {
+		return metadata.Note{}, usagef("invalid --notes entry %d: want language=text, e.g. en-US=Bug fixes", position)
+	}
+	return metadata.Note{Language: lang, Text: text}, nil
 }
 
 // An omitted selector chooses the latest or active release. An explicitly
@@ -256,7 +275,7 @@ has. To upload a build and release it in one step, use "playship publish".`,
 		Example: `  playship releases create --track internal --version-code 42 --confirm
   playship releases create --track production --version-code 42 --rollout 0.1 \
       --notes "en-US=Bug fixes" --confirm`,
-		Args: noArgs,
+		Args: noReleaseArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if err := requireTrack(track); err != nil {
 				return err
@@ -302,7 +321,7 @@ The release with the highest version code on the source track is promoted
 unless --version-code selects another. Its name and release notes carry
 over unless overridden. The source track is left unchanged.`,
 		Example: `  playship releases promote --from internal --to production --rollout 0.05 --confirm`,
-		Args:    noArgs,
+		Args:    noReleaseArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if strings.TrimSpace(from) == "" || strings.TrimSpace(to) == "" {
 				return usagef("--from and --to are required")

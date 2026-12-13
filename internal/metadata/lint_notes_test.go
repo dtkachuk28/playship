@@ -11,7 +11,7 @@ import (
 
 func lintNotes(t *testing.T, dir string, versions []string, languages ...string) LintReport {
 	t.Helper()
-	r, err := LintReleaseNotes(dir, versions, languages...)
+	r, err := LintReleaseNotes(dir, versions, languages, nil)
 	if err != nil || r.Errors+r.Warnings != len(r.Issues) || r.Notes == nil {
 		t.Fatalf("unexpected report: %+v, %v", r, err)
 	}
@@ -126,6 +126,25 @@ func TestLintNotesInvisibleTranslations(t *testing.T) {
 	for i, count := range []int{4, 2, 1, 3, 501} {
 		if n := r.Notes[i].Characters; n == nil || *n != count {
 			t.Errorf("unexpected character count for %s, want %d", r.Notes[i].Path, count)
+		}
+	}
+}
+
+func TestLintNotesChecksReadabilityBeforeOverrides(t *testing.T) {
+	dir := t.TempDir()
+	write(t, filepath.Join(dir, "de.txt", "nested"), "Not a regular file")
+	write(t, filepath.Join(dir, "fr.txt"), "\xff")
+	write(t, filepath.Join(dir, "es", "changelogs", "41.txt"), "Historic")
+	r, err := LintReleaseNotes(dir, []string{"42"}, []string{"es"}, map[string]string{
+		"fr": "Corrected", "de": "Replaced", "es": "Current",
+	})
+	if err != nil || r.Errors != 1 || r.Warnings != 0 || len(r.Notes) != 3 {
+		t.Fatalf("unexpected override report: %+v, %v", r, err)
+	}
+	requireIssue(t, r, "de.txt", "unreadable", "error")
+	for _, note := range r.Notes {
+		if !note.Inline || note.Path != "" || note.Characters == nil {
+			t.Errorf("unexpected source: %+v", note)
 		}
 	}
 }

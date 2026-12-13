@@ -121,7 +121,7 @@ Every command also documents itself: `playship <command> --help`.
   - [`playship releases complete`](#playship-releases-complete): Roll a release out to all users
   - [`playship releases create`](#playship-releases-create): Create a release from builds that are already uploaded
   - [`playship releases halt`](#playship-releases-halt): Halt a release so it is no longer served to new users
-  - [`playship releases lint-notes`](#playship-releases-lint-notes): Check release note files offline before uploading a build
+  - [`playship releases lint-notes`](#playship-releases-lint-notes): Check release notes offline before uploading a build
   - [`playship releases next-version-code`](#playship-releases-next-version-code): Print the next unused version code
   - [`playship releases promote`](#playship-releases-promote): Release a build from one track on another track
   - [`playship releases resume`](#playship-releases-resume): Resume a halted release
@@ -2099,7 +2099,7 @@ Upload an app bundle (or APK), create a release for it on a track, and
 commit, all in a single edit so either everything goes live or nothing
 does.
 
-Before uploading a build, check your --notes-dir files offline with
+Before uploading a build, check --notes-dir and --notes offline with
 "playship releases lint-notes".
 
 With --dry-run the build is uploaded into a temporary edit, the whole
@@ -2418,23 +2418,26 @@ playship releases halt --track production --confirm
 
 ### playship releases lint-notes
 
-Check the release note files that --notes-dir would supply, before any
-inline --notes overrides. This command needs no credentials, package,
-build or network. It never changes files or opens an edit.
+Check the release notes from --notes-dir, --notes or both. The last
+inline note for an exact language tag replaces that language's file.
+This command needs no credentials, package, build or network. It never
+changes files or opens an edit.
 
 Use files such as en-US.txt, whatsnew-en-US or en-US/changelogs/42.txt.
 For numbered changelogs, pass --version-code in build order. The first
 matching code wins for each language. If none matches, playship looks
 for default.txt in that language's changelogs folder.
 
-The report shows selected paths and character counts without draft text.
+The report shows selected sources and character counts without draft text.
+Trailing line breaks are removed from files and kept for inline notes.
 The limit is 500 Unicode characters per language. Invalid text, duplicate
 languages and missing required translations are errors.
 
 Use --require-language for translations that must be present and nonblank.
 Every selected language is checked. Blank optional notes and languages
 with only older or unrelated changelogs produce warnings. Use --strict to
-fail on warnings too. If no files match, the check fails.
+fail on warnings too. An explicit --notes-dir must still contain matching,
+readable files, even when you override their text.
 
 Exit 9 means the check found errors or strict warnings. Exit 2 means bad
 flags or an inaccessible directory. Use --github-annotations to send
@@ -2447,6 +2450,7 @@ playship releases lint-notes [flags]
 Examples:
 
 ```bash
+playship releases lint-notes --notes "en-US=Faster search"
 playship releases lint-notes --notes-dir notes --require-language en-US,fr-CA
 playship releases lint-notes --notes-dir fastlane/metadata/android --version-code 42 --strict
 playship releases lint-notes --notes-dir notes --github-annotations -o json
@@ -2455,7 +2459,8 @@ playship releases lint-notes --notes-dir notes --github-annotations -o json
 | Flag | Description |
 | --- | --- |
 | `--github-annotations` | emit GitHub Actions errors and warnings on stderr |
-| `--notes-dir string` | directory of release note files (required) |
+| `--notes stringArray` | release notes as language=text (repeatable, overrides files for the same language) |
+| `--notes-dir string` | directory of release note files |
 | `--require-language stringArray` | require notes for each exact language tag (repeatable or comma-separated) |
 | `--strict` | also exit 9 for warnings, including incomplete translations |
 | `--version-code stringArray` | version codes in build order (repeatable or comma-separated) |
