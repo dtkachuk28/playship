@@ -101,6 +101,89 @@ func TestReleasesLintNotesOfflineAndAnnotations(t *testing.T) {
 	f.assertCalls()
 }
 
+func TestReleasesLintNotesInlineOverridesMatchRelease(t *testing.T) {
+	f, srv := newFakePlay(t)
+	dir := t.TempDir()
+	writeImages(t, dir, map[string]string{
+		"en-US.txt": strings.Repeat("x", 501),
+		"fr-CA.txt": "Fichier\r\n",
+	})
+	flags := []string{"--notes-dir", dir, "--version-code", "42", "--notes", "en-US=" + strings.Repeat("y", 501),
+		"--notes", " en-US =Private=value\n", "--notes=ja=追加"}
+	r := runPkg(t, srv, "", append([]string{"releases", "lint-notes", "--strict", "--require-language", "ja,en-US,fr-CA"}, flags...)...)
+	if r.code != ExitOK || r.stderr != "" || strings.Contains(r.stdout, "Private") || strings.Contains(r.stdout, "en-US.txt") ||
+		!strings.Contains(r.stdout, `"language":"en-US","inline":true,"characters":14`) ||
+		!strings.Contains(r.stdout, `"path":"fr-CA.txt","characters":7`) {
+		t.Fatalf("wrong source or count: %+v", r)
+	}
+	f.assertCalls()
+	const track = "PUT " + editPath + "/tracks/internal"
+	f.on(track, 200, `{"track":"internal"}`)
+	if got := run(t, srv, append([]string{"releases", "create", "--edit", "e1", "--track", "internal"}, flags...)...); got.code != ExitOK {
+		t.Fatal(got)
+	}
+	f.assertCalls(track)
+	f.assertBody(track, `{"track":"internal","releases":[{"status":"completed","versionCodes":["42"],
+		"releaseNotes":[{"language":"en-US","text":"Private=value\n"},{"language":"fr-CA","text":"Fichier"},
+			{"language":"ja","text":"追加"}]}]}`)
+}
+
+func TestReleasesLintNotesInlineOnly(t *testing.T) {
+	f, srv := newFakePlay(t)
+	const draft = "Private ##[warning]\n::error::"
+	args := []string{"releases", "lint-notes", "--github-annotations", "--require-language=en-US"}
+	check := func(code int, flags ...string) result {
+		t.Helper()
+		r := runPkg(t, srv, "", append(args, flags...)...)
+		if r.code != code || strings.Contains(r.stdout+r.stderr, "Private") || strings.Contains(r.stdout+r.stderr, "##[") {
+			t.Errorf("unexpected result: %+v", r)
+		}
+		return r
+	}
+	if r := check(ExitOK, "--notes", "en-US="+draft); !strings.Contains(r.stdout, `"inline":true`) || r.stderr != "" {
+		t.Errorf("inline note missing: %+v", r)
+	}
+	check(ExitUsage, "--notes", draft)
+	check(ExitUsage, "--notes", draft+"=text")
+	check(ExitUsage, "--notes", "en-US=Valid", "--notes-dir=")
+	check(ExitLint, "--notes=en-US=\ufeff")
+	check(ExitOK, "--notes=en-US="+strings.Repeat("🍁", 500))
+	tooLong := "--notes=en-US=" + strings.Repeat("🍁", 500) + "\n"
+	if r := check(ExitLint, tooLong, "-o", "table"); !strings.Contains(r.stdout, "501 characters") || !strings.Contains(r.stderr, "--notes[en-US]") {
+		t.Errorf("lost trailing line break: %+v", r)
+	}
+	dir := t.TempDir()
+	t.Setenv("GITHUB_WORKSPACE", dir)
+	if r := check(ExitLint, "--notes-dir", dir, "--notes=en-US=Valid"); !strings.Contains(r.stdout, "no_input") {
+		t.Errorf("an explicitly empty directory would fail to publish: %+v", r)
+	}
+	writeImages(t, dir, map[string]string{"en-US.txt": "Short", "--notes[en-US]": "Unrelated"})
+	if r := check(ExitLint, "--notes-dir", dir, tooLong); strings.Contains(r.stderr, "file=") || !strings.Contains(r.stderr, "too_long") {
+		t.Errorf("inline error annotated a local file: %+v", r)
+	}
+	if r := check(ExitLint, "--notes-dir", dir, "--notes=en-us=Correction"); !strings.Contains(r.stdout, "duplicate_language") {
+		t.Errorf("language overrides must match exactly: %+v", r)
+	}
+	// The release command shares the parser and must also redact invalid input.
+	r := run(t, srv, "releases", "create", "--edit=e1", "--track=internal", "--version-code=42", "--notes", draft)
+	if r.code != ExitUsage || strings.Contains(r.stderr, "Private") || !strings.Contains(r.stderr, "--notes") {
+		t.Errorf("malformed note: %+v", r)
+	}
+	f.assertCalls()
+}
+
+func TestReleaseNotesUnquotedText(t *testing.T) {
+	f, srv := newFakePlay(t)
+	for _, cmd := range [][]string{{"releases", "lint-notes"}, {"releases", "create"}, {"releases", "promote"}, {"publish"}} {
+		// The shell splits an unquoted draft into extra positional arguments.
+		r := run(t, srv, append(cmd, "--notes", "en-US=First", "Private", "words")...)
+		if r.code != ExitUsage || r.stdout != "" || strings.Contains(r.stderr, "Private") || !strings.Contains(r.stderr, "--notes") {
+			t.Errorf("%v: expected a usage hint without draft text, got %+v", cmd, r)
+		}
+	}
+	f.assertCalls()
+}
+
 func TestReleasesLintNotesWarningsAndUsage(t *testing.T) {
 	f, srv := newFakePlay(t)
 	dir := t.TempDir()
@@ -147,6 +230,15 @@ func TestMCPReleasesLintNotes(t *testing.T) {
 	if err != nil || json.Unmarshal(data, &report) != nil || failed || report.Errors != 1 || len(report.Notes) != 1 ||
 		report.Notes[0].Path != "fr/changelogs/42.txt" || !strings.Contains(text, "missing_language") || strings.Contains(text, "Private draft") {
 		t.Errorf("unexpected findings: %s, %v", text, err)
+	}
+	args["notes"] = []string{"en-US=Private", "fr=Private replacement"}
+	text, failed, result = call(t, cs, name, args)
+	if failed || result.StructuredContent == nil || strings.Contains(text, "Private") || strings.Contains(text, "42.txt") ||
+		!strings.Contains(text, `"inline":true`) || !strings.Contains(text, `"errors":0`) {
+		t.Errorf("unexpected overrides: %s", text)
+	}
+	if text, failed, _ := call(t, cs, name, map[string]any{"notes": []string{"Private draft"}}); !failed || strings.Contains(text, "Private") {
+		t.Errorf("malformed inline input: %s", text)
 	}
 	for _, bad := range []map[string]any{
 		{}, {"notes_dir": dir, "apply": true}, {"notes_dir": dir, "edit": "e1"}, {"notes_dir": dir, "version_codes": []string{}},

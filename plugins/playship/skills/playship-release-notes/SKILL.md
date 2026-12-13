@@ -43,16 +43,17 @@ playship listings list --output table
 
 Write the default language first, get the user's approval, then translate. Translate meaning, not word for word, and keep each translation under 500 characters; translations often run longer than English. A language with no entry shows no notes.
 
-## Check files before uploading
+## Check notes before uploading
 
-In v0.20.0 and later, check the files locally with `releases_lint_notes` or the CLI. Use the actual directory, build codes and required languages for the release.
+In v0.20.0 and later, check release notes locally with `releases_lint_notes` or the CLI. Use the actual directory, build codes, inline overrides and required languages for the release.
 
 ```bash
 playship releases lint-notes --notes-dir notes --require-language en-US,de-DE
 playship releases lint-notes --notes-dir fastlane/metadata/android --version-code 42 --strict
+playship releases lint-notes --notes "en-US=Faster search"
 ```
 
-For numbered changelogs, pass the version codes in build order. Check which paths were selected for each language, including any `default.txt` fallbacks. Inspect errors and warnings even when the MCP call succeeds. The report omits draft text. Check any inline overrides separately.
+For numbered changelogs, pass the version codes in build order. Check which sources were selected for each language, including any `default.txt` fallbacks and inline overrides. Inspect errors and warnings even when the MCP call succeeds. The report omits draft text, but command arguments can appear in shell history.
 
 ## Attach them
 

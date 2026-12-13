@@ -153,10 +153,10 @@ func TestMetadataLintGitHubEscaping(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	err := writeLintAnnotations(&out, dir, []metadata.LintIssue{
+	err := writeLintAnnotations(&out, dir, metadata.LintReport{Issues: []metadata.LintIssue{
 		{Path: name, Severity: "error", Code: "image_size", Message: "100% full\r\n::warning::next"},
 		{Path: "bad\n::error::\x1b[2J.txt", Severity: "warning", Code: "unknown_file", Message: "Check this name."},
-	})
+	}})
 	if err != nil || !strings.HasPrefix(out.String(), "::error file=shot%2C100%250A.png,title=playship (image_size)::100%25 full%0D%0A::warning::next\n") ||
 		strings.Count(out.String(), "\n") != 2 || strings.ContainsAny(out.String(), "\r\x1b") || strings.Contains(out.String(), "file=bad") {
 		t.Fatalf("unsafe annotation: %q, %v", out.String(), err)

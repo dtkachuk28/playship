@@ -260,6 +260,11 @@ func (l *linter) checkText(name string, limit int) (string, int, bool) {
 		return "", 0, false
 	}
 	text := strings.TrimRight(string(b), "\r\n")
+	n, ok := l.checkTextValue(name, text, limit)
+	return text, n, ok
+}
+
+func (l *linter) checkTextValue(name, text string, limit int) (int, bool) {
 	// Find the first offending line while counting code points. Invalid
 	// encoding takes precedence over other checks anywhere in the file.
 	line := 1
@@ -268,7 +273,7 @@ func (l *linter) checkText(name string, limit int) (string, int, bool) {
 		r, size := utf8.DecodeRuneInString(rest)
 		if r == utf8.RuneError && size == 1 {
 			l.failAt(name, line, "invalid_utf8", "Save this file as UTF-8.")
-			return "", 0, false
+			return 0, false
 		}
 		rest = rest[size:]
 		n++
@@ -283,12 +288,12 @@ func (l *linter) checkText(name string, limit int) (string, int, bool) {
 	}
 	if controlLine != 0 {
 		l.failAt(name, controlLine, "invalid_text", "Remove embedded control characters.")
-		return "", 0, false
+		return 0, false
 	}
 	if limit > 0 && n > limit {
 		l.failAt(name, excessLine, "too_long", fmt.Sprintf("%d characters. Maximum %d.", n, limit))
 	}
-	return text, n, true
+	return n, true
 }
 
 // https://developers.google.com/youtube/iframe_api_reference#onError

@@ -156,16 +156,18 @@ The full reference is in [docs/COMMANDS.md](docs/COMMANDS.md), generated from th
 
 ### Check release notes offline
 
-In v0.20.0 and later, check the files you plan to pass to `publish --notes-dir` before uploading a build. You can run this without a Play account or a network connection.
+In v0.20.0 and later, check the notes you plan to publish before uploading a build. Pass the same `--notes-dir` and `--notes` flags you use for `publish`. You can run this without a Play account or a network connection.
 
 ```bash
 playship releases lint-notes --notes-dir notes --require-language en-US,fr-CA
 playship releases lint-notes --notes-dir fastlane/metadata/android --version-code 42 --strict
 ```
 
-The first command requires nonblank English and French Canadian notes. It still checks every other selected language. The second checks the changelogs for build 42 and fails on warnings too. For each language, playship looks for `42.txt` first, then `default.txt`.
+The first command requires nonblank US English and Canadian French notes. It still checks every other selected language. The second checks the changelogs for build 42 and fails on warnings too. For each language, playship looks for `42.txt` first, then `default.txt`.
 
-The report shows which files would supply the notes and how many characters each contains. Draft text stays out of the report. The check catches duplicate languages, invalid text and notes over [Google Play's limit of 500 Unicode characters per language](https://support.google.com/googleplay/android-developer/answer/9859348?hl=en). See the [CI example](docs/CI.md#checking-release-notes) for multiple builds, warnings and GitHub annotations.
+For inline notes, run `playship releases lint-notes --notes "en-US=Faster search"`. When you combine files and inline notes, the last `--notes` entry for an exact language tag wins.
+
+The report shows the selected source and character count for each language. Draft text stays out of the report. The check catches duplicate languages, invalid text and notes over [Google Play's limit of 500 Unicode characters per language](https://support.google.com/googleplay/android-developer/answer/9859348?hl=en). See the [CI example](docs/CI.md#checking-release-notes) for multiple builds, warnings and GitHub annotations.
 
 ### Check store listings offline
 

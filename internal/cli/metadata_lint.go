@@ -29,7 +29,7 @@ func (f lintFlags) finish(a *app, dir string, report metadata.LintReport, failur
 		return err
 	}
 	if f.githubAnnotations {
-		if err := writeLintAnnotations(a.Err, dir, report.Issues); err != nil {
+		if err := writeLintAnnotations(a.Err, dir, report); err != nil {
 			return err
 		}
 	}
@@ -133,7 +133,7 @@ func lintTable(report metadata.LintReport) *output.TableData {
 	}
 	table := &output.TableData{Headers: []string{"SEVERITY", "PATH", "ISSUE"}}
 	if report.Notes != nil {
-		table.Headers = []string{"STATUS", "PATH", "DETAILS"}
+		table.Headers = []string{"STATUS", "SOURCE", "DETAILS"}
 		for _, note := range report.Notes {
 			detail := note.Language
 			if note.Characters != nil {
@@ -143,7 +143,7 @@ func lintTable(report metadata.LintReport) *output.TableData {
 				}
 				detail += " (" + strconv.Itoa(*note.Characters) + unit + ")"
 			}
-			table.Rows = append(table.Rows, []string{"selected", lintPath(note.Path), detail})
+			table.Rows = append(table.Rows, []string{"selected", lintPath(note.Location()), detail})
 		}
 	}
 	for _, issue := range report.Issues {
