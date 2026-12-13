@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -55,6 +56,18 @@ func nextPageToken(page map[string]json.RawMessage, tokenParam string) (string, 
 	return *next, nil
 }
 
+// emptyPage stands in for a first page that came with no body. Google Play
+// answers some lists that have nothing in them, such as the one-time
+// products of an app that sells none, with 204 No Content. Only a first
+// page can be that: a later page with no body is a broken continuation,
+// and must not end the list as if it were complete.
+func emptyPage(raw json.RawMessage, token string) json.RawMessage {
+	if token == "" && len(bytes.TrimSpace(raw)) == 0 {
+		return json.RawMessage(`{}`)
+	}
+	return raw
+}
+
 // collectPages keeps the original response for a single page. Only a
 // rollout watch uses partial results on error, to act on a known breach.
 func collectPages[T any](field, tokenParam, token string, fetch func(string) (json.RawMessage, error)) ([]T, json.RawMessage, error) {
@@ -69,6 +82,7 @@ func collectPages[T any](field, tokenParam, token string, fetch func(string) (js
 		if err != nil {
 			return all, nil, err
 		}
+		raw = emptyPage(raw, token)
 		entries, page, err := decodeList[T](raw, field)
 		if err != nil {
 			return all, nil, err

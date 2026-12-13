@@ -336,6 +336,7 @@ func catalogRemote(ctx context.Context, c *play.Client, pkg string) (map[string]
 			if err != nil {
 				return nil, err
 			}
+			raw = emptyPage(raw, token)
 			// Check the envelope before pagination drops it. An empty page
 			// may omit its array, but an unrelated object is not an empty page.
 			var page map[string]json.RawMessage

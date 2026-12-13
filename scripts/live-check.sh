@@ -49,6 +49,8 @@ check "contact details" 0 details get
 check "reviews" 0 reviews list
 check "subscriptions" 0 subscriptions list
 check "one-time products" 0 products list
+# An app with no one-time products answers 204 with no body.
+check "one-time products, every page" 0 products list --paginate
 check "crash rate" 0 vitals crashes --days 7
 check "error issues" 0 vitals issues
 check "memory use" 0 vitals memory --days 7

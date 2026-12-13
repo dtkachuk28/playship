@@ -197,6 +197,37 @@ func TestCatalogAcceptsEmptyPagesAndPreservesNumbers(t *testing.T) {
 	}
 }
 
+// Google Play answers the list of an app that sells no one-time products
+// with 204 and no body. That is an empty list, not a broken answer.
+func TestCatalogAcceptsAListWithNoBody(t *testing.T) {
+	const sub = `{"packageName":"` + testPkg + `","productId":"premium","basePlans":[]}`
+	for _, args := range [][]string{{"pull"}, {"push", "--dry-run"}} {
+		f, srv := newFakePlay(t)
+		f.on(catalogSubsRoute, 200, `{"subscriptions":[`+sub+`]}`)
+		f.on(catalogOTPRoute, 204, ``)
+		dir := t.TempDir()
+		writeImages(t, dir, map[string]string{"subscriptions/premium.json": `{"basePlans":[]}`})
+		res := run(t, srv, append([]string{"catalog", args[0], "--dir", dir}, args[1:]...)...)
+		if res.code != ExitOK {
+			t.Fatalf("%v: exit %d: %s", args, res.code, res.stderr)
+		}
+		f.assertCalls(catalogSubsRoute+"?pageSize=100", catalogOTPRoute+"?pageSize=100")
+		if _, err := os.Stat(filepath.Join(dir, "subscriptions", "premium.json")); err != nil {
+			t.Errorf("%v: %v", args, err)
+		}
+	}
+
+	// A later page with no body is still a broken continuation.
+	f, srv := newFakePlay(t)
+	f.on(catalogSubsRoute, 200, `{}`)
+	f.on(catalogOTPRoute+"?pageSize=100", 200, `{"oneTimeProducts":[{"packageName":"`+testPkg+`","productId":"coins"}],"nextPageToken":"more"}`)
+	f.on(catalogOTPRoute+"?pageSize=100&pageToken=more", 204, ``)
+	dir := t.TempDir()
+	if res := run(t, srv, "catalog", "pull", "--dir", dir); res.code != ExitError || len(listDir(t, dir)) != 0 {
+		t.Errorf("blank continuation: exit %d, files %v, stderr %q", res.code, listDir(t, dir), res.stderr)
+	}
+}
+
 func TestCatalogValidatesSubscriptionIDsBeforeWriting(t *testing.T) {
 	id := strings.Repeat("a", 41)
 	f, srv := newFakePlay(t)
