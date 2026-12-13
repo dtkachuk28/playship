@@ -30,7 +30,7 @@ jobs:
       - name: Build the app bundle
         run: ./gradlew bundleRelease
 
-      - uses: dtkachuk28/playship@v0.22.0
+      - uses: dtkachuk28/playship@v0.23.0
 
       - name: Publish
         run: |
@@ -44,7 +44,7 @@ jobs:
 When pinned to a release tag, the action downloads that release, verifies its checksums and puts `playship` on `PATH`. It works on Linux, macOS and Windows runners. The optional `version` input overrides the tag.
 
 ```yaml
-      - uses: dtkachuk28/playship@v0.22.0
+      - uses: dtkachuk28/playship@v0.23.0
         with:
           version: latest
 ```
@@ -95,7 +95,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: dtkachuk28/playship@v0.22.0
+      - uses: dtkachuk28/playship@v0.23.0
       - name: Check release notes
         env:
           VERSION_CODE: ${{ inputs.version_code }}
@@ -191,7 +191,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: dtkachuk28/playship@v0.22.0
+      - uses: dtkachuk28/playship@v0.23.0
       - name: Check store listing files
         run: playship metadata lint --dir metadata --images --github-annotations --strict -o json
 ```
@@ -235,7 +235,7 @@ jobs:
         with:
           fetch-depth: 2
           persist-credentials: false
-      - uses: dtkachuk28/playship@v0.22.0
+      - uses: dtkachuk28/playship@v0.23.0
       - name: Check changed store listings
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -332,5 +332,6 @@ This path has not been tested end to end yet. If you try it, please [open an iss
 - **Budget the wait.** In v0.15.0 and later, `--timeout` includes token requests, API calls, retries and pauses. Leave time for local credential helpers such as the system keychain to return and for the job to handle exit 5. The default polling interval is five minutes. No extra check starts at the deadline. Avoid polling `releases status` in a loop because Google Play limits how often you can list releases.
 - **Handle quota errors.** From v0.16.1 each release check makes one listing request. `releases wait` doubles the delay on quota errors up to 15 minutes, preserving longer configured intervals and longer `Retry-After` delays. The next successful check restores your interval. A timeout still exits 5 even if the server requested a longer pause.
 - **One edit at a time.** Google Play allows one open edit per account and app. Do not run two `playship` jobs for the same app concurrently with the same service account.
+- **Stable and experimental commands.** In v0.23.0 and later, each command is marked stable or experimental; [STABILITY.md](STABILITY.md) lists them. A stable command keeps its flags and exit codes from release to release. If a job uses an experimental command, pin the action to a version tag, as the examples here do, and read the release notes before raising it.
 - **Exit codes.** See the [exit code table](../README.md#output-and-scripting) to distinguish command failures from a vitals breach (7), listing differences (8) or local lint findings (9).
 - **Debugging.** Set `PLAYSHIP_DEBUG=1` to log each HTTP request and status code to stderr. Credentials are never logged.
