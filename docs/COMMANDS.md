@@ -19,6 +19,7 @@ Every command also documents itself: `playship <command> --help`.
 
 - [`playship api`](#playship-api): Call any Play Developer API method directly
 - [`playship apks`](#playship-apks): List and upload APKs
+  - [`playship apks add-externally-hosted`](#playship-apks-add-externally-hosted): Register an APK hosted outside Google Play
   - [`playship apks list`](#playship-apks-list): List uploaded APKs
   - [`playship apks upload`](#playship-apks-upload): Upload an APK without releasing it
 - [`playship app-recovery`](#playship-app-recovery): Recover users stuck on a broken app version
@@ -250,6 +251,57 @@ playship api GET v1beta1/apps/{package}/crashRateMetricSet
 
 List and upload APKs. New apps on Google Play must publish with Android
 App Bundles; see "playship bundles".
+
+An organization that uses Managed Google Play can also register an APK it
+hosts itself, with "add-externally-hosted".
+
+### playship apks add-externally-hosted
+
+Stability: [experimental](STABILITY.md).
+
+Add an APK to the app without uploading it: the file stays on your own
+server and Google Play is given its address and a description of it.
+
+Google Play allows this only for organizations that use Managed Google
+Play, and only for an app whose distribution is restricted to the
+organization. For any other app, upload the build with "playship apks
+upload" or "playship bundles upload".
+
+--file is a JSON file holding the description, Google's
+ExternallyHostedApk: externallyHostedUrl (an https address), versionCode,
+versionName, applicationLabel, minimumSdk, fileSize, fileSha1Base64,
+fileSha256Base64, certificateBase64s, iconBase64, and what the APK asks
+for in usesPermissions, usesFeatures and nativeCodes. packageName may be
+left out; if it is there it must be the app's.
+
+--apk names a local copy of the hosted file. playship then fills in
+fileSize, fileSha1Base64 and fileSha256Base64 from it, and refuses to go
+on if the file gives different values, which catches a description
+written for another build. The copy is only read; it is not uploaded.
+
+The APK is added but not released: put its version code on a track with
+"playship releases create".
+
+```
+playship apks add-externally-hosted [flags]
+```
+
+Examples:
+
+```bash
+playship apks add-externally-hosted --file hosted.json --apk app-release.apk --dry-run
+playship apks add-externally-hosted --file hosted.json --apk app-release.apk --confirm
+```
+
+| Flag | Description |
+| --- | --- |
+| `--apk string` | local copy of the hosted .apk, to fill in its size and checksums |
+| `--changes-not-sent-for-review` | commit without sending the changes for review; send them later from Play Console |
+| `--confirm` | apply the change to Google Play |
+| `--dry-run` | validate the change with Google Play, then discard it |
+| `--edit string` | stage the change in this open edit instead of committing it |
+| `--error-if-in-review` | fail instead of cancelling changes that are already in review |
+| `--file string` | JSON file describing the hosted APK, or - for standard input |
 
 ### playship apks list
 
@@ -724,8 +776,13 @@ updated, writing only the top-level fields that changed. A changed list,
 such as basePlans, purchaseOptions or listings, is sent whole.
 
 Push never deletes: items on Google Play with no file are listed and
-left alone. Each item takes effect at once, as it is sent; if one fails,
-the ones before it stay changed and the rest are not sent.
+left alone.
+
+Changes take effect at once. They are sent in batches of up to 100 items
+of one kind, subscriptions first. If a batch fails, the batches before it
+stay changed and the ones after it are not sent. The failed batch may
+have been applied in part: run push with --dry-run again to see what is
+left.
 
 --dry-run shows what would change and sends nothing. --confirm applies
 it.
@@ -2571,6 +2628,10 @@ paid for ends. --type says who asked, in Google's terms:
   USER_REQUESTED_STOP_RENEWALS       the customer asked: only the next renewal stops, and the subscription can be restored
   DEVELOPER_REQUESTED_STOP_PAYMENTS  you decided: the next payment stops, and the subscription cannot be restored
 
+With --etag, Google Play cancels only if the subscription is still in the
+state you looked at: pass the etag that purchases subscriptions get
+showed, and a subscription that changed since then is left alone.
+
 Requires --confirm.
 
 ```
@@ -2586,6 +2647,7 @@ playship purchases subscriptions cancel --token <purchase token> --type USER_REQ
 | Flag | Description |
 | --- | --- |
 | `--confirm` | cancel the subscription |
+| `--etag string` | cancel only if the subscription still has this etag, as purchases subscriptions get shows it |
 | `--token string` | purchase token |
 | `--token-file string` | read the purchase token from this file, or from standard input with - |
 | `--type string` | USER_REQUESTED_STOP_RENEWALS or DEVELOPER_REQUESTED_STOP_PAYMENTS |
@@ -2784,7 +2846,13 @@ refunded. This cannot be undone. --refund chooses how much:
   prorated   the part of the latest charge for the time that was left
 
 For a subscription with add-ons, --item-product-id revokes one item
-instead. Requires --confirm.
+instead.
+
+With --etag, Google Play revokes only if the subscription is still in the
+state you looked at: pass the etag that purchases subscriptions get
+showed, and a subscription that changed since then is left alone.
+
+Requires --confirm.
 
 ```
 playship purchases subscriptions revoke [flags]
@@ -2799,6 +2867,7 @@ playship purchases subscriptions revoke --token <purchase token> --refund prorat
 | Flag | Description |
 | --- | --- |
 | `--confirm` | revoke the subscription |
+| `--etag string` | revoke only if the subscription still has this etag, as purchases subscriptions get shows it |
 | `--item-product-id string` | revoke only this item of a subscription with add-ons |
 | `--refund string` | how much to refund: full or prorated |
 | `--token string` | purchase token |

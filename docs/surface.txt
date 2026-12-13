@@ -46,6 +46,15 @@ stable api : <method> <path>
   --confirm bool
   --query stringArray
 
+experimental apks add-externally-hosted
+  --apk string
+  --changes-not-sent-for-review bool
+  --confirm bool
+  --dry-run bool
+  --edit string
+  --error-if-in-review bool
+  --file string
+
 stable apks list
   --edit string
 
@@ -504,6 +513,7 @@ experimental purchases subscriptions acknowledge
 
 experimental purchases subscriptions cancel
   --confirm bool
+  --etag string
   --token string
   --token-file string
   --type string
@@ -550,6 +560,7 @@ experimental purchases subscriptions plan-transition schedule
 
 experimental purchases subscriptions revoke
   --confirm bool
+  --etag string
   --item-product-id string
   --refund string
   --token string

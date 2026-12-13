@@ -78,10 +78,19 @@ func TestPurchasesSubscriptionCancelAndRevoke(t *testing.T) {
 	}
 	f.assertBody("POST "+sub+":cancel", `{"cancellationContext":{"cancellationType":"USER_REQUESTED_STOP_RENEWALS"}}`)
 
+	// With --etag, Google Play acts only on the state that was read.
+	res = run(t, srv, "purchases", "subscriptions", "cancel", "--token", "tok", "--type", "DEVELOPER_REQUESTED_STOP_PAYMENTS", "--etag", "e1", "--confirm")
+	if res.code != ExitOK {
+		t.Fatalf("cancel --etag: exit %d: %s", res.code, res.stderr)
+	}
+	f.assertBody("POST "+sub+":cancel", `{"cancellationContext":{"cancellationType":"DEVELOPER_REQUESTED_STOP_PAYMENTS","etag":"e1"}}`)
+
 	for args, body := range map[string]string{
-		"--refund full":             `{"revocationContext":{"fullRefund":{}}}`,
-		"--refund prorated":         `{"revocationContext":{"proratedRefund":{}}}`,
-		"--item-product-id premium": `{"revocationContext":{"itemBasedRefund":{"productId":"premium"}}}`,
+		"--refund full":                       `{"revocationContext":{"fullRefund":{}}}`,
+		"--refund prorated":                   `{"revocationContext":{"proratedRefund":{}}}`,
+		"--item-product-id premium":           `{"revocationContext":{"itemBasedRefund":{"productId":"premium"}}}`,
+		"--refund full --etag e1":             `{"revocationContext":{"fullRefund":{},"etag":"e1"}}`,
+		"--item-product-id premium --etag e1": `{"revocationContext":{"itemBasedRefund":{"productId":"premium"},"etag":"e1"}}`,
 	} {
 		res := run(t, srv, append([]string{"purchases", "subscriptions", "revoke", "--token", "tok", "--confirm"}, strings.Fields(args)...)...)
 		if res.code != ExitOK {

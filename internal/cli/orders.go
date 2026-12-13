@@ -297,7 +297,7 @@ func newPurchasesSubscriptionCmd(a *app) *cobra.Command {
 	getToken.register(get)
 
 	var cancelToken purchaseToken
-	var cancelType string
+	var cancelType, cancelEtag string
 	var cancelConfirm bool
 	cancel := &cobra.Command{
 		Use:   "cancel",
@@ -307,6 +307,10 @@ paid for ends. --type says who asked, in Google's terms:
 
   USER_REQUESTED_STOP_RENEWALS       ` + cancellationTypes["USER_REQUESTED_STOP_RENEWALS"] + `
   DEVELOPER_REQUESTED_STOP_PAYMENTS  ` + cancellationTypes["DEVELOPER_REQUESTED_STOP_PAYMENTS"] + `
+
+With --etag, Google Play cancels only if the subscription is still in the
+state you looked at: pass the etag that purchases subscriptions get
+showed, and a subscription that changed since then is left alone.
 
 Requires --confirm.`,
 		Example: `  playship purchases subscriptions cancel --token <purchase token> --type USER_REQUESTED_STOP_RENEWALS --confirm`,
@@ -331,8 +335,12 @@ Requires --confirm.`,
 			if err != nil {
 				return err
 			}
+			context := play.Object{"cancellationType": kind}
+			if cancelEtag != "" {
+				context["etag"] = cancelEtag
+			}
 			raw, err := c.Do(cmd.Context(), http.MethodPost, subscriptionPath(pkg, token)+":cancel", nil,
-				play.Object{"cancellationContext": play.Object{"cancellationType": kind}})
+				play.Object{"cancellationContext": context})
 			if err != nil {
 				return err
 			}
@@ -341,10 +349,11 @@ Requires --confirm.`,
 	}
 	cancelToken.register(cancel)
 	cancel.Flags().StringVar(&cancelType, "type", "", "USER_REQUESTED_STOP_RENEWALS or DEVELOPER_REQUESTED_STOP_PAYMENTS")
+	cancel.Flags().StringVar(&cancelEtag, "etag", "", "cancel only if the subscription still has this etag, as purchases subscriptions get shows it")
 	cancel.Flags().BoolVar(&cancelConfirm, "confirm", false, "cancel the subscription")
 
 	var revokeToken purchaseToken
-	var refundKind, itemProduct string
+	var refundKind, itemProduct, revokeEtag string
 	var revokeConfirm bool
 	revoke := &cobra.Command{
 		Use:   "revoke",
@@ -356,7 +365,13 @@ refunded. This cannot be undone. --refund chooses how much:
   prorated   the part of the latest charge for the time that was left
 
 For a subscription with add-ons, --item-product-id revokes one item
-instead. Requires --confirm.`,
+instead.
+
+With --etag, Google Play revokes only if the subscription is still in the
+state you looked at: pass the etag that purchases subscriptions get
+showed, and a subscription that changed since then is left alone.
+
+Requires --confirm.`,
 		Example: `  playship purchases subscriptions revoke --token <purchase token> --refund prorated --confirm`,
 		Args:    noArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -376,6 +391,9 @@ instead. Requires --confirm.`,
 				context = play.Object{"proratedRefund": play.Object{}}
 			default:
 				return usagef("--refund must be full or prorated (or pass --item-product-id for one item of a subscription with add-ons)")
+			}
+			if revokeEtag != "" {
+				context["etag"] = revokeEtag
 			}
 			if !revokeConfirm {
 				return usagef("this ends the customer's subscription and refunds them at once, and cannot be undone; pass --confirm to do it")
@@ -399,6 +417,7 @@ instead. Requires --confirm.`,
 	revokeToken.register(revoke)
 	revoke.Flags().StringVar(&refundKind, "refund", "", "how much to refund: full or prorated")
 	revoke.Flags().StringVar(&itemProduct, "item-product-id", "", "revoke only this item of a subscription with add-ons")
+	revoke.Flags().StringVar(&revokeEtag, "etag", "", "revoke only if the subscription still has this etag, as purchases subscriptions get shows it")
 	revoke.Flags().BoolVar(&revokeConfirm, "confirm", false, "revoke the subscription")
 
 	cmd.AddCommand(get, cancel, revoke)

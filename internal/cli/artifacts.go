@@ -220,7 +220,10 @@ until a release puts it on a track. To upload and release in one step, use
 func newApksCmd(a *app) *cobra.Command {
 	cmd := group("apks", "List and upload APKs",
 		`List and upload APKs. New apps on Google Play must publish with Android
-App Bundles; see "playship bundles".`)
+App Bundles; see "playship bundles".
+
+An organization that uses Managed Google Play can also register an APK it
+hosts itself, with "add-externally-hosted".`)
 
 	listFlags := &editFlags{}
 	list := &cobra.Command{
@@ -261,7 +264,7 @@ App Bundles; see "playship bundles".`)
 	upload.Flags().StringVar(&apk, "apk", "", "path to the .apk file")
 	uploadFlags.register(upload, true)
 
-	cmd.AddCommand(list, upload)
+	cmd.AddCommand(list, upload, newApksAddExternallyHostedCmd(a))
 	return cmd
 }
 

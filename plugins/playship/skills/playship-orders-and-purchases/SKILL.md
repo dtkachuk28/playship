@@ -58,6 +58,7 @@ playship purchases subscriptions revoke --token <purchase token> --refund prorat
 
 - `cancel --type` says who asked, in Google's terms: `USER_REQUESTED_STOP_RENEWALS` when the customer asked (the subscription can be restored), `DEVELOPER_REQUESTED_STOP_PAYMENTS` when the developer decided (it cannot).
 - Orders older than three years cannot be refunded.
+- In v0.24.0 and later, `cancel` and `revoke` take an optional `--etag`: the subscription's `etag` from `purchases subscriptions get`. Google Play then acts only if the subscription is still in the state that was shown to the user, and refuses if it changed since. Use it when time passed between the lookup and the user's go-ahead. On a refusal, look the subscription up again and show the user its new state; do not retry with the new etag on your own.
 - There is no dry run. `--confirm` sends it.
 
 ## Defer a renewal, change a plan
