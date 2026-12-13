@@ -112,7 +112,8 @@ Use the exact capitalization of each language tag on Play. Omitting `languages` 
 | Store listing, change | `listings_update`, `images_upload`, `metadata_push` |
 | Store listing to files | `metadata_pull` (writes files on your machine, changes nothing on Google Play) |
 | Reviews | `reviews_list`, `reviews_reply` |
-| Android vitals, read | `vitals_crashes`, `vitals_anrs`, `vitals_issues`, `vitals_reports` |
+| Android vitals, read | `vitals_crashes`, `vitals_anrs`, `vitals_issues`, `vitals_reports`, `vitals_releases` (v0.22.0 and later) |
+| Apps, read | `apps_list` (v0.22.0 and later; needs no `package`) |
 | Monetization, read | `subscriptions_list`, `subscriptions_get`, `subscriptions_offers`, `products_list`, `products_get`, `pricing_convert` |
 
 File paths for `publish`, `releases_lint_notes`, `images_upload`, `metadata_pull`, `metadata_lint`, `metadata_diff` and `metadata_push` refer to the machine where the server runs.

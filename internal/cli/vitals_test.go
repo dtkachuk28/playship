@@ -163,6 +163,7 @@ func TestVitalsEveryMetricCommandQueriesItsOwnSet(t *testing.T) {
 		"crashes": "crashRateMetricSet", "anrs": "anrRateMetricSet", "slow-starts": "slowStartRateMetricSet",
 		"slow-rendering": "slowRenderingRateMetricSet", "wakeups": "excessiveWakeupRateMetricSet",
 		"wakelocks": "stuckBackgroundWakelockRateMetricSet", "low-memory-kills": "lmkRateMetricSet", "error-counts": "errorCountMetricSet",
+		"memory": "anonRssAndSwapMemoryUsageMetricSet", "bitmap-memory": "bitmapMemoryUsageMetricSet",
 	} {
 		t.Run(command, func(t *testing.T) {
 			f, srv := newFakePlay(t)
@@ -393,13 +394,118 @@ func TestVitalsWindowErrors(t *testing.T) {
 	}
 }
 
+// The memory sets report percentiles of a size, daily only.
+func TestVitalsMemory(t *testing.T) {
+	f, srv := newFakePlay(t)
+	set := vitalsPrefix + "/anonRssAndSwapMemoryUsageMetricSet"
+	f.on("GET "+set, 200, freshnessJSON)
+	f.on("POST "+set+":query", 200, `{"rows":[{"aggregationPeriod":"DAILY","startTime":{"year":2026,"month":12,"day":1,"timeZone":{"id":"America/Los_Angeles"}},`+
+		`"dimensions":[{"dimension":"appState","stringValue":"FOREGROUND"}],`+
+		`"metrics":[{"metric":"anonRssAndSwapMemoryUsageP50","decimalValue":{"value":"181000"}},{"metric":"anonRssAndSwapMemoryUsageP90","decimalValue":{"value":"262000"}},`+
+		`{"metric":"anonRssAndSwapMemoryUsageP99","decimalValue":{"value":"410000"}},{"metric":"distinctUsers","decimalValue":{"value":"1200"}}]}]}`)
+
+	res := run(t, srv, "vitals", "memory", "--dimension", "appState", "-o", "table")
+	if res.code != ExitOK {
+		t.Fatalf("exit %d: %s", res.code, res.stderr)
+	}
+	f.assertBody("POST "+set+":query", `{"metrics":["anonRssAndSwapMemoryUsageP50","anonRssAndSwapMemoryUsageP90","anonRssAndSwapMemoryUsageP99","distinctUsers"],`+
+		`"dimensions":["appState"],`+dailyWindow+`}`)
+	want := "START       appState    anonRssAndSwapMemoryUsageP50  anonRssAndSwapMemoryUsageP90  anonRssAndSwapMemoryUsageP99  distinctUsers\n" +
+		"2026-12-01  FOREGROUND  181000                        262000                        410000                        1200\n"
+	if res.stdout != want {
+		t.Errorf("table:\n%s\nwant:\n%s", res.stdout, want)
+	}
+
+	// A limit works on a size as it does on a rate.
+	res = run(t, srv, "vitals", "memory", "--metric", "anonRssAndSwapMemoryUsageP99", "--fail-above", "400000")
+	if res.code != ExitThreshold || !strings.Contains(res.stderr, "anonRssAndSwapMemoryUsageP99") {
+		t.Errorf("--fail-above: exit %d, stderr %q", res.code, res.stderr)
+	}
+
+	// There is no hourly memory data, so there is no --hourly to ask for it.
+	f.calls = nil
+	for _, command := range []string{"memory", "bitmap-memory"} {
+		if res := run(t, srv, "vitals", command, "--hourly"); res.code != ExitUsage {
+			t.Errorf("%s --hourly: exit %d, stderr %q", command, res.code, res.stderr)
+		}
+	}
+	f.assertCalls()
+}
+
+func TestVitalsReleases(t *testing.T) {
+	f, srv := newFakePlay(t)
+	route := "GET " + vitalsPrefix + ":fetchReleaseFilterOptions"
+	answer := `{"tracks":[{"displayName":"production","type":"Production","servingReleases":[{"displayName":"1.0.2 (20)","versionCodes":["20"]},{"displayName":"1.1.0","versionCodes":["24","25"]}]},` +
+		`{"displayName":"beta","type":"Open testing"}]}`
+	f.on(route, 200, answer)
+
+	res := run(t, srv, "vitals", "releases")
+	if res.code != ExitOK || res.stdout != answer+"\n" {
+		t.Fatalf("exit %d, stdout %q, stderr %q", res.code, res.stdout, res.stderr)
+	}
+	f.assertCalls(route)
+
+	res = run(t, srv, "vitals", "releases", "-o", "table")
+	want := "TRACK       TYPE          RELEASE     VERSION CODES\n" +
+		"production  Production    1.0.2 (20)  20\n" +
+		"production  Production    1.1.0       24,25\n" +
+		"beta        Open testing              \n"
+	if res.stdout != want {
+		t.Errorf("table:\n%s\nwant:\n%s", res.stdout, want)
+	}
+}
+
+func TestAppsList(t *testing.T) {
+	f, srv := newFakePlay(t)
+	route := "GET /v1beta1/apps:search"
+	f.on(route, 200, `{"apps":[{"name":"apps/com.example.app","packageName":"com.example.app","displayName":"Example"}],"nextPageToken":"p2"}`)
+	f.on(route+"?pageToken=p2", 200, `{"apps":[{"name":"apps/com.example.other","packageName":"com.example.other","displayName":"Other App"}]}`)
+
+	// No package is needed to ask which apps there are.
+	res := runPkg(t, srv, "", "apps", "list", "--paginate", "-o", "table")
+	if res.code != ExitOK {
+		t.Fatalf("exit %d: %s", res.code, res.stderr)
+	}
+	want := "PACKAGE            TITLE\n" +
+		"com.example.app    Example\n" +
+		"com.example.other  Other App\n"
+	if res.stdout != want {
+		t.Errorf("table:\n%s\nwant:\n%s", res.stdout, want)
+	}
+	f.assertCalls(route, route+"?pageToken=p2")
+
+	f.calls = nil
+	f.on(route+"?pageSize=1", 200, `{}`)
+	if res := run(t, srv, "apps", "list", "--page-size", "1"); res.code != ExitOK {
+		t.Fatalf("--page-size: exit %d: %s", res.code, res.stderr)
+	}
+	f.assertCalls(route + "?pageSize=1")
+
+	f.calls = nil
+	for name, args := range map[string][]string{
+		"zero page size":     {"apps", "list", "--page-size", "0"},
+		"paginate and token": {"apps", "list", "--paginate", "--page-token", "p2"},
+		"an argument":        {"apps", "list", "com.example.app"},
+		"an unknown command": {"apps", "search"},
+	} {
+		if res := run(t, srv, args...); res.code != ExitUsage {
+			t.Errorf("%s: exit %d, stderr %q", name, res.code, res.stderr)
+		}
+	}
+	f.assertCalls()
+}
+
 // Vitals are reads, even though a metric query is a POST: the read-only
 // policy allows them.
 func TestVitalsAllowedUnderReadOnlyPolicy(t *testing.T) {
 	f, srv := vitalsServer(t)
 	f.on(crashQuery, 200, `{}`)
 	f.on("GET "+vitalsPrefix+"/errorIssues:search", 200, `{}`)
-	for _, args := range [][]string{{"vitals", "crashes"}, {"vitals", "issues"}} {
+	f.on("GET "+vitalsPrefix+":fetchReleaseFilterOptions", 200, `{}`)
+	f.on("GET /v1beta1/apps:search", 200, `{}`)
+	f.on("GET "+vitalsPrefix+"/bitmapMemoryUsageMetricSet", 200, freshnessJSON)
+	f.on("POST "+vitalsPrefix+"/bitmapMemoryUsageMetricSet:query", 200, `{}`)
+	for _, args := range [][]string{{"vitals", "crashes"}, {"vitals", "issues"}, {"vitals", "releases"}, {"vitals", "bitmap-memory"}, {"apps", "list"}} {
 		if res := runPolicy(t, srv, "read-only", args...); res.code != ExitOK {
 			t.Errorf("%v: exit %d: %s", args, res.code, res.stderr)
 		}

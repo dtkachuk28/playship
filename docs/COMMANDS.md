@@ -27,6 +27,8 @@ Every command also documents itself: `playship <command> --help`.
   - [`playship app-recovery create`](#playship-app-recovery-create): Create a draft recovery action
   - [`playship app-recovery deploy`](#playship-app-recovery-deploy): Deploy a draft recovery action to its users
   - [`playship app-recovery list`](#playship-app-recovery-list): List the recovery actions for an app version
+- [`playship apps`](#playship-apps): List the apps the account can see
+  - [`playship apps list`](#playship-apps-list): List the apps the account can see
 - [`playship auth`](#playship-auth): Manage credentials and profiles
   - [`playship auth list`](#playship-auth-list): List saved profiles
   - [`playship auth login`](#playship-auth-login): Save a service account key as a profile
@@ -185,13 +187,16 @@ Every command also documents itself: `playship <command> --help`.
   - [`playship users list`](#playship-users-list): List the users of the developer account
   - [`playship users update`](#playship-users-update): Change a user's account-wide permissions or expiry
 - [`playship version`](#playship-version): Print version information
-- [`playship vitals`](#playship-vitals): Read Android vitals: crash and ANR rates, error clusters
+- [`playship vitals`](#playship-vitals): Read Android vitals: crash and ANR rates, memory, error clusters
   - [`playship vitals anomalies`](#playship-vitals-anomalies): List anomalies Google Play detected in the app's vitals
   - [`playship vitals anrs`](#playship-vitals-anrs): Show the ANR rate over time
+  - [`playship vitals bitmap-memory`](#playship-vitals-bitmap-memory): Show how much memory the app's bitmaps use over time
   - [`playship vitals crashes`](#playship-vitals-crashes): Show the crash rate over time
   - [`playship vitals error-counts`](#playship-vitals-error-counts): Count error reports over time
   - [`playship vitals issues`](#playship-vitals-issues): List crashes and ANRs grouped into issues
   - [`playship vitals low-memory-kills`](#playship-vitals-low-memory-kills): Show the low-memory kill rate over time
+  - [`playship vitals memory`](#playship-vitals-memory): Show how much memory the app uses over time
+  - [`playship vitals releases`](#playship-vitals-releases): Show each track's active releases and their version codes
   - [`playship vitals reports`](#playship-vitals-reports): List individual error reports, with stack traces
   - [`playship vitals slow-rendering`](#playship-vitals-slow-rendering): Show the slow rendering rate over time
   - [`playship vitals slow-starts`](#playship-vitals-slow-starts): Show the slow start rate over time
@@ -401,6 +406,41 @@ playship app-recovery list --version-code 20
 | Flag | Description |
 | --- | --- |
 | `--version-code int` | app version code the recovery actions target |
+
+### playship apps
+
+List the apps the credentials can reach.
+
+The Play Developer API has no method that lists apps; this comes from the
+Google Play Developer Reporting API, the one `playship vitals` uses. It
+has to be enabled in the Google Cloud project the service account belongs
+to.
+
+### playship apps list
+
+List the apps the credentials can reach, with each app's package name
+and its title. The title is the latest one set in Play Console, which may
+not have been reviewed yet and so may differ from the one on Google Play.
+
+No --package is needed. Use it to find a package name, or to check which
+apps a service account was given.
+
+```
+playship apps list [flags]
+```
+
+Examples:
+
+```bash
+playship apps list
+playship apps list --paginate -o table
+```
+
+| Flag | Description |
+| --- | --- |
+| `--page-size int` | apps per page (API default: 50, maximum 1000) |
+| `--page-token string` | page token from a previous response's nextPageToken |
+| `--paginate` | fetch all pages and merge them |
 
 ### playship auth
 
@@ -3994,8 +4034,8 @@ playship version
 ### playship vitals
 
 Read Android vitals from the Google Play Developer Reporting API: crash
-and ANR rates, startup and rendering performance, battery behaviour, and
-the crashes and ANRs Google Play has grouped into issues.
+and ANR rates, startup and rendering performance, battery behaviour,
+memory use, and the crashes and ANRs Google Play has grouped into issues.
 
 These commands only read. They use a second Google API, so two things have
 to be in place beyond the usual setup:
@@ -4010,7 +4050,8 @@ What to know about the numbers:
   - Rates are fractions of users, exactly as Google sends them: 0.0109 is
     1.09%. Each command names the metrics it asks for; Play Console shows
     different ones on different pages (often a 28-day average), so compare
-    like with like.
+    like with like. The memory and bitmap-memory commands report
+    percentiles of a size instead.
   - Daily data is counted in Pacific time (America/Los_Angeles) and arrives
     a day or two late. Each command reads how fresh the data is and ends
     its window there.
@@ -4095,6 +4136,58 @@ playship vitals anrs --from 2026-11-01 --to 2026-11-14 --dimension countryCode
 | `--from string` | first day of the window, YYYY-MM-DD (Pacific time) |
 | `--hourly` | read hourly data in UTC instead of daily data |
 | `--hours int` | with --hourly, hours of data to read, ending at the newest data |
+| `--metric stringSlice` | metric to read (repeatable or comma-separated; default: see above) |
+| `--page-size int` | rows per page (API default: 1000, maximum 10000) |
+| `--page-token string` | page token from a previous response's nextPageToken |
+| `--paginate` | fetch all pages and merge them |
+| `--to string` | last day of the window, YYYY-MM-DD (default: the newest day with data) |
+| `--user-cohort string` | whose data to read: OS_PUBLIC (default), APP_TESTERS or OS_BETA |
+| `--version-code stringArray` | only count these version codes (repeatable or comma-separated) |
+
+### playship vitals bitmap-memory
+
+Percentiles of the memory the app's bitmaps take. P50 is the typical user
+and P99 the heaviest one in a hundred.
+
+These are sizes, not rates, and Google's reference does not name their
+unit; compare them with each other and over time. The data is daily only,
+and OS_PUBLIC is the only user cohort. Besides the usual dimensions, this
+metric can be broken down by processName and by appState (for example
+FOREGROUND), and by device hardware such as deviceRamBucket.
+
+Metrics shown by default: bitmapMemoryUsageP50, bitmapMemoryUsageP90, bitmapMemoryUsageP99, distinctUsers.
+All metrics: bitmapMemoryUsageP50, bitmapMemoryUsageP75, bitmapMemoryUsageP90, bitmapMemoryUsageP95, bitmapMemoryUsageP99, distinctUsers.
+
+Without date flags the window is the last 7 days of data, ending at the
+newest day Google Play has. --from and --to are inclusive dates in Pacific
+time; a --to later than the newest data is moved back to it.
+
+--fail-above reads every page and checks the first metric on the newest
+day or hour returned. It cannot be combined with --page-token. Give the
+limit as the metric's own value (0.0109) or a percentage (1.09%). If any
+row exceeds the limit, the command prints the data and exits with code 7.
+If no breach is found but any row for that period lacks a reading, or
+there is no data, the command exits with code 1.
+
+```
+playship vitals bitmap-memory [flags]
+```
+
+Examples:
+
+```bash
+playship vitals bitmap-memory
+playship vitals bitmap-memory --version-code 42 --dimension versionCode
+playship vitals bitmap-memory --from 2026-11-01 --to 2026-11-14 --dimension countryCode
+```
+
+| Flag | Description |
+| --- | --- |
+| `--days int` | days of data to read, ending at --to or at the newest data |
+| `--dimension stringSlice` | break the numbers down by a dimension, e.g. versionCode, countryCode, apiLevel, deviceModel (repeatable) |
+| `--fail-above string` | read all pages and exit with code 7 if the first metric exceeds this on the newest day or hour, e.g. 1.09% or 0.0109 |
+| `--filter string` | extra filter on dimensions, e.g. 'countryCode = US OR countryCode = CA' |
+| `--from string` | first day of the window, YYYY-MM-DD (Pacific time) |
 | `--metric stringSlice` | metric to read (repeatable or comma-separated; default: see above) |
 | `--page-size int` | rows per page (API default: 1000, maximum 10000) |
 | `--page-token string` | page token from a previous response's nextPageToken |
@@ -4291,6 +4384,82 @@ playship vitals low-memory-kills --from 2026-11-01 --to 2026-11-14 --dimension c
 | `--to string` | last day of the window, YYYY-MM-DD (default: the newest day with data) |
 | `--user-cohort string` | whose data to read: OS_PUBLIC (default), APP_TESTERS or OS_BETA |
 | `--version-code stringArray` | only count these version codes (repeatable or comma-separated) |
+
+### playship vitals memory
+
+Percentiles of the app's anonymous memory in RAM plus swap ("anon RSS and
+swap"): the memory its processes allocated themselves, such as their
+heaps, as opposed to files they mapped. P50 is the typical user and P99
+the heaviest one in a hundred.
+
+These are sizes, not rates, and Google's reference does not name their
+unit; compare them with each other and over time. The data is daily only,
+and OS_PUBLIC is the only user cohort. Besides the usual dimensions, this
+metric can be broken down by processName and by appState (for example
+FOREGROUND), and by device hardware such as deviceRamBucket.
+
+Metrics shown by default: anonRssAndSwapMemoryUsageP50, anonRssAndSwapMemoryUsageP90, anonRssAndSwapMemoryUsageP99, distinctUsers.
+All metrics: anonRssAndSwapMemoryUsageP50, anonRssAndSwapMemoryUsageP75, anonRssAndSwapMemoryUsageP90, anonRssAndSwapMemoryUsageP95, anonRssAndSwapMemoryUsageP99, distinctUsers.
+
+Without date flags the window is the last 7 days of data, ending at the
+newest day Google Play has. --from and --to are inclusive dates in Pacific
+time; a --to later than the newest data is moved back to it.
+
+--fail-above reads every page and checks the first metric on the newest
+day or hour returned. It cannot be combined with --page-token. Give the
+limit as the metric's own value (0.0109) or a percentage (1.09%). If any
+row exceeds the limit, the command prints the data and exits with code 7.
+If no breach is found but any row for that period lacks a reading, or
+there is no data, the command exits with code 1.
+
+```
+playship vitals memory [flags]
+```
+
+Examples:
+
+```bash
+playship vitals memory
+playship vitals memory --version-code 42 --dimension versionCode
+playship vitals memory --from 2026-11-01 --to 2026-11-14 --dimension countryCode
+```
+
+| Flag | Description |
+| --- | --- |
+| `--days int` | days of data to read, ending at --to or at the newest data |
+| `--dimension stringSlice` | break the numbers down by a dimension, e.g. versionCode, countryCode, apiLevel, deviceModel (repeatable) |
+| `--fail-above string` | read all pages and exit with code 7 if the first metric exceeds this on the newest day or hour, e.g. 1.09% or 0.0109 |
+| `--filter string` | extra filter on dimensions, e.g. 'countryCode = US OR countryCode = CA' |
+| `--from string` | first day of the window, YYYY-MM-DD (Pacific time) |
+| `--metric stringSlice` | metric to read (repeatable or comma-separated; default: see above) |
+| `--page-size int` | rows per page (API default: 1000, maximum 10000) |
+| `--page-token string` | page token from a previous response's nextPageToken |
+| `--paginate` | fetch all pages and merge them |
+| `--to string` | last day of the window, YYYY-MM-DD (default: the newest day with data) |
+| `--user-cohort string` | whose data to read: OS_PUBLIC (default), APP_TESTERS or OS_BETA |
+| `--version-code stringArray` | only count these version codes (repeatable or comma-separated) |
+
+### playship vitals releases
+
+Show the tracks of the app with the releases each is serving and the
+version codes in them, as the Reporting API groups them for filtering
+vitals. Use it to find the version codes to pass to --version-code.
+
+This is one request to the Reporting API. It opens no edit and does not
+count against the small quota for listing releases, but it shows only
+what is being served: no drafts, no rollout fraction and no review state.
+For those, use `playship tracks list` and `playship releases status`.
+
+```
+playship vitals releases
+```
+
+Examples:
+
+```bash
+playship vitals releases
+playship vitals releases -o table
+```
 
 ### playship vitals reports
 
