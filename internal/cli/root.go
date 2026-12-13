@@ -259,6 +259,7 @@ Get started:
 		newProductsCmd(a),
 		newCatalogCmd(a),
 		newPricingCmd(a),
+		newAppsCmd(a),
 		newOrdersCmd(a),
 		newReportsCmd(a),
 		newPurchasesCmd(a),

@@ -25,10 +25,10 @@ type thresholdError struct{ msg string }
 func (e *thresholdError) Error() string { return e.msg }
 
 func newVitalsCmd(a *app) *cobra.Command {
-	cmd := group("vitals", "Read Android vitals: crash and ANR rates, error clusters",
+	cmd := group("vitals", "Read Android vitals: crash and ANR rates, memory, error clusters",
 		`Read Android vitals from the Google Play Developer Reporting API: crash
-and ANR rates, startup and rendering performance, battery behaviour, and
-the crashes and ANRs Google Play has grouped into issues.
+and ANR rates, startup and rendering performance, battery behaviour,
+memory use, and the crashes and ANRs Google Play has grouped into issues.
 
 These commands only read. They use a second Google API, so two things have
 to be in place beyond the usual setup:
@@ -43,7 +43,8 @@ What to know about the numbers:
   - Rates are fractions of users, exactly as Google sends them: 0.0109 is
     1.09%. Each command names the metrics it asks for; Play Console shows
     different ones on different pages (often a 28-day average), so compare
-    like with like.
+    like with like. The memory and bitmap-memory commands report
+    percentiles of a size instead.
   - Daily data is counted in Pacific time (America/Los_Angeles) and arrives
     a day or two late. Each command reads how fresh the data is and ends
     its window there.
@@ -58,7 +59,7 @@ API reference: https://developers.google.com/play/developer/reporting/reference/
 	for _, m := range vitalsMetrics {
 		cmd.AddCommand(newVitalsMetricCmd(a, m))
 	}
-	cmd.AddCommand(newVitalsIssuesCmd(a), newVitalsReportsCmd(a), newVitalsAnomaliesCmd(a))
+	cmd.AddCommand(newVitalsIssuesCmd(a), newVitalsReportsCmd(a), newVitalsAnomaliesCmd(a), newVitalsReleasesCmd(a))
 	return cmd
 }
 
@@ -98,6 +99,26 @@ the background for longer than 1 hour.`},
 	{use: "low-memory-kills", short: "Show the low-memory kill rate over time", set: play.LmkRate,
 		about: `The low-memory kill rate is the share of users who had the app killed by
 the system for lack of memory at least once while they were using it.`},
+	{use: "memory", short: "Show how much memory the app uses over time", set: play.AnonRssAndSwapMemoryUsage,
+		about: `Percentiles of the app's anonymous memory in RAM plus swap ("anon RSS and
+swap"): the memory its processes allocated themselves, such as their
+heaps, as opposed to files they mapped. P50 is the typical user and P99
+the heaviest one in a hundred.
+
+These are sizes, not rates, and Google's reference does not name their
+unit; compare them with each other and over time. The data is daily only,
+and OS_PUBLIC is the only user cohort. Besides the usual dimensions, this
+metric can be broken down by processName and by appState (for example
+FOREGROUND), and by device hardware such as deviceRamBucket.`},
+	{use: "bitmap-memory", short: "Show how much memory the app's bitmaps use over time", set: play.BitmapMemoryUsage,
+		about: `Percentiles of the memory the app's bitmaps take. P50 is the typical user
+and P99 the heaviest one in a hundred.
+
+These are sizes, not rates, and Google's reference does not name their
+unit; compare them with each other and over time. The data is daily only,
+and OS_PUBLIC is the only user cohort. Besides the usual dimensions, this
+metric can be broken down by processName and by appState (for example
+FOREGROUND), and by device hardware such as deviceRamBucket.`},
 	{use: "error-counts", short: "Count error reports over time", set: play.ErrorCount,
 		about: `Counts the error reports Google Play received, and the users they came
 from. These are absolute numbers, not rates. Google requires the reportType
@@ -690,6 +711,64 @@ some version, device or Android release, compared with the app's history.
 	page.register(cmd)
 	cmd.Flags().StringVar(&filter, "filter", "", `filter, e.g. 'activeBetween("2026-11-01T00:00:00Z", UNBOUNDED)'`)
 	return cmd
+}
+
+func newVitalsReleasesCmd(a *app) *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "releases",
+		Short: "Show each track's active releases and their version codes",
+		Long: `Show the tracks of the app with the releases each is serving and the
+version codes in them, as the Reporting API groups them for filtering
+vitals. Use it to find the version codes to pass to --version-code.
+
+This is one request to the Reporting API. It opens no edit and does not
+count against the small quota for listing releases, but it shows only
+what is being served: no drafts, no rollout fraction and no review state.
+For those, use ` + "`playship tracks list`" + ` and ` + "`playship releases status`" + `.`,
+		Example: `  playship vitals releases
+  playship vitals releases -o table`,
+		Args: noArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			pkg, err := a.packageName()
+			if err != nil {
+				return err
+			}
+			c, err := a.reportingAPI(cmd.Context())
+			if err != nil {
+				return err
+			}
+			path := play.ReportingPrefix + "/apps/" + url.PathEscape(pkg) + ":fetchReleaseFilterOptions"
+			raw, err := c.Do(cmd.Context(), http.MethodGet, path, nil, nil)
+			if err != nil {
+				return err
+			}
+			return a.print(nonEmpty(raw), releaseFiltersTable)
+		},
+	}
+	return cmd
+}
+
+// releaseFiltersTable shows one line per serving release, and one for a
+// track that serves none.
+func releaseFiltersTable(obj play.Object) *output.TableData {
+	t := &output.TableData{Headers: []string{"TRACK", "TYPE", "RELEASE", "VERSION CODES"}}
+	for _, track := range play.Objects(obj, "tracks") {
+		name, kind := play.String(track, "displayName"), play.String(track, "type")
+		releases := play.Objects(track, "servingReleases")
+		if len(releases) == 0 {
+			t.Rows = append(t.Rows, []string{name, kind, "", ""})
+		}
+		for _, r := range releases {
+			var codes []string
+			if list, ok := r["versionCodes"].([]any); ok {
+				for _, v := range list {
+					codes = append(codes, output.Cell(v))
+				}
+			}
+			t.Rows = append(t.Rows, []string{name, kind, play.String(r, "displayName"), strings.Join(codes, ",")})
+		}
+	}
+	return t
 }
 
 func anomaliesTable(obj play.Object) *output.TableData {

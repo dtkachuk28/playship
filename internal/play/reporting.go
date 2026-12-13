@@ -100,6 +100,20 @@ var (
 		Metrics:  []string{"userPerceivedLmkRate", "userPerceivedLmkRate7dUserWeighted", "userPerceivedLmkRate28dUserWeighted", "distinctUsers"},
 		Default:  []string{"userPerceivedLmkRate", "userPerceivedLmkRate28dUserWeighted", "distinctUsers"},
 	}
+	// The two memory sets report percentiles of a size, not rates. They
+	// have daily data only, and OS_PUBLIC is their only user cohort.
+	AnonRssAndSwapMemoryUsage = MetricSet{
+		Resource: "anonRssAndSwapMemoryUsageMetricSet",
+		Metrics: []string{"anonRssAndSwapMemoryUsageP50", "anonRssAndSwapMemoryUsageP75", "anonRssAndSwapMemoryUsageP90",
+			"anonRssAndSwapMemoryUsageP95", "anonRssAndSwapMemoryUsageP99", "distinctUsers"},
+		Default: []string{"anonRssAndSwapMemoryUsageP50", "anonRssAndSwapMemoryUsageP90", "anonRssAndSwapMemoryUsageP99", "distinctUsers"},
+	}
+	BitmapMemoryUsage = MetricSet{
+		Resource: "bitmapMemoryUsageMetricSet",
+		Metrics: []string{"bitmapMemoryUsageP50", "bitmapMemoryUsageP75", "bitmapMemoryUsageP90",
+			"bitmapMemoryUsageP95", "bitmapMemoryUsageP99", "distinctUsers"},
+		Default: []string{"bitmapMemoryUsageP50", "bitmapMemoryUsageP90", "bitmapMemoryUsageP99", "distinctUsers"},
+	}
 	ErrorCount = MetricSet{
 		Resource: "errorCountMetricSet",
 		Metrics:  []string{"errorReportCount", "distinctUsers"},

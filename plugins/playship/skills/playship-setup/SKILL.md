@@ -66,7 +66,7 @@ Add `--policy no-production`, `--policy dry-run` or `--policy read-only` to make
 
 `login` checks that the key works and can read the app before saving anything. Use `--name` for more than one account or app, then `playship auth list` and `playship auth use --name <name>`.
 
-Find the package name in the Android project: `applicationId` in `app/build.gradle(.kts)`.
+Find the package name in the Android project: `applicationId` in `app/build.gradle(.kts)`. Once credentials work, `playship apps list` (v0.22.0 and later; MCP tool `apps_list`) shows the apps the account can reach, if the Google Play Developer Reporting API is enabled in the service account's project.
 
 After a Keychain login, tell the user the key file is no longer needed and that deleting it is their call. Do not delete it.
 

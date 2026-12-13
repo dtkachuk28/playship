@@ -136,6 +136,7 @@ Track names come from your app, so run `playship tracks list` to see them. The e
 | Reply to a review | `playship reviews reply --review-id <id> --text "Thanks!" --confirm` |
 | Check crash and ANR rates, and stop a pipeline when they are too high | `playship vitals crashes --version-code 42 --paginate --fail-above 1.09%` |
 | Watch a staged rollout and halt it if it crashes too often | `playship releases watch --track production --crash-rate-above 1.09% --duration 24h --halt --confirm` |
+| List the apps the account can see, and the version codes each track is serving | `playship apps list`, `playship vitals releases` |
 | See the top crashes of a release, with stack traces | `playship vitals issues --type crash --version-code 42 --days 7`, then `playship vitals reports --issue-id <id>` |
 | See who has access, invite a user, give them one app | `playship users list`, `playship users create --email dev@example.com --confirm`, `playship grants create --email dev@example.com --permission CAN_MANAGE_TRACK_APKS --confirm` |
 | See subscriptions, base plans, offers and one-time products | `playship subscriptions list`, `playship subscriptions offers`, `playship products list` |
@@ -311,13 +312,15 @@ Two rules from Google are worth knowing:
 
 ## Android vitals
 
-`playship vitals` reads crash and ANR rates, startup and battery metrics, and the crashes Google Play has grouped into issues. It only reads.
+`playship vitals` reads crash and ANR rates, startup, battery and memory metrics, and the crashes Google Play has grouped into issues. It only reads.
 
 ```bash
 playship vitals crashes                                    # the last 7 days of data
 playship vitals crashes --version-code 42 --dimension versionCode
 playship vitals anrs --hourly                              # hourly data arrives sooner than daily
 playship vitals issues --type crash --days 7 --order-by "errorReportCount desc"
+playship vitals memory --dimension appState                # v0.22.0 and later: percentiles of memory use
+playship vitals releases                                   # v0.22.0 and later: version codes each track is serving
 ```
 
 Vitals come from a second Google API, so two things have to be in place: the **Google Play Developer Reporting API** is enabled in the service account's Google Cloud project, and the account has **View app information and download bulk reports** for the app in Play Console.

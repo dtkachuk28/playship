@@ -7,7 +7,7 @@ description: Read an Android app's health from Google Play with playship - crash
 
 These commands read Android vitals. They change nothing, so they need no `--dry-run` or `--confirm`. To judge one release during a rollout, `playship-rollout-management` has the short version; this skill covers the rest.
 
-MCP tools: `vitals_crashes`, `vitals_anrs`, `vitals_issues`, `vitals_reports`. The other metrics are CLI only.
+MCP tools: `vitals_crashes`, `vitals_anrs`, `vitals_issues`, `vitals_reports`, and in v0.22.0 and later `vitals_releases`. The other metrics are CLI only.
 
 ## What has to be in place
 
@@ -28,6 +28,24 @@ playship vitals wakelocks
 playship vitals wakeups
 playship vitals error-counts                  # absolute numbers of reports, not rates
 ```
+
+Memory, in v0.22.0 and later. These are percentiles of a size, not rates, and Google does not document the unit: compare them with each other and over time, and do not present them as megabytes.
+
+```bash
+playship vitals memory                        # anonymous memory in RAM plus swap: P50, P90, P99
+playship vitals bitmap-memory                 # memory taken by bitmaps
+playship vitals memory --dimension appState   # also processName, deviceRamBucket
+```
+
+They have daily data only (no `--hourly`) and one user cohort, `OS_PUBLIC`.
+
+To find the version codes to filter by, in v0.22.0 and later:
+
+```bash
+playship vitals releases                      # each track's serving releases and their version codes
+```
+
+It is one request and opens no edit, but it shows no drafts, rollout fractions or review state; `playship-rollout-management` covers those.
 
 Break a number down, or narrow it:
 

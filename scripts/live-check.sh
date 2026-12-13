@@ -51,6 +51,9 @@ check "subscriptions" 0 subscriptions list
 check "one-time products" 0 products list
 check "crash rate" 0 vitals crashes --days 7
 check "error issues" 0 vitals issues
+check "memory use" 0 vitals memory --days 7
+check "serving releases" 0 vitals releases
+check "apps the account can see" 0 apps list
 
 # The read-only policy has to refuse even a rehearsal of a change, before
 # anything is sent: exit code 6.

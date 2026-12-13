@@ -22,7 +22,7 @@ playship releases --help
 playship releases rollout --help
 ```
 
-The CLI includes `auth`, `doctor`, `tracks`, `releases`, `publish`, `bundles`, `apks`, `expansion-files`, `generated-apks`, `system-apks`, `device-tier-configs`, `app-recovery`, `data-safety`, `internal-sharing`, `listings`, `metadata`, `images`, `details`, `testers`, `reviews`, `vitals`, `subscriptions`, `products`, `catalog`, `pricing`, `orders`, `purchases`, `reports`, `users`, `grants`, `edits`, `api` and `mcp`.
+The CLI includes `auth`, `doctor`, `apps`, `tracks`, `releases`, `publish`, `bundles`, `apks`, `expansion-files`, `generated-apks`, `system-apks`, `device-tier-configs`, `app-recovery`, `data-safety`, `internal-sharing`, `listings`, `metadata`, `images`, `details`, `testers`, `reviews`, `vitals`, `subscriptions`, `products`, `catalog`, `pricing`, `orders`, `purchases`, `reports`, `users`, `grants`, `edits`, `api` and `mcp`.
 
 For Android system images, use `playship system-apks list --version-code 42` and `playship system-apks get --version-code 42 --variant-id 7`. Both reads are available through MCP. Creation is immediate and needs explicit user approval. Review the device and signing options first.
 
