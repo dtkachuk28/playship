@@ -59,7 +59,7 @@ const (
 	ExitThreshold = 7
 	// ExitDifferences means metadata diff --check completed and found changes.
 	ExitDifferences = 8
-	// ExitLint means the local listing check reported errors or, in
+	// ExitLint means a local file check reported errors or, in
 	// strict mode, warnings.
 	ExitLint = 9
 )
@@ -176,7 +176,7 @@ func exitCode(err error) int {
 		return ExitThreshold
 	case errors.Is(err, errMetadataDifferences):
 		return ExitDifferences
-	case errors.Is(err, errMetadataLint):
+	case errors.Is(err, errMetadataLint), errors.Is(err, errNotesLint):
 		return ExitLint
 	case errors.As(err, &usage):
 		return ExitUsage

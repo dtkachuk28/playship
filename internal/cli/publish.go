@@ -29,6 +29,9 @@ func newPublishCmd(a *app) *cobra.Command {
 commit, all in a single edit so either everything goes live or nothing
 does.
 
+Before uploading a build, check your --notes-dir files offline with
+"playship releases lint-notes".
+
 With --dry-run the build is uploaded into a temporary edit, the whole
 change is validated by Google Play, and the edit is discarded.
 

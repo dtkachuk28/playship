@@ -326,7 +326,7 @@ The release created has notes in language en-US with length 501, which is too lo
 
 **Cause.** Release notes are limited to 500 characters per language.
 
-**Fix.** Shorten the notes for the language named in the message.
+**Fix.** Shorten the notes for the language named in the message. For files, run playship releases lint-notes --notes-dir DIR before uploading again. Pass --version-code for numbered changelogs.
 
 Source: seen live.
 

@@ -144,8 +144,8 @@ type Note struct {
 //	<dir>/<language>/changelogs/<versionCode>.txt (or default.txt)
 //	<dir>/whatsnew-<language>
 //
-// The second is fastlane supply's: the highest matching version code wins,
-// falling back to default.txt. The third is the one the
+// The second is fastlane supply's: the first matching version code in
+// the supplied order wins, falling back to default.txt. The third is the
 // r0adkll/upload-google-play action reads from its whatsNewDirectory.
 func ReadReleaseNotes(dir string, versionCodes []string) ([]Note, error) {
 	return readReleaseNotes(dir, versionCodes, false)
@@ -156,6 +156,26 @@ func ReadReleaseNotes(dir string, versionCodes []string) ([]Note, error) {
 func CheckReleaseNotes(dir string) error {
 	_, err := readReleaseNotes(dir, nil, true)
 	return err
+}
+
+// Sharing the exact file names and precedence keeps offline checks in
+// sync with publish, including releases with more than one build.
+func noteFileLanguage(name string) string {
+	if lang, ok := strings.CutSuffix(name, ".txt"); ok && languageDir.MatchString(lang) {
+		return lang
+	}
+	if lang, ok := strings.CutPrefix(name, whatsNewPrefix); ok && languageDir.MatchString(lang) {
+		return lang
+	}
+	return ""
+}
+
+func changelogCandidates(versionCodes []string) []string {
+	files := make([]string, 0, len(versionCodes)+1)
+	for _, code := range versionCodes {
+		files = append(files, code+".txt")
+	}
+	return append(files, "default.txt")
 }
 
 func readReleaseNotes(dir string, versionCodes []string, preflight bool) ([]Note, error) {
@@ -170,24 +190,18 @@ func readReleaseNotes(dir string, versionCodes []string, preflight bool) ([]Note
 	}
 	var notes []Note
 	var hasVersionedNotes bool
+	candidates := changelogCandidates(versionCodes)
 	for _, e := range entries {
 		name := e.Name()
+		lang := noteFileLanguage(name)
 		switch {
-		case !e.IsDir() && strings.HasSuffix(name, ".txt") && languageDir.MatchString(strings.TrimSuffix(name, ".txt")):
+		case !e.IsDir() && lang != "":
 			text, ok, err := readText(root, name)
 			if err != nil {
 				return nil, err
 			}
 			if ok {
-				notes = append(notes, Note{Language: strings.TrimSuffix(name, ".txt"), Text: text})
-			}
-		case !e.IsDir() && strings.HasPrefix(name, whatsNewPrefix) && languageDir.MatchString(strings.TrimPrefix(name, whatsNewPrefix)):
-			text, ok, err := readText(root, name)
-			if err != nil {
-				return nil, err
-			}
-			if ok {
-				notes = append(notes, Note{Language: strings.TrimPrefix(name, whatsNewPrefix), Text: text})
+				notes = append(notes, Note{Language: lang, Text: text})
 			}
 		case e.IsDir() && languageDir.MatchString(name):
 			if preflight {
@@ -203,9 +217,8 @@ func readReleaseNotes(dir string, versionCodes []string, preflight bool) ([]Note
 					continue
 				}
 			}
-			candidates := append(append([]string{}, versionCodes...), "default")
-			for _, c := range candidates {
-				text, ok, err := readText(root, filepath.Join(name, "changelogs", c+".txt"))
+			for _, file := range candidates {
+				text, ok, err := readText(root, filepath.Join(name, "changelogs", file))
 				if err != nil {
 					return nil, err
 				}

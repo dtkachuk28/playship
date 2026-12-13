@@ -64,6 +64,39 @@ curl -fsSL https://raw.githubusercontent.com/dtkachuk28/playship/main/install.sh
         run: playship publish --aab app-release.aab --track production --dry-run
 ```
 
+## Checking release notes
+
+In v0.20.0 and later, run `releases lint-notes` before the upload step, using the same `--notes-dir` as `publish`. The check runs locally without a build, Play credentials or an open edit. It reads files only. Check any inline `--notes` overrides separately.
+
+```yaml
+      - name: Check release notes
+        run: |
+          playship releases lint-notes --notes-dir fastlane/metadata/android \
+            --version-code "$VERSION_CODE" --require-language en-US,fr-CA \
+            --github-annotations --strict -o json
+```
+
+Set `VERSION_CODE` to the Android version code for the build and replace the example languages with your required translations. `--require-language` accepts repeated or comma-separated exact tags. It adds requirements without filtering out other languages. Omit it if no translations are mandatory.
+
+### Which files are checked
+
+| Layout | Example path under `--notes-dir` | Selection |
+| --- | --- | --- |
+| Flat files | `en-US.txt` | Every release |
+| Upload Google Play action | `whatsnew-fr-CA` | Every release |
+| fastlane | `ja/changelogs/42.txt` | First matching version code for that language |
+| fastlane fallback | `ja/changelogs/default.txt` | No matching version code |
+
+Supply `--version-code` whenever there are numbered changelogs, even alongside a default. For several builds, list the codes in upload order followed by retained codes. For example, `--version-code 42,43` picks `42.txt` when both exist. Each language can select a different file. The checker examines filenames but reads only the chosen files, so an older translation's contents cannot fail the check.
+
+### Reading the result
+
+JSON on stdout includes `languages`, `notes`, `errors`, `warnings` and `issues`. Each selected note reports its language, relative path and character count when readable. The count excludes trailing line breaks, just as the upload does. Draft text stays private. `--github-annotations` writes findings to stderr, including the first line over the limit.
+
+- A missing or blank required translation, an invalid filename, duplicate sources for a language, invalid UTF-8, a file over the 64 KiB read limit or more than 500 Unicode characters is an error. The check also fails if no files match.
+- A blank optional translation or a language with changelogs for other builds only is a warning. A matching `default.txt` is a valid fallback. A note containing only whitespace or Unicode formatting characters counts as blank.
+- Exit 0 means the check passed. Exit 9 indicates errors, or warnings with `--strict`. Bad flags and an inaccessible root directory exit 2.
+
 ## Checking store listings
 
 ### Check files without secrets
