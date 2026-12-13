@@ -61,6 +61,24 @@ func TestPaginationRejectsMalformedContinuation(t *testing.T) {
 	}
 }
 
+// A first page with no body is an empty list: Google Play sends 204 No
+// Content for an app with no one-time products.
+func TestPaginationAcceptsAFirstPageWithNoBody(t *testing.T) {
+	for _, status := range []int{204, 200} {
+		f, srv := newFakePlay(t)
+		route := "GET " + appPrefix + "/oneTimeProducts"
+		f.on(route, status, ``)
+		res := run(t, srv, "products", "list", "--paginate")
+		if res.code != ExitOK || res.stdout != `{"oneTimeProducts":[]}`+"\n" {
+			t.Fatalf("status %d: %+v", status, res)
+		}
+		if res := run(t, srv, "products", "list", "-o", "table"); res.code != ExitOK {
+			t.Fatalf("status %d, one page: %+v", status, res)
+		}
+		f.assertCalls(route, route)
+	}
+}
+
 func TestReviewsPaginationRejectsInvalidTokenContainer(t *testing.T) {
 	f, srv := newFakePlay(t)
 	route := "GET " + appPrefix + "/reviews"
