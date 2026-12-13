@@ -329,6 +329,7 @@ func TestMutationsNeedConfirmation(t *testing.T) {
 		{"internal-sharing", "upload", "--aab", aab},
 		{"expansion-files", "upload", "--version-code", "42", "--file", aab},
 		{"expansion-files", "reference", "--version-code", "43", "--from-version-code", "42"},
+		{"apks", "add-externally-hosted", "--file", writeFile(t, "hosted.json", `{"externallyHostedUrl":"https://example.com/app.apk","versionCode":42}`)},
 		{"device-tier-configs", "create", "--file", writeFile(t, "tiers.json", "{}")},
 		{"system-apks", "create", "--version-code", "42", "--file", writeFile(t, "variant.json", variantJSON)},
 		{"app-recovery", "deploy", "--recovery-id", "9"},

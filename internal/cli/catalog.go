@@ -29,40 +29,65 @@ import (
 //	<dir>/products/<productId>.json        a OneTimeProduct, with its purchase options
 //
 // Unlike listings, these are not staged in an edit: each change takes
-// effect on its own, at once.
+// effect at once.
 
 // catalogKind is one of the two kinds of item in the catalog.
 type catalogKind struct {
 	dir   string // folder in the catalog, and the API collection's name
 	items string // field holding the items in a list response
 	what  string // the item, in words
-	list  string // collection to list
-	// write sends one item; create reports whether it is new.
-	write func(ctx context.Context, c *play.Client, pkg, id string, obj play.Object, query url.Values, create bool) (json.RawMessage, error)
+	list  string // collection to list, and to send ":batchUpdate" to
+	field string // field holding the item in one request of a batch
 }
 
 var catalogKinds = []catalogKind{
-	{
-		dir: "subscriptions", items: "subscriptions", what: "subscription", list: "subscriptions",
-		write: func(ctx context.Context, c *play.Client, pkg, id string, obj play.Object, query url.Values, create bool) (json.RawMessage, error) {
-			if create {
-				query.Set("productId", id)
-				return c.Do(ctx, http.MethodPost, play.AppPath(pkg, "subscriptions"), query, obj)
-			}
-			return c.Do(ctx, http.MethodPatch, play.AppPath(pkg, "subscriptions", id), query, obj)
-		},
-	},
-	{
-		dir: "products", items: "oneTimeProducts", what: "one-time product", list: "oneTimeProducts",
-		write: func(ctx context.Context, c *play.Client, pkg, id string, obj play.Object, query url.Values, create bool) (json.RawMessage, error) {
-			// One method for both, as for "playship products create".
-			if create {
-				query.Set("allowMissing", "true")
-				query.Set("updateMask", play.UpdateMask(obj))
-			}
-			return c.Do(ctx, http.MethodPatch, play.AppPath(pkg, "onetimeproducts", id), query, obj)
-		},
-	},
+	{dir: "subscriptions", items: "subscriptions", what: "subscription", list: "subscriptions", field: "subscription"},
+	{dir: "products", items: "oneTimeProducts", what: "one-time product", list: "oneTimeProducts", field: "oneTimeProduct"},
+}
+
+// catalogBatchSize is the most requests Google Play takes in one
+// batchUpdate call, for either kind.
+const catalogBatchSize = 100
+
+// catalogBatches groups the pending changes into batchUpdate calls: one
+// kind per call, in the order of changes, at most catalogBatchSize items
+// each.
+func catalogBatches(changes []catalogChange) [][]catalogChange {
+	var batches [][]catalogChange
+	for _, ch := range changes {
+		if ch.Action == "unchanged" {
+			continue
+		}
+		last := len(batches) - 1
+		if last < 0 || batches[last][0].kind.dir != ch.kind.dir || len(batches[last]) == catalogBatchSize {
+			batches = append(batches, nil)
+			last++
+		}
+		batches[last] = append(batches[last], ch)
+	}
+	return batches
+}
+
+// sendCatalogBatch creates and updates the items of one batch. An update
+// names the fields that changed. A new item is sent with allowMissing,
+// which makes Google Play create it and ignore the mask.
+func sendCatalogBatch(ctx context.Context, c *play.Client, pkg, regionsVersion string, batch []catalogChange) error {
+	kind := batch[0].kind
+	requests := make([]play.Object, 0, len(batch))
+	for _, ch := range batch {
+		req := play.Object{
+			kind.field:       ch.obj,
+			"regionsVersion": play.Object{"version": regionsVersion},
+			"updateMask":     strings.Join(ch.Fields, ","),
+		}
+		if ch.Action == "create" {
+			req["allowMissing"] = true
+			req["updateMask"] = play.UpdateMask(ch.obj)
+		}
+		requests = append(requests, req)
+	}
+	_, err := c.Do(ctx, http.MethodPost, play.AppPath(pkg, kind.list)+":batchUpdate", nil, play.Object{"requests": requests})
+	return err
 }
 
 var catalogID = regexp.MustCompile(`^[a-z0-9][a-z0-9._]*$`)
@@ -204,8 +229,13 @@ updated, writing only the top-level fields that changed. A changed list,
 such as basePlans, purchaseOptions or listings, is sent whole.
 
 Push never deletes: items on Google Play with no file are listed and
-left alone. Each item takes effect at once, as it is sent; if one fails,
-the ones before it stay changed and the rest are not sent.
+left alone.
+
+Changes take effect at once. They are sent in batches of up to 100 items
+of one kind, subscriptions first. If a batch fails, the batches before it
+stay changed and the ones after it are not sent. The failed batch may
+have been applied in part: run push with --dry-run again to see what is
+left.
 
 --dry-run shows what would change and sends nothing. --confirm applies
 it.`,
@@ -283,24 +313,26 @@ it.`,
 					}
 					a.notef("Using regions version %s, the current one.", version)
 				}
-				for i, ch := range changes {
-					if ch.Action == "unchanged" {
-						continue
-					}
-					query := url.Values{"regionsVersion.version": {version}}
-					if ch.Action == "update" {
-						query.Set("updateMask", strings.Join(ch.Fields, ","))
-					}
-					if _, err := ch.kind.write(cmd.Context(), c, pkg, ch.ProductID, ch.obj, query, ch.Action == "create"); err != nil {
-						done := 0
-						for _, prev := range changes[:i] {
-							if prev.Action != "unchanged" {
-								done++
-							}
+				done := 0
+				for _, batch := range catalogBatches(changes) {
+					if err := sendCatalogBatch(cmd.Context(), c, pkg, version, batch); err != nil {
+						// Name enough of the batch to find it, not all hundred.
+						const shown = 5
+						var ids []string
+						for _, ch := range batch[:min(shown, len(batch))] {
+							ids = append(ids, ch.ProductID)
 						}
-						return fmt.Errorf("%s %s %s: %w (%d changes before it were applied; the rest were not sent)", ch.Action, ch.kind.what, ch.ProductID, err, done)
+						named := strings.Join(ids, ", ")
+						if len(batch) > shown {
+							named += fmt.Sprintf(" and %d more", len(batch)-shown)
+						}
+						return fmt.Errorf("sending %d %ss (%s): %w (%d changes before them were applied and the rest were not sent; these may have been applied in part, so run `playship catalog push --dry-run` to see what is left)",
+							len(batch), batch[0].kind.what, named, err, done)
 					}
-					a.notef("%s %s: %s.", ch.kind.what, ch.ProductID, map[string]string{"create": "created", "update": "updated"}[ch.Action])
+					for _, ch := range batch {
+						a.notef("%s %s: %s.", ch.kind.what, ch.ProductID, map[string]string{"create": "created", "update": "updated"}[ch.Action])
+					}
+					done += len(batch)
 				}
 			}
 			if dryRun {

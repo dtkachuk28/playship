@@ -99,7 +99,7 @@ The snapshot covers names, flags, defaults, exit codes, environment variables an
 | Commands | Stable | Experimental |
 | --- | --- | --- |
 | [`api`](COMMANDS.md#playship-api) | `(itself)` |  |
-| [`apks`](COMMANDS.md#playship-apks) | `list` | `upload` |
+| [`apks`](COMMANDS.md#playship-apks) | `list` | `add-externally-hosted`, `upload` |
 | [`app-recovery`](COMMANDS.md#playship-app-recovery) |  | `add-targeting`, `cancel`, `create`, `deploy`, `list` |
 | [`apps`](COMMANDS.md#playship-apps) |  | `list` |
 | [`auth`](COMMANDS.md#playship-auth) | `list`, `login`, `logout`, `status`, `update`, `use` |  |

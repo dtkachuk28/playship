@@ -128,6 +128,7 @@ Track names come from your app, so run `playship tracks list` to see them. The e
 | Attach a main or patch expansion file (.obb) to an APK | `playship expansion-files upload --version-code 42 --type main --file main.obb --confirm` |
 | Download the universal APK Google Play built and signed from a bundle | `playship generated-apks download --version-code 42 --universal --out app.apk` |
 | Find APKs for preinstallation in an Android system image | `playship system-apks list --version-code 42` |
+| Register an APK your organization hosts itself, for a private app on Managed Google Play (v0.24.0 and later) | `playship apks add-externally-hosted --file hosted.json --apk app-release.apk --dry-run` |
 | Ask users stuck on a broken version to update | `playship app-recovery create --version-code 41 --all-users --confirm`, then `playship app-recovery deploy --recovery-id <id> --confirm` |
 | Update the data safety form from the CSV Play Console exports | `playship data-safety update --file data_safety.csv --confirm` |
 | Share a build with testers via a link | `playship internal-sharing upload --aab app.aab --confirm` |

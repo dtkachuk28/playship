@@ -66,7 +66,7 @@ playship catalog push --dir catalog --dry-run
 playship catalog push --dir catalog --confirm  # only after the user agrees to that list
 ```
 
-`push` creates items that are not on Google Play and updates only the fields that differ. It never deletes. Each item takes effect as it is sent, so if one fails, the earlier ones stay changed. Offers are not part of the catalog.
+`push` creates items that are not on Google Play and updates only the fields that differ. It never deletes. Changes take effect at once. In v0.24.0 and later they are sent in batches of up to 100 items of one kind, subscriptions first, so a large catalog takes a few requests; earlier versions send one request per item. If a batch fails, the batches before it stay changed, and the failed batch may have been applied in part: run `catalog push --dry-run` again and show the user what is left before retrying. Offers are not part of the catalog.
 
 ## One-time product purchase options and offers
 

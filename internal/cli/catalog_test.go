@@ -1,6 +1,9 @@
 package cli
 
 import (
+	"encoding/json"
+	"fmt"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -11,6 +14,8 @@ import (
 const (
 	catalogSubsRoute = "GET " + appPrefix + "/subscriptions"
 	catalogOTPRoute  = "GET " + appPrefix + "/oneTimeProducts"
+	catalogSubsBatch = "POST " + appPrefix + "/subscriptions:batchUpdate"
+	catalogOTPBatch  = "POST " + appPrefix + "/oneTimeProducts:batchUpdate"
 )
 
 func TestCatalogPull(t *testing.T) {
@@ -83,24 +88,87 @@ func TestCatalogPushConfirm(t *testing.T) {
 	f, dir, runIt := catalogFixture(t)
 	writeImages(t, dir, map[string]string{"products/gems.json": `{"listings":[],"purchaseOptions":[]}`})
 	f.on("POST "+appPrefix+"/pricing:convertRegionPrices", 200, `{"regionVersion":{"version":"2026/02"}}`)
-	f.on("POST "+appPrefix+"/subscriptions", 200, `{}`)
-	f.on("PATCH "+appPrefix+"/subscriptions/premium", 200, `{}`)
-	f.on("PATCH "+appPrefix+"/onetimeproducts/gems", 200, `{}`)
+	f.on(catalogSubsBatch, 200, `{"subscriptions":[{},{}]}`)
+	f.on(catalogOTPBatch, 200, `{"oneTimeProducts":[{}]}`)
 
 	res := runIt("catalog", "push", "--dir", dir, "--confirm")
 	if res.code != ExitOK {
 		t.Fatalf("exit %d: %s", res.code, res.stderr)
 	}
+	// One request for each kind, whatever the number of items.
 	f.assertCalls(
 		catalogSubsRoute+"?pageSize=100", catalogOTPRoute+"?pageSize=100",
 		"POST "+appPrefix+"/pricing:convertRegionPrices",
-		"POST "+appPrefix+"/subscriptions?productId=annual&regionsVersion.version=2026%2F02",
-		// Only the field that changed is written.
-		"PATCH "+appPrefix+"/subscriptions/premium?regionsVersion.version=2026%2F02&updateMask=listings",
-		// One-time products are created by PATCH, which takes a mask.
-		"PATCH "+appPrefix+"/onetimeproducts/gems?allowMissing=true&regionsVersion.version=2026%2F02&updateMask=listings%2CpurchaseOptions",
+		catalogSubsBatch, catalogOTPBatch,
 	)
-	f.assertBody("POST "+appPrefix+"/subscriptions", `{"basePlans":[],"listings":[{"languageCode":"en-US","title":"Annual"}],"packageName":"`+testPkg+`","productId":"annual"}`)
+	version := `"regionsVersion":{"version":"2026/02"}`
+	f.assertBody(catalogSubsBatch, `{"requests":[`+
+		// A new item is created by allowMissing, with a mask of all it has.
+		`{"allowMissing":true,`+version+`,"subscription":{"basePlans":[],"listings":[{"languageCode":"en-US","title":"Annual"}],"packageName":"`+testPkg+`","productId":"annual"},"updateMask":"basePlans,listings"},`+
+		// Only the field that changed is written.
+		`{`+version+`,"subscription":{"basePlans":[{"basePlanId":"monthly","state":"ACTIVE"}],"listings":[{"languageCode":"en-US","title":"Premium+"}],"packageName":"`+testPkg+`","productId":"premium"},"updateMask":"listings"}]}`)
+	f.assertBody(catalogOTPBatch, `{"requests":[`+
+		`{"allowMissing":true,"oneTimeProduct":{"listings":[],"packageName":"`+testPkg+`","productId":"gems","purchaseOptions":[]},`+version+`,"updateMask":"listings,purchaseOptions"}]}`)
+	for _, want := range []string{"subscription annual: created.", "subscription premium: updated.", "one-time product gems: created."} {
+		if !strings.Contains(res.stderr, want) {
+			t.Errorf("stderr lacks %q: %s", want, res.stderr)
+		}
+	}
+}
+
+// Google Play takes at most 100 items in a batch, and a batch that fails
+// may have been applied in part.
+func TestCatalogPushSplitsAndReportsBatches(t *testing.T) {
+	newFixture := func(t *testing.T) (*fakePlay, *httptest.Server, string) {
+		f, srv := newFakePlay(t)
+		f.on(catalogSubsRoute, 200, `{}`)
+		f.on(catalogOTPRoute, 204, ``)
+		f.on("POST "+appPrefix+"/pricing:convertRegionPrices", 200, `{"regionVersion":{"version":"2026/02"}}`)
+		files := map[string]string{"subscriptions/premium.json": `{"basePlans":[]}`}
+		for i := 0; i < 101; i++ {
+			files[fmt.Sprintf("products/coins%03d.json", i)] = `{"listings":[]}`
+		}
+		dir := t.TempDir()
+		writeImages(t, dir, files)
+		return f, srv, dir
+	}
+
+	f, srv, dir := newFixture(t)
+	f.on(catalogSubsBatch, 200, `{}`)
+	f.on(catalogOTPBatch, 200, `{}`)
+	if res := run(t, srv, "catalog", "push", "--dir", dir, "--confirm"); res.code != ExitOK {
+		t.Fatalf("exit %d: %s", res.code, res.stderr)
+	}
+	f.assertCalls(catalogSubsRoute+"?pageSize=100", catalogOTPRoute+"?pageSize=100", "POST "+appPrefix+"/pricing:convertRegionPrices",
+		catalogSubsBatch, catalogOTPBatch, catalogOTPBatch)
+	var last struct {
+		Requests []struct {
+			OneTimeProduct struct {
+				ProductID string `json:"productId"`
+			} `json:"oneTimeProduct"`
+		} `json:"requests"`
+	}
+	if err := json.Unmarshal([]byte(f.bodies[catalogOTPBatch]), &last); err != nil || len(last.Requests) != 1 || last.Requests[0].OneTimeProduct.ProductID != "coins100" {
+		t.Errorf("second batch = %+v (%v)", last, err)
+	}
+
+	// The first batch of products is refused: the subscription stays
+	// changed, the second batch is not sent, and the error says so.
+	f, srv, dir = newFixture(t)
+	f.on(catalogSubsBatch, 200, `{}`)
+	f.on(catalogOTPBatch, 400, `{"error":{"code":400,"message":"Invalid purchase option","status":"INVALID_ARGUMENT"}}`)
+	res := run(t, srv, "catalog", "push", "--dir", dir, "--confirm")
+	if res.code != ExitAPI || res.stdout != "" {
+		t.Fatalf("exit %d: %+v", res.code, res)
+	}
+	for _, want := range []string{"sending 100 one-time products (coins000, coins001, coins002, coins003, coins004 and 95 more)", "Invalid purchase option",
+		"1 changes before them were applied", "catalog push --dry-run", "subscription premium: created."} {
+		if !strings.Contains(res.stderr, want) {
+			t.Errorf("stderr lacks %q: %s", want, res.stderr)
+		}
+	}
+	f.assertCalls(catalogSubsRoute+"?pageSize=100", catalogOTPRoute+"?pageSize=100", "POST "+appPrefix+"/pricing:convertRegionPrices",
+		catalogSubsBatch, catalogOTPBatch)
 }
 
 func TestCatalogPushUsageErrorsMakeNoRequests(t *testing.T) {
