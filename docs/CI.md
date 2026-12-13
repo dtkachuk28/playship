@@ -30,7 +30,7 @@ jobs:
       - name: Build the app bundle
         run: ./gradlew bundleRelease
 
-      - uses: dtkachuk28/playship@v0.18.0
+      - uses: dtkachuk28/playship@v0.19.0
 
       - name: Publish
         run: |
@@ -44,7 +44,7 @@ jobs:
 When pinned to a release tag, the action downloads that release, verifies its checksums and puts `playship` on `PATH`. It works on Linux, macOS and Windows runners. The optional `version` input overrides the tag.
 
 ```yaml
-      - uses: dtkachuk28/playship@v0.18.0
+      - uses: dtkachuk28/playship@v0.19.0
         with:
           version: latest
 ```
@@ -111,7 +111,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: dtkachuk28/playship@v0.18.0
+      - uses: dtkachuk28/playship@v0.19.0
       - name: Check store listing files
         run: playship metadata lint --dir metadata --images --github-annotations --strict -o json
 ```
@@ -137,9 +137,25 @@ Git finds the [merge base](https://git-scm.com/docs/git-diff) shared by `REF` an
 - If no listings qualify, the command exits 0 with empty `languages` and `issues` arrays, even with `--strict`.
 - The command exits 2 if the base or merge history is missing, if the metadata directory is inaccessible or if you combine `--language` with `--changed-since`. It never fetches history.
 
-For the [pull request workflow above](#annotate-pull-requests), use playship v0.19.0 or later and set `fetch-depth: 2` under the checkout step's `with` block. This includes the parents of GitHub's default [pull request merge commit](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request). If you check out the PR head instead, use [`fetch-depth: 0`](https://github.com/actions/checkout#fetch-all-history-for-all-tags-and-branches) so Git can find the common ancestor.
+To limit the [pull request check](#annotate-pull-requests) to changed languages, use this workflow in `.github/workflows/listing-lint.yml`. Set `--dir` to the path of your listing files.
+
+GitHub's default [pull request merge commit](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request) has the base commit as a parent, so `fetch-depth: 2` includes it. If you check out the PR head directly, use [`fetch-depth: 0`](https://github.com/actions/checkout#fetch-all-history-for-all-tags-and-branches) so Git can find the common ancestor.
 
 ```yaml
+name: Check changed store listings
+on: pull_request
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: dtkachuk28/playship@v0.19.0
       - name: Check changed store listings
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
