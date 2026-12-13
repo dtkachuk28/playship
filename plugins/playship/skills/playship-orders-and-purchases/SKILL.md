@@ -62,6 +62,8 @@ playship purchases subscriptions revoke --token <purchase token> --refund prorat
 
 ## Defer a renewal, change a plan
 
+The commands in this section and the two after it need playship v0.21.0 or later. If one is reported as an unknown command, check `playship version` and tell the user to update.
+
 | The user wants | Command | Effect |
 | --- | --- | --- |
 | Give a subscriber extra time | `purchases subscriptions defer` | Every item expires, and is next charged, later by `--by`; access continues meanwhile |
