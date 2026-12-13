@@ -18,6 +18,7 @@ import (
 // image bytes. Errors prevent a clean check. Warnings allow partial updates.
 type LintReport struct {
 	Languages []string    `json:"languages"`
+	Notes     []LintNote  `json:"notes,omitzero"`
 	Errors    int         `json:"errors"`
 	Warnings  int         `json:"warnings"`
 	Issues    []LintIssue `json:"issues"`
@@ -105,13 +106,17 @@ func lint(dir string, images bool, only []string, changed map[string]bool) (Lint
 	if changed == nil && len(l.report.Languages) == 0 && len(l.report.Issues) == 0 {
 		l.fail(".", "no_input", "No matching local files. Check the directory and --images.")
 	}
+	return l.finish(), nil
+}
+
+func (l *linter) finish() LintReport {
 	slices.SortStableFunc(l.report.Issues, func(a, b LintIssue) int {
 		if a.Path != b.Path {
 			return strings.Compare(a.Path, b.Path)
 		}
 		return strings.Compare(a.Code, b.Code)
 	})
-	return l.report, nil
+	return l.report
 }
 
 // A new folder may collide with an unchanged language. Check for
@@ -233,21 +238,37 @@ func (l *linter) text(name, file string) {
 	if l.namesOnly {
 		return
 	}
-	b, ok := l.read(name, maxLintTextBytes, "too_long")
+	limit := listingLimits[file]
+	text, n, ok := l.checkText(name, limit)
 	if !ok {
 		return
+	}
+	if file == "video.txt" {
+		if text != "" && !videoURL(text) {
+			l.fail(name, "invalid_video", "Use a direct YouTube video link without extra parameters.")
+		}
+	} else if n <= limit && strings.TrimSpace(text) == "" {
+		l.warn(name, "empty_text", "Blank translation. An empty file clears the field on Play.")
+	}
+}
+
+// Count the same text the uploader reads. Report the first offending
+// line and retain the count even if the file is over the character limit.
+func (l *linter) checkText(name string, limit int) (string, int, bool) {
+	b, ok := l.read(name, maxLintTextBytes, "too_long")
+	if !ok {
+		return "", 0, false
 	}
 	text := strings.TrimRight(string(b), "\r\n")
 	// Find the first offending line while counting code points. Invalid
 	// encoding takes precedence over other checks anywhere in the file.
-	limit := listingLimits[file]
 	line := 1
 	var n, controlLine, excessLine int
 	for rest := text; len(rest) > 0; {
 		r, size := utf8.DecodeRuneInString(rest)
 		if r == utf8.RuneError && size == 1 {
 			l.failAt(name, line, "invalid_utf8", "Save this file as UTF-8.")
-			return
+			return "", 0, false
 		}
 		rest = rest[size:]
 		n++
@@ -262,19 +283,12 @@ func (l *linter) text(name, file string) {
 	}
 	if controlLine != 0 {
 		l.failAt(name, controlLine, "invalid_text", "Remove embedded control characters.")
-		return
+		return "", 0, false
 	}
-	if file == "video.txt" {
-		if text != "" && !videoURL(text) {
-			l.fail(name, "invalid_video", "Use a direct YouTube video link without extra parameters.")
-		}
-		return
-	}
-	if n > limit {
+	if limit > 0 && n > limit {
 		l.failAt(name, excessLine, "too_long", fmt.Sprintf("%d characters. Maximum %d.", n, limit))
-	} else if strings.TrimSpace(text) == "" {
-		l.warn(name, "empty_text", "Blank translation. An empty file clears the field on Play.")
 	}
+	return text, n, true
 }
 
 // https://developers.google.com/youtube/iframe_api_reference#onError

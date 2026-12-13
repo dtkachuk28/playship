@@ -15,9 +15,33 @@ import (
 
 var errMetadataLint = errors.New("store listing checks failed")
 
+type lintFlags struct {
+	strict, githubAnnotations bool
+}
+
+func (f *lintFlags) register(cmd *cobra.Command) {
+	cmd.Flags().BoolVar(&f.githubAnnotations, "github-annotations", false, "emit GitHub Actions errors and warnings on stderr")
+	cmd.Flags().BoolVar(&f.strict, "strict", false, "also exit 9 for warnings, including incomplete translations")
+}
+
+func (f lintFlags) finish(a *app, dir string, report metadata.LintReport, failure error) error {
+	if err := a.printLint(report); err != nil {
+		return err
+	}
+	if f.githubAnnotations {
+		if err := writeLintAnnotations(a.Err, dir, report.Issues); err != nil {
+			return err
+		}
+	}
+	if report.Errors > 0 || (f.strict && report.Warnings > 0) {
+		return failure
+	}
+	return nil
+}
+
 func newMetadataLintCmd(a *app) *cobra.Command {
 	var source metadataFlags
-	var strict, githubAnnotations bool
+	var flags lintFlags
 	var changedSince string
 	cmd := &cobra.Command{
 		Use:   "lint",
@@ -74,24 +98,12 @@ or an inaccessible metadata directory.`,
 			if err != nil {
 				return usagef("%v", err)
 			}
-			if err := a.printLint(report); err != nil {
-				return err
-			}
-			if githubAnnotations {
-				if err := writeLintAnnotations(a.Err, source.dir, report.Issues); err != nil {
-					return err
-				}
-			}
-			if report.Errors > 0 || (strict && report.Warnings > 0) {
-				return errMetadataLint
-			}
-			return nil
+			return flags.finish(a, source.dir, report, errMetadataLint)
 		},
 	}
 	source.register(cmd)
 	cmd.Flags().StringVar(&changedSince, "changed-since", "", "check languages with committed listing changes since the Git merge base with this ref")
-	cmd.Flags().BoolVar(&githubAnnotations, "github-annotations", false, "emit GitHub Actions errors and warnings on stderr")
-	cmd.Flags().BoolVar(&strict, "strict", false, "also exit 9 for warnings, including incomplete translations")
+	flags.register(cmd)
 	return cmd
 }
 
@@ -113,13 +125,27 @@ func lintPath(name string) string {
 }
 
 func lintTable(report metadata.LintReport) *output.TableData {
-	if len(report.Issues) == 0 && len(report.Languages) == 0 {
-		return &output.TableData{Headers: []string{"No changed listings to check."}}
-	}
-	if len(report.Issues) == 0 {
+	if report.Notes == nil && len(report.Issues) == 0 {
+		if len(report.Languages) == 0 {
+			return &output.TableData{Headers: []string{"No changed listings to check."}}
+		}
 		return &output.TableData{Headers: []string{"No issues found."}}
 	}
 	table := &output.TableData{Headers: []string{"SEVERITY", "PATH", "ISSUE"}}
+	if report.Notes != nil {
+		table.Headers = []string{"STATUS", "PATH", "DETAILS"}
+		for _, note := range report.Notes {
+			detail := note.Language
+			if note.Characters != nil {
+				unit := " characters"
+				if *note.Characters == 1 {
+					unit = " character"
+				}
+				detail += " (" + strconv.Itoa(*note.Characters) + unit + ")"
+			}
+			table.Rows = append(table.Rows, []string{"selected", lintPath(note.Path), detail})
+		}
+	}
 	for _, issue := range report.Issues {
 		// File names may contain terminal controls.
 		table.Rows = append(table.Rows, []string{issue.Severity, lintPath(issue.Path), issue.Message})

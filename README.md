@@ -121,6 +121,7 @@ Track names come from your app, so run `playship tracks list` to see them. The e
 | See which countries a track is available in | `playship tracks availability --track production` |
 | See whether a release is in review | `playship releases status --track production` |
 | Get the next unused version code for a CI build | `playship releases next-version-code` |
+| [Check release notes offline](#check-release-notes-offline) | `playship releases lint-notes --notes-dir notes --require-language en-US,fr-CA` |
 | Wait in CI until a release is live | `playship releases wait --track production --timeout 2h` |
 | Attach a main or patch expansion file (.obb) to an APK | `playship expansion-files upload --version-code 42 --type main --file main.obb --confirm` |
 | Download the universal APK Google Play built and signed from a bundle | `playship generated-apks download --version-code 42 --universal --out app.apk` |
@@ -152,6 +153,19 @@ Track names come from your app, so run `playship tracks list` to see them. The e
 Use `--rollout` only for a fraction greater than 0 and less than 1, on a track that already has a release. To prepare a draft, omit `--rollout` and pass `--status draft`. **Avoid `--rollout 0` on older builds** such as v0.13.0, which can treat zero as a full release.
 
 The full reference is in [docs/COMMANDS.md](docs/COMMANDS.md), generated from the built-in help. `playship <command> --help` is always current.
+
+### Check release notes offline
+
+In v0.20.0 and later, check the files you plan to pass to `publish --notes-dir` before uploading a build. You can run this without a Play account or a network connection.
+
+```bash
+playship releases lint-notes --notes-dir notes --require-language en-US,fr-CA
+playship releases lint-notes --notes-dir fastlane/metadata/android --version-code 42 --strict
+```
+
+The first command requires nonblank English and French Canadian notes. It still checks every other selected language. The second checks the changelogs for build 42 and fails on warnings too. For each language, playship looks for `42.txt` first, then `default.txt`.
+
+The report shows which files would supply the notes and how many characters each contains. Draft text stays out of the report. The check catches duplicate languages, invalid text and notes over [Google Play's limit of 500 Unicode characters per language](https://support.google.com/googleplay/android-developer/answer/9859348?hl=en). See the [CI example](docs/CI.md#checking-release-notes) for multiple builds, warnings and GitHub annotations.
 
 ### Check store listings offline
 
@@ -330,7 +344,7 @@ In v0.15.1 and later, `--fail-above` checks the first metric across every page. 
   | 6 | Refused by the policy in force (`PLAYSHIP_POLICY` or the profile) |
   | 7 | A vitals metric was above its limit (`--fail-above`, or a `releases watch` limit) |
   | 8 | [`metadata diff --check`](docs/CI.md#checking-store-listings) found differences |
-  | 9 | [`metadata lint`](#check-store-listings-offline) found errors or, with `--strict`, warnings |
+  | 9 | [`metadata lint`](#check-store-listings-offline) or [`releases lint-notes`](#check-release-notes-offline) found errors or, with `--strict`, warnings |
 
 ```bash
 # Version codes on the production track

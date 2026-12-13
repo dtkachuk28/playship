@@ -28,7 +28,11 @@ func (s metadataFlags) selection() ([]string, error) {
 	if strings.TrimSpace(s.dir) == "" {
 		return nil, usagef("--dir cannot be blank")
 	}
-	selected, err := nonBlankList("language", s.languages)
+	return languageSelection("language", s.languages)
+}
+
+func languageSelection(flag string, values []string) ([]string, error) {
+	selected, err := nonBlankList(flag, values)
 	if err != nil {
 		return nil, err
 	}
@@ -36,12 +40,12 @@ func (s metadataFlags) selection() ([]string, error) {
 	seen := make(map[string]string, len(selected))
 	for _, lang := range selected {
 		if err := metadata.CheckLanguage(lang); err != nil {
-			return nil, usagef("--language: %v", err)
+			return nil, usagef("--%s: %v", flag, err)
 		}
 		key := strings.ToLower(lang)
 		if prior, ok := seen[key]; ok {
 			if prior != lang {
-				return nil, usagef("--language: %s and %s differ only in capitalization", prior, lang)
+				return nil, usagef("--%s: %s and %s differ only in capitalization", flag, prior, lang)
 			}
 			continue
 		}

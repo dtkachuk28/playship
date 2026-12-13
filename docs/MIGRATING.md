@@ -102,6 +102,7 @@ fastlane/metadata/android/
 ```
 
 - In v0.17.0 and later, `playship metadata lint --dir fastlane/metadata/android --images` [checks the local files offline](../README.md#check-store-listings-offline). It skips `changelogs/` and leaves the files untouched.
+- In v0.20.0 and later, `playship releases lint-notes --notes-dir fastlane/metadata/android --version-code 42` [checks the changelogs for build 42](CI.md#checking-release-notes). It shows the selected files, including any `default.txt` fallbacks.
 - `playship metadata diff --dir fastlane/metadata/android --images` [previews changes](../README.md#preview-store-listing-changes) without uploading or overwriting your files.
 - `playship metadata push --dir fastlane/metadata/android --images --dry-run` uploads the text and images to a temporary edit for validation.
 - `playship publish --notes-dir fastlane/metadata/android` takes release notes from `changelogs/`. supply uploads changelogs as part of metadata; here they belong to the release.
@@ -161,7 +162,7 @@ The first step installs `playship`; the second is an ordinary command, so the sa
 | `status` | `--status`. The default is `completed`, or `inProgress` when `--rollout` is given. |
 | `userFraction` | `--rollout` |
 | `inAppUpdatePriority` | `--priority` |
-| `whatsNewDirectory` | `--notes-dir`. The action's `whatsnew-<language>` files are read as they are. |
+| `whatsNewDirectory` | `--notes-dir`. The action's `whatsnew-<language>` files are read as they are. Check them offline with `playship releases lint-notes --notes-dir distribution/whatsnew` in v0.20.0 and later. |
 | `mappingFile` | `--mapping` |
 | `debugSymbols` | `--native-symbols`, a `.zip` file. The action also accepts a folder and zips it; here, zip it first. |
 | `changesNotSentForReview` | `--changes-not-sent-for-review` |

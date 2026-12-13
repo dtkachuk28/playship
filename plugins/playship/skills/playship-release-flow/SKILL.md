@@ -39,6 +39,8 @@ Upload an `.aab`. New apps cannot publish with an `.apk`.
 
 ## Dry run
 
+When using `--notes-dir` with v0.20.0 or later, run `releases_lint_notes` or `playship releases lint-notes --notes-dir DIR` before uploading. Supply `--version-code` for numbered changelogs and `--require-language` for required translations. See `playship-release-notes` for examples.
+
 Always dry-run first. It uploads the build into a temporary edit, creates the release there, has Google Play validate everything, and discards it.
 
 ```bash

@@ -33,6 +33,7 @@ A release has one of four statuses:
 		newReleasesWaitCmd(a),
 		newReleasesWatchCmd(a),
 		newReleasesNextVersionCodeCmd(a),
+		newReleasesLintNotesCmd(a),
 		newReleasesCreateCmd(a),
 		newReleasesPromoteCmd(a),
 		newReleasesRolloutCmd(a),
