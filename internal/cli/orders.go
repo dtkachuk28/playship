@@ -18,13 +18,13 @@ import (
 
 const financialHelp = `
 The account needs "View financial data" in Play Console to read orders and
-purchases, and "Manage orders and subscriptions" to refund, cancel or
-revoke.`
+purchases, and "Manage orders and subscriptions" to change them.`
 
 func newOrdersCmd(a *app) *cobra.Command {
-	cmd := group("orders", "Look up and refund orders",
+	cmd := group("orders", "Look up and refund orders, answer chargeback reviews",
 		`Look up orders by their ID (the GPA.1234-5678-9012-34567 number on a
-customer's receipt) and refund them.
+customer's receipt), refund them, and answer Google Play's review of a
+chargeback request.
 `+financialHelp)
 
 	var ids []string
@@ -112,7 +112,7 @@ payments stop. Requires --confirm.`,
 	refund.Flags().BoolVar(&revoke, "revoke", false, "also end the customer's access to what they bought")
 	refund.Flags().BoolVar(&confirm, "confirm", false, "send the refund")
 
-	cmd.AddCommand(get, refund)
+	cmd.AddCommand(get, refund, newOrdersReviewRefundCmd(a))
 	return cmd
 }
 
@@ -139,17 +139,19 @@ func ordersTable(obj play.Object) *output.TableData {
 }
 
 func newPurchasesCmd(a *app) *cobra.Command {
-	cmd := group("purchases", "Look up purchases, cancel or revoke subscriptions, list voided purchases",
+	cmd := group("purchases", "Look up and change customers' purchases, list voided purchases",
 		`Look up a purchase by its purchase token, the long string the Play Billing
 Library gives your app (and that `+"`playship orders get`"+` shows as
-purchaseToken), cancel or revoke a customer's subscription, and list the
-purchases that were refunded, cancelled or charged back.
+purchaseToken), change a customer's subscription (cancel or revoke it,
+defer its renewal, schedule a change of plan), and list the purchases
+that were refunded, cancelled or charged back.
 
 Google Play answers "Invalid Value" for a token it does not recognise, for
 example one that was cut short when it was copied.
 
-Acknowledging and consuming purchases belong to your app's backend and are
-not commands here; `+"`playship api`"+` can call them.
+Acknowledging and consuming purchases is the work of your app's backend.
+The acknowledge and consume commands here are for settling one purchase
+by hand when the backend missed it.
 `+financialHelp)
 	cmd.AddCommand(newPurchasesProductCmd(a), newPurchasesSubscriptionCmd(a), newPurchasesVoidedCmd(a))
 	return cmd
@@ -209,7 +211,9 @@ func readLimited(name string, limit int64) ([]byte, error) {
 }
 
 func newPurchasesProductCmd(a *app) *cobra.Command {
-	cmd := group("products", "Look up one-time product purchases", `Look up purchases of one-time products.`)
+	cmd := group("products", "Look up, acknowledge or consume one-time product purchases",
+		`Look up a customer's purchase of a one-time product, and acknowledge or
+consume it by hand.`)
 	var token purchaseToken
 	get := &cobra.Command{
 		Use:   "get",
@@ -239,6 +243,7 @@ func newPurchasesProductCmd(a *app) *cobra.Command {
 	}
 	token.register(get)
 	cmd.AddCommand(get)
+	cmd.AddCommand(newProductPurchaseActions(a)...)
 	return cmd
 }
 
@@ -249,15 +254,18 @@ var cancellationTypes = map[string]string{
 }
 
 func newPurchasesSubscriptionCmd(a *app) *cobra.Command {
-	cmd := group("subscriptions", "Look up, cancel or revoke a customer's subscription",
-		`Look up a customer's subscription purchase, cancel it, or revoke it.
+	cmd := group("subscriptions", "Look up and change a customer's subscription",
+		`Look up a customer's subscription purchase and change it.
 
-  cancel   stops future payments; the customer keeps access until the
-           period they paid for ends
-  revoke   ends access at once and refunds the customer`)
-	subscriptionPath := func(pkg, token string) string {
-		return play.AppPath(pkg, "purchases", "subscriptionsv2", "tokens", token)
-	}
+  cancel            stops future payments; the customer keeps access until
+                    the period they paid for ends
+  revoke            ends access at once and refunds the customer
+  defer             pushes the next renewal back; the customer keeps access
+                    and is charged later
+  plan-transition   schedules a change of plan for a renewal, or cancels one
+  offer-targeting   turns the targeting of a discounted offer on or off
+  acknowledge       marks a purchase as delivered, when your backend did not`)
+	subscriptionPath := subscriptionV2Path
 
 	var getToken purchaseToken
 	get := &cobra.Command{
@@ -394,6 +402,7 @@ instead. Requires --confirm.`,
 	revoke.Flags().BoolVar(&revokeConfirm, "confirm", false, "revoke the subscription")
 
 	cmd.AddCommand(get, cancel, revoke)
+	cmd.AddCommand(newSubscriptionPurchaseActions(a)...)
 	return cmd
 }
 

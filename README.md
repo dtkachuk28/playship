@@ -146,6 +146,9 @@ Track names come from your app, so run `playship tracks list` to see them. The e
 | Turn a base plan or offer on or off | `playship subscriptions base-plans activate --product-id premium --base-plan-id monthly --confirm` |
 | Look up an order or a customer's subscription, refund or cancel it | `playship orders get --order-id GPA.1234-5678-9012-34567`, `playship orders refund --order-id <id> --confirm`, `playship purchases subscriptions cancel --token <token> --type USER_REQUESTED_STOP_RENEWALS --confirm` |
 | Download Play Console's reports (installs, ratings, reviews, earnings) | `playship auth update --reports-bucket gs://pubsite_prod_rev_<id>` once, then `playship reports download --type installs --month 2026-11 --dir reports --utf8` |
+| Give a subscriber extra time, or move them to another plan at renewal | `playship purchases subscriptions defer --token <token> --by 7d --etag <etag> --dry-run`, `playship purchases subscriptions plan-transition schedule --token <token> --product-id premium --not-before 2027-01-15T00:00:00Z --mode tentative --confirm` |
+| Settle a purchase your backend missed | `playship purchases products acknowledge --product-id coins_100 --token <token> --confirm`, `playship purchases products consume --product-id coins_100 --token <token> --confirm` |
+| Answer a chargeback review | `playship orders review-refund --order-id <id> --pending-refund-token <token> --preference decline --sample-provided --confirm` |
 | See what was refunded or charged back | `playship purchases voided --subscriptions --paginate` |
 | Work out a price for every region | `playship pricing convert --price 4.99 --currency USD` |
 | Call any other API method | `playship api GET applications/{package}/subscriptions` |

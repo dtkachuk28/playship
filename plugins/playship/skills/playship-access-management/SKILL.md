@@ -64,7 +64,7 @@ Suggest the smallest set that does the job, per app and not account-wide where p
 | Store listing and screenshots | Add: Manage store presence |
 | Replying to reviews | Add: Reply to reviews |
 | Looking up orders | Add: View financial data |
-| Refunds and cancellations | Add: Manage orders and subscriptions |
+| Refunds, cancellations and other changes to a customer's purchase | Add: Manage orders and subscriptions |
 
 Bulk reports are the exception: reading the reports bucket needs "View app information and download bulk reports" for the developer account, not for one app.
 
