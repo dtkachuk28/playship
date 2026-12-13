@@ -30,7 +30,7 @@ jobs:
       - name: Build the app bundle
         run: ./gradlew bundleRelease
 
-      - uses: dtkachuk28/playship@v0.21.0
+      - uses: dtkachuk28/playship@v0.22.0
 
       - name: Publish
         run: |
@@ -44,7 +44,7 @@ jobs:
 When pinned to a release tag, the action downloads that release, verifies its checksums and puts `playship` on `PATH`. It works on Linux, macOS and Windows runners. The optional `version` input overrides the tag.
 
 ```yaml
-      - uses: dtkachuk28/playship@v0.21.0
+      - uses: dtkachuk28/playship@v0.22.0
         with:
           version: latest
 ```
@@ -95,7 +95,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: dtkachuk28/playship@v0.21.0
+      - uses: dtkachuk28/playship@v0.22.0
       - name: Check release notes
         env:
           VERSION_CODE: ${{ inputs.version_code }}
@@ -191,7 +191,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: dtkachuk28/playship@v0.21.0
+      - uses: dtkachuk28/playship@v0.22.0
       - name: Check store listing files
         run: playship metadata lint --dir metadata --images --github-annotations --strict -o json
 ```
@@ -235,7 +235,7 @@ jobs:
         with:
           fetch-depth: 2
           persist-credentials: false
-      - uses: dtkachuk28/playship@v0.21.0
+      - uses: dtkachuk28/playship@v0.22.0
       - name: Check changed store listings
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
