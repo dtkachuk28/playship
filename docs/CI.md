@@ -30,7 +30,7 @@ jobs:
       - name: Build the app bundle
         run: ./gradlew bundleRelease
 
-      - uses: dtkachuk28/playship@v0.19.0
+      - uses: dtkachuk28/playship@v0.20.0
 
       - name: Publish
         run: |
@@ -44,7 +44,7 @@ jobs:
 When pinned to a release tag, the action downloads that release, verifies its checksums and puts `playship` on `PATH`. It works on Linux, macOS and Windows runners. The optional `version` input overrides the tag.
 
 ```yaml
-      - uses: dtkachuk28/playship@v0.19.0
+      - uses: dtkachuk28/playship@v0.20.0
         with:
           version: latest
 ```
@@ -68,15 +68,53 @@ curl -fsSL https://raw.githubusercontent.com/dtkachuk28/playship/main/install.sh
 
 In v0.20.0 and later, run `releases lint-notes` before uploading a build. Give it the same `--notes-dir` and inline `--notes` arguments as `publish`. The check runs locally without a build, Play credentials or an open edit.
 
+Save this as `.github/workflows/release-notes-lint.yml` in the app repository. Adjust the directory and the required languages. Run it manually from Actions or [call it from another workflow](https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows) with the Android version code as a string.
+
 ```yaml
+name: Check release notes
+on:
+  workflow_dispatch:
+    inputs:
+      version_code:
+        description: Android version codes in build order, separated by commas
+        required: true
+        type: string
+  workflow_call:
+    inputs:
+      version_code:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  notes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtkachuk28/playship@v0.20.0
       - name: Check release notes
+        env:
+          VERSION_CODE: ${{ inputs.version_code }}
         run: |
           playship releases lint-notes --notes-dir fastlane/metadata/android \
             --version-code "$VERSION_CODE" --require-language en-US,fr-CA \
             --github-annotations --strict -o json
 ```
 
-Set `VERSION_CODE` to the Android version code for the build and replace the example languages with your required translations. `--require-language` accepts repeated or comma-separated exact tags. It adds requirements without filtering out other languages. Omit it if no translations are mandatory.
+In a calling workflow, add the following job under `jobs` and set `needs: check_notes` on your upload job. Replace `"42"` with the actual build code.
+
+```yaml
+  check_notes:
+    uses: ./.github/workflows/release-notes-lint.yml
+    with:
+      version_code: "42"
+```
+
+`--require-language` accepts repeated or comma-separated exact tags. It adds requirements without filtering out other languages. Omit it if no translations are mandatory.
 
 ### Which files are checked
 
@@ -153,7 +191,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: dtkachuk28/playship@v0.19.0
+      - uses: dtkachuk28/playship@v0.20.0
       - name: Check store listing files
         run: playship metadata lint --dir metadata --images --github-annotations --strict -o json
 ```
@@ -197,7 +235,7 @@ jobs:
         with:
           fetch-depth: 2
           persist-credentials: false
-      - uses: dtkachuk28/playship@v0.19.0
+      - uses: dtkachuk28/playship@v0.20.0
       - name: Check changed store listings
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
