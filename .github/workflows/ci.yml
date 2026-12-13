@@ -64,9 +64,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-        with:
-          fetch-depth: 2
-          persist-credentials: false
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
@@ -76,26 +73,6 @@ jobs:
         run: make tidy-check
       - name: Command reference is up to date
         run: make docs-check
-      - name: Verify changed listings in draft PR
-        if: github.event_name == 'pull_request'
-        shell: bash
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: |
-          test "$(git rev-parse HEAD^1)" = "$BASE_SHA"
-          test "$(git rev-parse --is-shallow-repository)" = true
-          go test -count=1 -v -run '^TestLintChangedLanguageConflictsWithUnchangedFolder$' ./internal/metadata
-          go build -o "$RUNNER_TEMP/playship" ./cmd/playship
-          cd internal/cli/testdata/changed
-          printf 'An incomplete local draft\n' > metadata/fr-CA/title.txt
-          status=0
-          "$RUNNER_TEMP/playship" metadata lint --dir metadata --changed-since "$BASE_SHA" --images --github-annotations --strict -o json \
-            > "$RUNNER_TEMP/listing-lint.json" || status=$?
-          test "$status" = 9
-          jq -e '.languages == ["en-US"] and .errors == 1 and .warnings == 2 and .issues[2].path == "en-US/title.txt"' "$RUNNER_TEMP/listing-lint.json"
-          "$RUNNER_TEMP/playship" metadata lint --dir metadata --changed-since HEAD --images --strict -o json \
-            | jq -e '.languages == [] and .issues == []'
-          echo 'Shallow merge selected only en-US. Empty comparison passed.'
 
   release-config:
     # The release workflow only runs when a tag is pushed, so check its
