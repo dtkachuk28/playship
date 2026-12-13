@@ -270,17 +270,19 @@ Get started:
 		newMCPCmd(a),
 		newVersionCmd(a),
 	)
+	applyStability(root)
 	return root
 }
 
 // group returns a command that only holds subcommands.
 func group(use, short, long string) *cobra.Command {
 	return &cobra.Command{
-		Use:   use,
-		Short: short,
-		Long:  long,
-		Args:  cobra.ArbitraryArgs,
-		RunE:  groupRun,
+		Use:         use,
+		Short:       short,
+		Long:        long,
+		Args:        cobra.ArbitraryArgs,
+		RunE:        groupRun,
+		Annotations: map[string]string{groupAnnotation: "true"},
 	}
 }
 

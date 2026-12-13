@@ -17,6 +17,8 @@ playship publish --aab app-release.aab --track production --rollout 0.1 \
 - **Faithful to the API.** Direct API calls return [Google's JSON](https://developers.google.com/android-publisher/api-ref/rest) unchanged. Commands that compute a local result, such as `doctor` and `metadata diff`, return their own reports.
 
 > **Status: early.** Every command is covered by tests against a fake API server. Against a live app, these have been verified: reads, dry runs, Android vitals, the price conversion, a committed store listing change (new screenshots and feature graphic, staged in one edit and committed), a committed release of a new build (an app bundle and its mapping file published to internal testing, promoted to closed testing and then to production at 100%, and followed through review with `releases status` and `releases wait`), a staged rollout on a testing track (created at 20%, halted, resumed, widened to 50% and completed), `--notes-dir`, looking up orders and voided purchases, reading a purchase token from `--token-file` (a file or standard input) with the token kept out of `--debug` output, the refusals of `internal-sharing upload` without `--confirm` and under the `dry-run` and `read-only` policies, and listing and downloading reports (install and store performance statistics, with and without `--utf8`). Not yet verified live: a successful `internal-sharing upload`, the sales and earnings reports, and the commands that change users, subscriptions, products, orders and purchases. Try `--dry-run` first and please [report](https://github.com/dtkachuk28/playship/issues) anything that behaves differently from Play Console.
+>
+> Each command is marked stable or experimental. [docs/STABILITY.md](docs/STABILITY.md) lists them and says what a script can rely on.
 
 ## Install
 
@@ -358,6 +360,8 @@ In v0.15.1 and later, `--fail-above` checks the first metric across every page. 
 # Version codes on the production track
 playship tracks get --track production | jq -r '.releases[].versionCodes[]'
 ```
+
+In v0.23.0 and later, [docs/STABILITY.md](docs/STABILITY.md) says which commands, flags and outputs keep working from release to release, and which are still experimental. An experimental command says so in its `--help`.
 
 ## Authentication
 

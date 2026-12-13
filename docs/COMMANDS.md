@@ -205,6 +205,8 @@ Every command also documents itself: `playship <command> --help`.
 
 ### playship api
 
+Stability: [stable](STABILITY.md).
+
 Send an authenticated request to any Google Play Developer API method,
 for endpoints playship has no dedicated command for yet.
 
@@ -251,6 +253,8 @@ App Bundles; see "playship bundles".
 
 ### playship apks list
 
+Stability: [stable](STABILITY.md).
+
 List uploaded APKs
 
 ```
@@ -262,6 +266,8 @@ playship apks list [flags]
 | `--edit string` | read from this open edit instead of the live app state |
 
 ### playship apks upload
+
+Stability: [experimental](STABILITY.md).
 
 Upload an APK without releasing it
 
@@ -292,6 +298,8 @@ user at once.
 
 ### playship app-recovery add-targeting
 
+Stability: [experimental](STABILITY.md).
+
 Add regions or Android API levels to a recovery action, or widen it to
 all users. Only the kinds of targeting the action was created with can be
 widened. On an active action this reaches the added users at once, so it
@@ -317,6 +325,8 @@ playship app-recovery add-targeting --recovery-id 123 --region MX --confirm
 
 ### playship app-recovery cancel
 
+Stability: [experimental](STABILITY.md).
+
 Cancel a recovery action that is active. Its status becomes canceled. There is no dry run, so this needs --confirm.
 
 ```
@@ -335,6 +345,8 @@ playship app-recovery cancel --recovery-id 123 --confirm
 | `--recovery-id string` | recovery action ID |
 
 ### playship app-recovery create
+
+Stability: [experimental](STABILITY.md).
 
 Create a recovery action, as a draft, that asks users of the targeted app
 versions to update with a remote in-app update. It reaches nobody until
@@ -371,6 +383,8 @@ playship app-recovery create --version-from 18 --version-to 20 --region US --reg
 
 ### playship app-recovery deploy
 
+Stability: [experimental](STABILITY.md).
+
 Deploy a recovery action that is a draft. It becomes active for every
 targeted user at once. There is no dry run, so this needs --confirm.
 
@@ -390,6 +404,8 @@ playship app-recovery deploy --recovery-id 123 --confirm
 | `--recovery-id string` | recovery action ID |
 
 ### playship app-recovery list
+
+Stability: [experimental](STABILITY.md).
 
 List the recovery actions for an app version
 
@@ -417,6 +433,8 @@ has to be enabled in the Google Cloud project the service account belongs
 to.
 
 ### playship apps list
+
+Stability: [experimental](STABILITY.md).
 
 List the apps the credentials can reach, with each app's package name
 and its title. The title is the latest one set in Play Console, which may
@@ -462,6 +480,8 @@ item in the system keychain (--keychain), or a command that prints the key
 
 ### playship auth list
 
+Stability: [stable](STABILITY.md).
+
 List saved profiles
 
 ```
@@ -469,6 +489,8 @@ playship auth list
 ```
 
 ### playship auth login
+
+Stability: [stable](STABILITY.md).
 
 Save a named profile that tells playship where a service account key is.
 The saved profile becomes the default. When replacing an existing
@@ -527,6 +549,8 @@ playship auth login --name client-a --service-account ./client-a.json
 
 ### playship auth logout
 
+Stability: [stable](STABILITY.md).
+
 Remove the default profile or choose another with --name. An explicit
 --profile must match the profile being removed. Use --all on its own
 to remove every profile.
@@ -545,6 +569,8 @@ playship auth logout [flags]
 
 ### playship auth status
 
+Stability: [stable](STABILITY.md).
+
 Show where credentials come from and which package is selected.
 
 With --validate, playship also requests an access token and, when a package
@@ -559,6 +585,8 @@ playship auth status [flags]
 | `--validate` | contact Google to confirm the credentials work |
 
 ### playship auth update
+
+Stability: [stable](STABILITY.md).
 
 Change the defaults saved in a profile without touching its key: the
 package (--package) and the reports bucket (--reports-bucket) that
@@ -588,6 +616,8 @@ playship auth update --name client-a --package com.example.other
 
 ### playship auth use
 
+Stability: [stable](STABILITY.md).
+
 Set the default profile
 
 ```
@@ -608,6 +638,8 @@ until a release puts it on a track. To upload and release in one step, use
 
 ### playship bundles list
 
+Stability: [stable](STABILITY.md).
+
 List uploaded app bundles
 
 ```
@@ -619,6 +651,8 @@ playship bundles list [flags]
 | `--edit string` | read from this open edit instead of the live app state |
 
 ### playship bundles upload
+
+Stability: [stable](STABILITY.md).
 
 Upload an app bundle without releasing it
 
@@ -660,6 +694,8 @@ selected package before changing files or products.
 
 ### playship catalog pull
 
+Stability: [experimental](STABILITY.md).
+
 Write every subscription and one-time product of the app to the folder,
 one JSON file per item, replacing files of the same name. Files of items
 that are no longer on Google Play are left alone, and listed.
@@ -679,6 +715,8 @@ playship catalog pull --dir catalog
 | `--dir string` | folder to write the catalog to |
 
 ### playship catalog push
+
+Stability: [experimental](STABILITY.md).
 
 Compare the folder with Google Play and send what differs: an item that
 is not on Google Play is created, and an item whose file differs is
@@ -724,6 +762,8 @@ version control.
 
 ### playship data-safety update
 
+Stability: [experimental](STABILITY.md).
+
 Replace the app's data safety form with the answers in a CSV file
 exported from Play Console and edited. The whole form is replaced at
 once and there is no dry run, so this needs --confirm.
@@ -749,6 +789,8 @@ Read and update the app's user-visible contact details and default language.
 
 ### playship details get
 
+Stability: [stable](STABILITY.md).
+
 Show contact details and default language
 
 ```
@@ -760,6 +802,8 @@ playship details get [flags]
 | `--edit string` | read from this open edit instead of the live app state |
 
 ### playship details update
+
+Stability: [experimental](STABILITY.md).
 
 Update the given fields. Fields that are not passed keep their current value.
 
@@ -800,6 +844,8 @@ publish"), naming its ID or LATEST.
 
 ### playship device-tier-configs create
 
+Stability: [experimental](STABILITY.md).
+
 Create a device tier config from a JSON file holding a DeviceTierConfig
 resource: deviceGroups, deviceTierSet and, optionally, userCountrySets.
 Google Play assigns the ID.
@@ -827,6 +873,8 @@ playship device-tier-configs create --file tiers.json --confirm
 
 ### playship device-tier-configs get
 
+Stability: [experimental](STABILITY.md).
+
 Show one device tier config
 
 ```
@@ -844,6 +892,8 @@ playship device-tier-configs get --config-id 1234567890
 | `--config-id string` | device tier config ID |
 
 ### playship device-tier-configs list
+
+Stability: [experimental](STABILITY.md).
 
 List device tier configs, newest first
 
@@ -864,6 +914,8 @@ playship device-tier-configs list --paginate
 | `--paginate` | fetch all pages and merge them |
 
 ### playship doctor
+
+Stability: [experimental](STABILITY.md).
 
 Check the active profile, policy and package, then obtain credentials and
 read the app without opening an edit. Add --vitals to check the Reporting
@@ -916,6 +968,8 @@ change made in Play Console.
 
 ### playship edits commit
 
+Stability: [stable](STABILITY.md).
+
 Commit an edit. Its changes go live, or enter review, as soon as the
 commit succeeds. Requires --confirm.
 
@@ -932,6 +986,8 @@ playship edits commit [<edit>] [flags]
 
 ### playship edits create
 
+Stability: [stable](STABILITY.md).
+
 Open a new edit. This invalidates any edit this account already has open.
 
 ```
@@ -939,6 +995,8 @@ playship edits create
 ```
 
 ### playship edits delete
+
+Stability: [stable](STABILITY.md).
 
 Abandon an edit and discard its changes
 
@@ -952,6 +1010,8 @@ playship edits delete [<edit>] [flags]
 
 ### playship edits get
 
+Stability: [stable](STABILITY.md).
+
 Show an edit and when it expires
 
 ```
@@ -963,6 +1023,8 @@ playship edits get [<edit>] [flags]
 | `--edit string` | edit ID (or pass it as the argument) |
 
 ### playship edits validate
+
+Stability: [stable](STABILITY.md).
 
 Check that an edit can be committed
 
@@ -986,6 +1048,8 @@ uploaded to it or referenced from another APK of the same app.
 
 ### playship expansion-files get
 
+Stability: [experimental](STABILITY.md).
+
 Show an APK's main or patch expansion file: its size if a file was
 uploaded to the APK, or the version code of the APK whose file it
 references.
@@ -1007,6 +1071,8 @@ playship expansion-files get --version-code 42 --type main
 | `--version-code int` | version code of the APK |
 
 ### playship expansion-files reference
+
+Stability: [experimental](STABILITY.md).
 
 Make an APK use the main or patch expansion file of another APK of the
 same app, instead of uploading the file again. The other APK must have
@@ -1034,6 +1100,8 @@ playship expansion-files reference --version-code 43 --type main --from-version-
 | `--version-code int` | version code of the APK |
 
 ### playship expansion-files upload
+
+Stability: [experimental](STABILITY.md).
 
 Upload a main or patch expansion file, up to 2 GiB, and attach it to an
 APK. The APK must have been uploaded in the same edit or before.
@@ -1073,6 +1141,8 @@ outside Google Play.
 
 ### playship generated-apks download
 
+Stability: [experimental](STABILITY.md).
+
 Download one APK generated from an app bundle, by its download ID from
 "playship generated-apks list", or the universal APK with --universal.
 
@@ -1099,6 +1169,8 @@ playship generated-apks download --version-code 21 --download-id <id> --out base
 | `--version-code int` | version code of the app bundle |
 
 ### playship generated-apks list
+
+Stability: [stable](STABILITY.md).
 
 List the APKs generated from an app bundle, grouped by the key they are
 signed with. Each has a download ID for "playship generated-apks download".
@@ -1151,6 +1223,8 @@ App permissions:
 
 ### playship grants create
 
+Stability: [experimental](STABILITY.md).
+
 Give a user access to the selected app, with the permissions named. Use
 this for a user who has no grant for the app yet; to change an existing
 grant use `playship grants update`. Requires --confirm.
@@ -1176,6 +1250,8 @@ playship grants create --email writer@example.com --permission CAN_MANAGE_PUBLIC
 
 ### playship grants delete
 
+Stability: [experimental](STABILITY.md).
+
 Remove a user's grant for the selected app. Their account-wide permissions,
 if any, still apply to it. Requires --confirm.
 
@@ -1196,6 +1272,8 @@ playship grants delete --email writer@example.com --confirm
 | `--email string` | the user's email address |
 
 ### playship grants update
+
+Stability: [experimental](STABILITY.md).
 
 Replace a user's permissions for the selected app with the ones named.
 Permissions that are not named are removed, so run `playship users get`
@@ -1227,6 +1305,8 @@ Image types: phoneScreenshots, sevenInchScreenshots, tenInchScreenshots, tvScree
 
 ### playship images delete
 
+Stability: [experimental](STABILITY.md).
+
 Delete one image, or all images of a type
 
 ```
@@ -1254,6 +1334,8 @@ playship images delete --language en-US --type phoneScreenshots --all --confirm
 
 ### playship images list
 
+Stability: [stable](STABILITY.md).
+
 List images of one type for a language
 
 ```
@@ -1273,6 +1355,8 @@ playship images list --language en-US --type phoneScreenshots
 | `--type string` | image type: phoneScreenshots, sevenInchScreenshots, tenInchScreenshots, tvScreenshots, wearScreenshots, icon, featureGraphic, tvBanner |
 
 ### playship images upload
+
+Stability: [stable](STABILITY.md).
 
 Upload images in the order given. Each file must be readable, nonempty
 and at most 15 MiB. With --replace, playship opens and checks all files
@@ -1317,6 +1401,8 @@ testers. Shared builds skip review and do not need a new version code.
 
 ### playship internal-sharing upload
 
+Stability: [experimental](STABILITY.md).
+
 Upload a build to internal app sharing and print its download URL. The
 build is shared as soon as it is uploaded, and anyone who has the link
 and is an internal app sharing tester can install it, so this requires
@@ -1354,6 +1440,8 @@ To manage every language as files in your repository, see
 
 ### playship listings delete
 
+Stability: [experimental](STABILITY.md).
+
 Delete the store listing for one language
 
 ```
@@ -1371,6 +1459,8 @@ playship listings delete [flags]
 
 ### playship listings get
 
+Stability: [stable](STABILITY.md).
+
 Show the store listing for one language
 
 ```
@@ -1384,6 +1474,8 @@ playship listings get [flags]
 
 ### playship listings list
 
+Stability: [stable](STABILITY.md).
+
 List store listings for all languages
 
 ```
@@ -1395,6 +1487,8 @@ playship listings list [flags]
 | `--edit string` | read from this open edit instead of the live app state |
 
 ### playship listings update
+
+Stability: [stable](STABILITY.md).
 
 Update the given fields of a store listing. Fields that are not passed keep their current value.
 
@@ -1424,6 +1518,8 @@ playship listings update --language de-DE --full-description-file de.txt --confi
 | `--video string` | promo YouTube video URL |
 
 ### playship mcp
+
+Stability: [stable](STABILITY.md).
 
 Run a Model Context Protocol (MCP) server on standard input and output.
 MCP is how assistants such as Claude, ChatGPT and other agents connect to
@@ -1487,6 +1583,8 @@ existing fastlane/metadata/android directory works as --dir.
 
 ### playship metadata diff
 
+Stability: [experimental](STABILITY.md).
+
 Preview how metadata push would change the store listing. Only differences
 are shown. Missing text files and image types with no local files leave
 the corresponding items on Play alone. An empty text file clears a
@@ -1534,6 +1632,8 @@ playship metadata diff --edit 12345 --images --check
 | `--show-text` | include current and proposed text in the output |
 
 ### playship metadata lint
+
+Stability: [experimental](STABILITY.md).
 
 Check listing files on this machine. No Play account, package or network
 is needed. This command never opens an edit or changes files.
@@ -1590,6 +1690,8 @@ playship metadata lint --language en-US --language fr-CA --strict -o json
 
 ### playship metadata pull
 
+Stability: [stable](STABILITY.md).
+
 Download listing text for every language on Google Play by default.
 Use --language to replace only the selected local listings. Use the exact
 tags shown by Play. Each listing must contain at least one recognized
@@ -1624,6 +1726,8 @@ playship metadata pull --dir metadata --images
 | `--language stringArray` | only include these languages (repeatable or comma-separated, no blank entries) |
 
 ### playship metadata push
+
+Stability: [stable](STABILITY.md).
 
 Upload the UTF-8 listing text found in a directory. Only fields that have
 a file are sent. Languages on Google Play with no directory are left alone.
@@ -1678,6 +1782,8 @@ purchases, and "Manage orders and subscriptions" to change them.
 
 ### playship orders get
 
+Stability: [stable](STABILITY.md).
+
 Show orders: what was bought, the amounts, the state and the history of
 each. With several --order-id flags all of them are read in one request,
 which fails as a whole if any ID is unknown or belongs to another app.
@@ -1698,6 +1804,8 @@ playship orders get --order-id GPA.1111-1111-1111-11111 --order-id GPA.2222-2222
 | `--order-id stringSlice` | order ID (repeatable) |
 
 ### playship orders refund
+
+Stability: [experimental](STABILITY.md).
 
 Refund a customer's order in full. The money goes back to the customer and
 this cannot be undone. Orders older than three years cannot be refunded.
@@ -1724,6 +1832,8 @@ playship orders refund --order-id GPA.1234-5678-9012-34567 --revoke --confirm
 | `--revoke` | also end the customer's access to what they bought |
 
 ### playship orders review-refund
+
+Stability: [experimental](STABILITY.md).
 
 Tell Google Play, for a chargeback request on an order, whether you would
 refund it and how much of the purchase the customer used.
@@ -1773,6 +1883,8 @@ Helpers for pricing products.
 
 ### playship pricing convert
 
+Stability: [stable](STABILITY.md).
+
 Ask Google Play what a price is in every region it sells in, using today's
 exchange rates and each country's pricing patterns. The price given is
 before tax.
@@ -1821,6 +1933,8 @@ is given.
 
 ### playship products create
 
+Stability: [experimental](STABILITY.md).
+
 Create a one-time product. The file is a OneTimeProduct resource with its
 listings and purchase options. If a product with this ID exists, it is
 updated instead: the API has one method for both. Requires --confirm.
@@ -1844,6 +1958,8 @@ playship products create --file coins.json --confirm
 
 ### playship products delete
 
+Stability: [experimental](STABILITY.md).
+
 Delete a one-time product. It cannot be undone. Requires --confirm.
 
 ```
@@ -1863,6 +1979,8 @@ playship products delete --product-id coins --confirm
 
 ### playship products get
 
+Stability: [experimental](STABILITY.md).
+
 Show one one-time product
 
 ```
@@ -1874,6 +1992,8 @@ playship products get [flags]
 | `--product-id string` | one-time product ID |
 
 ### playship products list
+
+Stability: [stable](STABILITY.md).
 
 List one-time products
 
@@ -1904,6 +2024,8 @@ Every change takes effect at once and has no dry run, so each needs
 
 ### playship products offers activate
 
+Stability: [experimental](STABILITY.md).
+
 Activate an offer of a one-time product, so eligible users get it. Requires --confirm.
 
 ```
@@ -1924,6 +2046,8 @@ playship products offers activate --product-id coins --purchase-option-id buy --
 | `--purchase-option-id string` | purchase option ID |
 
 ### playship products offers cancel
+
+Stability: [experimental](STABILITY.md).
 
 Cancel a pre-order offer. Its pending pre-orders are cancelled too, and
 the offer cannot be made available again. Requires --confirm.
@@ -1946,6 +2070,8 @@ playship products offers cancel --product-id album --purchase-option-id buy --of
 | `--purchase-option-id string` | purchase option ID |
 
 ### playship products offers create
+
+Stability: [experimental](STABILITY.md).
 
 Create an offer of a one-time product's purchase option. The file is a
 OneTimeProductOffer resource: one of discountedOffer, preOrderOffer or
@@ -1975,6 +2101,8 @@ playship products offers create --file launch.json --confirm
 
 ### playship products offers deactivate
 
+Stability: [experimental](STABILITY.md).
+
 Deactivate a discounted or game reward offer of a one-time product. Users no longer get it. Requires --confirm.
 
 ```
@@ -1995,6 +2123,8 @@ playship products offers deactivate --product-id coins --purchase-option-id buy 
 | `--purchase-option-id string` | purchase option ID |
 
 ### playship products offers delete
+
+Stability: [experimental](STABILITY.md).
 
 Delete an offer of a one-time product. It cannot be undone. Requires --confirm.
 
@@ -2017,6 +2147,8 @@ playship products offers delete --product-id coins --purchase-option-id buy --of
 
 ### playship products offers get
 
+Stability: [experimental](STABILITY.md).
+
 Show one offer. The output is the OneTimeProductOffer resource, so it can
 be edited and sent back with "playship products offers update".
 
@@ -2037,6 +2169,8 @@ playship products offers get --product-id coins --purchase-option-id buy --offer
 | `--purchase-option-id string` | purchase option ID |
 
 ### playship products offers list
+
+Stability: [experimental](STABILITY.md).
 
 List offers. Without flags it lists every offer of the app; --product-id
 narrows it to one product, and --purchase-option-id to one of its
@@ -2062,6 +2196,8 @@ playship products offers list --product-id coins --purchase-option-id buy
 | `--purchase-option-id string` | only this purchase option's offers (needs --product-id) |
 
 ### playship products offers update
+
+Stability: [experimental](STABILITY.md).
 
 Update an offer of a one-time product's purchase option. Only the fields
 in the file are written, or those named by --update-mask. Requires
@@ -2100,6 +2236,8 @@ These take effect at once and have no dry run, so each needs --confirm.
 
 ### playship products purchase-options activate
 
+Stability: [experimental](STABILITY.md).
+
 Activate a purchase option of a one-time product, so users can buy the product with it. Requires --confirm.
 
 ```
@@ -2120,6 +2258,8 @@ playship products purchase-options activate --product-id coins --purchase-option
 
 ### playship products purchase-options deactivate
 
+Stability: [experimental](STABILITY.md).
+
 Deactivate a purchase option of a one-time product. Users can no longer buy the product with it; past purchases are not affected. Requires --confirm.
 
 ```
@@ -2139,6 +2279,8 @@ playship products purchase-options deactivate --product-id coins --purchase-opti
 | `--purchase-option-id string` | purchase option ID |
 
 ### playship products purchase-options delete
+
+Stability: [experimental](STABILITY.md).
 
 Delete a purchase option of a one-time product. It cannot be undone. If
 the purchase option has offers, Google Play refuses unless --force is
@@ -2162,6 +2304,8 @@ playship products purchase-options delete --product-id coins --purchase-option-i
 | `--purchase-option-id string` | purchase option ID |
 
 ### playship products update
+
+Stability: [experimental](STABILITY.md).
 
 Update a one-time product. The fields present in the file are written;
 other fields keep their values. A list such as purchaseOptions or listings
@@ -2189,6 +2333,8 @@ playship products update --file coins.json --confirm
 | `--update-mask string` | comma-separated fields to write (default: the fields present in the file) |
 
 ### playship publish
+
+Stability: [stable](STABILITY.md).
 
 Upload an app bundle (or APK), create a release for it on a track, and
 commit, all in a single edit so either everything goes live or nothing
@@ -2283,6 +2429,8 @@ consume it by hand.
 
 ### playship purchases products acknowledge
 
+Stability: [experimental](STABILITY.md).
+
 Acknowledge a customer's purchase of a one-time product: tell Google Play
 that the customer was given what they bought. Google Play refunds a
 purchase that is not acknowledged within three days.
@@ -2311,6 +2459,8 @@ playship purchases products acknowledge --product-id coins_100 --token <purchase
 
 ### playship purchases products consume
 
+Stability: [experimental](STABILITY.md).
+
 Consume a customer's purchase of a one-time product. Google Play then no
 longer counts the customer as owning the product, so they can buy it
 again; whether they keep what it gave them is up to your app.
@@ -2337,6 +2487,8 @@ playship purchases products consume --product-id coins_100 --token <purchase tok
 | `--token-file string` | read the purchase token from this file, or from standard input with - |
 
 ### playship purchases products get
+
+Stability: [experimental](STABILITY.md).
 
 Show a one-time product purchase
 
@@ -2370,6 +2522,8 @@ Look up a customer's subscription purchase and change it.
   acknowledge       marks a purchase as delivered, when your backend did not
 
 ### playship purchases subscriptions acknowledge
+
+Stability: [experimental](STABILITY.md).
 
 Acknowledge a customer's subscription purchase: tell Google Play that the
 customer was given access. Google Play refunds a purchase that is not
@@ -2409,6 +2563,8 @@ playship purchases subscriptions acknowledge --product-id premium --token <purch
 
 ### playship purchases subscriptions cancel
 
+Stability: [experimental](STABILITY.md).
+
 Cancel a customer's subscription. They keep access until the period they
 paid for ends. --type says who asked, in Google's terms:
 
@@ -2435,6 +2591,8 @@ playship purchases subscriptions cancel --token <purchase token> --type USER_REQ
 | `--type string` | USER_REQUESTED_STOP_RENEWALS or DEVELOPER_REQUESTED_STOP_PAYMENTS |
 
 ### playship purchases subscriptions defer
+
+Stability: [experimental](STABILITY.md).
 
 Defer the renewal of a customer's subscription: every item in it expires,
 and is next charged, later by --by. The customer keeps access in the
@@ -2474,6 +2632,8 @@ playship purchases subscriptions defer --token <purchase token> --by 7d --etag <
 
 ### playship purchases subscriptions get
 
+Stability: [experimental](STABILITY.md).
+
 Show a subscription purchase
 
 ```
@@ -2499,6 +2659,8 @@ subscription purchase.
 
 ### playship purchases subscriptions offer-targeting activate
 
+Stability: [experimental](STABILITY.md).
+
 Activate targeting of an offer for a subscription purchase. --offer-id is the discounted offer's ID. Requires --confirm.
 
 ```
@@ -2519,6 +2681,8 @@ playship purchases subscriptions offer-targeting activate --token <purchase toke
 | `--token-file string` | read the purchase token from this file, or from standard input with - |
 
 ### playship purchases subscriptions offer-targeting deactivate
+
+Stability: [experimental](STABILITY.md).
 
 Deactivate targeting of an offer for a subscription purchase. --offer-id is the discounted offer's ID. Requires --confirm.
 
@@ -2550,6 +2714,8 @@ scheduled, as planTransitionDetails on the subscription's item.
 
 ### playship purchases subscriptions plan-transition cancel
 
+Stability: [experimental](STABILITY.md).
+
 Cancel the plan transition that is in progress for one subscription
 product of a customer's purchase. With --etag, Google Play refuses if the
 subscription has changed since you read it. Requires --confirm.
@@ -2573,6 +2739,8 @@ playship purchases subscriptions plan-transition cancel --token <purchase token>
 | `--token-file string` | read the purchase token from this file, or from standard input with - |
 
 ### playship purchases subscriptions plan-transition schedule
+
+Stability: [experimental](STABILITY.md).
 
 Schedule a plan transition for one subscription product of a customer's
 purchase. The transition takes place at the renewal on or after
@@ -2607,6 +2775,8 @@ playship purchases subscriptions plan-transition schedule --token <purchase toke
 
 ### playship purchases subscriptions revoke
 
+Stability: [experimental](STABILITY.md).
+
 Revoke a customer's subscription: access ends at once and the customer is
 refunded. This cannot be undone. --refund chooses how much:
 
@@ -2635,6 +2805,8 @@ playship purchases subscriptions revoke --token <purchase token> --refund prorat
 | `--token-file string` | read the purchase token from this file, or from standard input with - |
 
 ### playship purchases voided
+
+Stability: [stable](STABILITY.md).
 
 List voided purchases: those that were cancelled, refunded or charged back,
 by the customer, by you or by Google. Use it to take away what was bought.
@@ -2681,6 +2853,8 @@ tracks carry a prefix, for example wear:production or tv:production.
 
 ### playship releases complete
 
+Stability: [stable](STABILITY.md).
+
 Complete the track's staged rollout, or roll out a draft or halted release selected with --version-code, to all users.
 
 ```
@@ -2704,6 +2878,8 @@ playship releases complete --track production --confirm
 | `--version-code string` | select the release containing this version code |
 
 ### playship releases create
+
+Stability: [stable](STABILITY.md).
 
 Create a release on a track from version codes that Google Play already
 has. To upload a build and release it in one step, use "playship publish".
@@ -2738,6 +2914,8 @@ playship releases create --track production --version-code 42 --rollout 0.1 \
 
 ### playship releases halt
 
+Stability: [stable](STABILITY.md).
+
 Halt the track's in-progress rollout, or a completed release selected with
 --version-code. Users who already have the build keep it. Google Play only
 allows halting a completed release when an earlier release can take over.
@@ -2763,6 +2941,8 @@ playship releases halt --track production --confirm
 | `--version-code string` | select the release containing this version code |
 
 ### playship releases lint-notes
+
+Stability: [experimental](STABILITY.md).
 
 Check the release notes from --notes-dir, --notes or both. The last
 inline note for an exact language tag replaces that language's file.
@@ -2813,6 +2993,8 @@ playship releases lint-notes --notes-dir notes --github-annotations -o json
 
 ### playship releases next-version-code
 
+Stability: [stable](STABILITY.md).
+
 Print the highest version code Google Play has for the app, and the next
 one, for a CI build to use. Google Play refuses a version code it has
 seen before, so this counts every release on every track and every
@@ -2837,6 +3019,8 @@ playship releases next-version-code
 | `--edit string` | read from this open edit instead of the live app state |
 
 ### playship releases promote
+
+Stability: [stable](STABILITY.md).
 
 Take a release from one track and create it on another, for example from
 internal testing to production.
@@ -2874,6 +3058,8 @@ playship releases promote --from internal --to production --rollout 0.05 --confi
 
 ### playship releases resume
 
+Stability: [stable](STABILITY.md).
+
 Resume the track's halted release. A staged rollout resumes at its previous
 fraction unless --fraction is given; a release halted after full rollout
 resumes for all users.
@@ -2901,6 +3087,8 @@ playship releases resume --track production --confirm
 
 ### playship releases rollout
 
+Stability: [stable](STABILITY.md).
+
 Change the user fraction of the track's in-progress staged rollout. To roll out to everyone, use "playship releases complete".
 
 ```
@@ -2925,6 +3113,8 @@ playship releases rollout --track production --fraction 0.5 --confirm
 | `--version-code string` | select the release containing this version code |
 
 ### playship releases status
+
+Stability: [stable](STABILITY.md).
 
 Show each release on a track with its lifecycle state: draft, not sent
 for review, in review, approved but not published, not approved, or
@@ -2954,6 +3144,8 @@ playship releases status --track production
 | `--track string` | track identifier |
 
 ### playship releases wait
+
+Stability: [stable](STABILITY.md).
 
 Check a release's review state repeatedly until it reaches the target,
 then print it.
@@ -3006,6 +3198,8 @@ playship releases wait --track production --version-code 42 --until approved
 | `--version-code string` | watch the release containing this version code (default: the highest on the track) |
 
 ### playship releases watch
+
+Stability: [experimental](STABILITY.md).
 
 Check the crash and ANR rates of a track's staged rollout at intervals,
 and stop if a rate goes above its limit. With --halt --confirm, the
@@ -3113,6 +3307,8 @@ Report types:
 
 ### playship reports download
 
+Stability: [stable](STABILITY.md).
+
 Download report files into a directory, each under its own file name.
 Choose them with --type and --month, as for `playship reports list`, or name
 them with --object.
@@ -3153,6 +3349,8 @@ playship reports download --object earnings/earnings_202611_1234567890-1.zip
 
 ### playship reports list
 
+Stability: [stable](STABILITY.md).
+
 List report files. --type selects one kind of report, for the selected
 package unless it is an account-wide report or --all-apps is given, and
 --month one month of it. With neither --type nor --prefix, everything in
@@ -3191,6 +3389,8 @@ account needs the "Reply to reviews" permission in Play Console.
 
 ### playship reviews get
 
+Stability: [experimental](STABILITY.md).
+
 Show one review
 
 ```
@@ -3203,6 +3403,8 @@ playship reviews get [flags]
 | `--translation-language string` | translate review text into this language, e.g. en |
 
 ### playship reviews list
+
+Stability: [stable](STABILITY.md).
 
 List reviews from the last week. One page is returned by default; pass
 --paginate to fetch every page, or --token to continue from a
@@ -3227,6 +3429,8 @@ playship reviews list --translation-language en
 | `--translation-language string` | translate review text into this language, e.g. en |
 
 ### playship reviews reply
+
+Stability: [experimental](STABILITY.md).
 
 Post a public reply to a review, or replace the reply already there.
 Google Play rejects replies longer than about 350 characters. The reviewer
@@ -3279,6 +3483,8 @@ These take effect at once and have no dry run, so each needs --confirm.
 
 ### playship subscriptions base-plans activate
 
+Stability: [experimental](STABILITY.md).
+
 Activate a base plan. Once active it can be bought, and it can no longer be deleted. Requires --confirm.
 
 ```
@@ -3298,6 +3504,8 @@ playship subscriptions base-plans activate --product-id premium --base-plan-id m
 | `--product-id string` | product ID |
 
 ### playship subscriptions base-plans deactivate
+
+Stability: [experimental](STABILITY.md).
 
 Deactivate a base plan. New subscribers can no longer buy it; existing subscribers keep their subscription. Requires --confirm.
 
@@ -3319,6 +3527,8 @@ playship subscriptions base-plans deactivate --product-id premium --base-plan-id
 
 ### playship subscriptions base-plans delete
 
+Stability: [experimental](STABILITY.md).
+
 Delete a base plan. Google Play only allows this for a draft, and it cannot be undone. Requires --confirm.
 
 ```
@@ -3338,6 +3548,8 @@ playship subscriptions base-plans delete --product-id premium --base-plan-id mon
 | `--product-id string` | product ID |
 
 ### playship subscriptions base-plans migrate-prices
+
+Stability: [experimental](STABILITY.md).
 
 Move the subscribers of a base plan who pay an older price (a legacy
 price cohort) to its current price, in the given regions. Change the
@@ -3378,6 +3590,8 @@ playship subscriptions base-plans migrate-prices --product-id premium --base-pla
 
 ### playship subscriptions create
 
+Stability: [experimental](STABILITY.md).
+
 Create a subscription. The file is a Subscription resource with its
 listings and, usually, its base plans. Base plans start as drafts; activate
 them with `playship subscriptions base-plans activate`. Requires --confirm.
@@ -3402,6 +3616,8 @@ playship subscriptions create --product-id premium --file premium.json --confirm
 
 ### playship subscriptions delete
 
+Stability: [experimental](STABILITY.md).
+
 Delete a subscription. Google Play only allows this for a subscription that never had a published base plan. Requires --confirm.
 
 ```
@@ -3421,6 +3637,8 @@ playship subscriptions delete --product-id premium --confirm
 
 ### playship subscriptions get
 
+Stability: [stable](STABILITY.md).
+
 Show one subscription
 
 ```
@@ -3432,6 +3650,8 @@ playship subscriptions get [flags]
 | `--product-id string` | subscription product ID |
 
 ### playship subscriptions list
+
+Stability: [stable](STABILITY.md).
 
 List subscriptions and their base plans
 
@@ -3452,6 +3672,8 @@ playship subscriptions list --paginate
 | `--paginate` | fetch all pages and merge them |
 
 ### playship subscriptions offers
+
+Stability: [stable](STABILITY.md).
 
 List the offers on a subscription's base plans. With no flags, every offer
 in the app is listed; --product-id narrows to one subscription and
@@ -3476,6 +3698,8 @@ playship subscriptions offers --product-id premium --base-plan-id monthly
 
 ### playship subscriptions offers activate
 
+Stability: [experimental](STABILITY.md).
+
 Activate an offer. It is only offered while its base plan is active too. Requires --confirm.
 
 ```
@@ -3496,6 +3720,8 @@ playship subscriptions offers activate --product-id premium --base-plan-id month
 | `--product-id string` | product ID |
 
 ### playship subscriptions offers create
+
+Stability: [experimental](STABILITY.md).
 
 Create an offer on a base plan. The file is a SubscriptionOffer resource.
 Only auto-renewing base plans can have offers. The offer starts as a
@@ -3523,6 +3749,8 @@ playship subscriptions offers create --file trial.json --confirm
 
 ### playship subscriptions offers deactivate
 
+Stability: [experimental](STABILITY.md).
+
 Deactivate an offer. Existing subscribers keep their subscription. Requires --confirm.
 
 ```
@@ -3543,6 +3771,8 @@ playship subscriptions offers deactivate --product-id premium --base-plan-id mon
 | `--product-id string` | product ID |
 
 ### playship subscriptions offers delete
+
+Stability: [experimental](STABILITY.md).
 
 Delete an offer. Google Play only allows this for a draft, and it cannot be undone. Requires --confirm.
 
@@ -3565,6 +3795,8 @@ playship subscriptions offers delete --product-id premium --base-plan-id monthly
 
 ### playship subscriptions offers get
 
+Stability: [experimental](STABILITY.md).
+
 Show one offer
 
 ```
@@ -3584,6 +3816,8 @@ playship subscriptions offers get --product-id premium --base-plan-id monthly --
 | `--product-id string` | product ID |
 
 ### playship subscriptions offers update
+
+Stability: [experimental](STABILITY.md).
 
 Update an offer. The fields present in the file are written; other fields
 keep their values. Requires --confirm.
@@ -3611,6 +3845,8 @@ playship subscriptions offers update --file trial.json --confirm
 | `--update-mask string` | comma-separated fields to write (default: the fields present in the file) |
 
 ### playship subscriptions update
+
+Stability: [experimental](STABILITY.md).
 
 Update a subscription. The fields present in the file are written; other
 fields keep their values. A list such as basePlans or listings is replaced
@@ -3648,6 +3884,8 @@ ordinary app distribution. Neither group needs an edit.
 
 ### playship system-apks create
 
+Stability: [experimental](STABILITY.md).
+
 Create a system APK from an uploaded app bundle. Supply a Variant JSON
 object with a deviceSpec and optional options. For example:
 
@@ -3682,6 +3920,8 @@ playship system-apks create --version-code 42 --file variant.json --confirm
 
 ### playship system-apks download
 
+Stability: [experimental](STABILITY.md).
+
 Download a system APK by variant ID. The APK streams to a private
 temporary file beside --out. Only a complete download replaces the
 destination.
@@ -3704,6 +3944,8 @@ playship system-apks download --version-code 42 --variant-id 7 --out system.apk
 
 ### playship system-apks get
 
+Stability: [experimental](STABILITY.md).
+
 Show one system APK variant and its device specification
 
 ```
@@ -3722,6 +3964,8 @@ playship system-apks get --version-code 42 --variant-id 7
 | `--version-code string` | version code of the uploaded app bundle |
 
 ### playship system-apks list
+
+Stability: [experimental](STABILITY.md).
 
 List system APK variants for an uploaded bundle
 
@@ -3748,6 +3992,8 @@ in Play Console.
 
 ### playship testers get
 
+Stability: [stable](STABILITY.md).
+
 Show the tester groups of a track
 
 ```
@@ -3760,6 +4006,8 @@ playship testers get [flags]
 | `--track string` | track identifier |
 
 ### playship testers update
+
+Stability: [experimental](STABILITY.md).
 
 Replace the track's tester groups with the given list. Omit --google-group to clear the list. A blank group is an error.
 
@@ -3795,6 +4043,8 @@ tracks carry a prefix, for example wear:production or tv:production.
 
 ### playship tracks availability
 
+Stability: [stable](STABILITY.md).
+
 Show the countries and regions where the releases on a track are
 available, whether they are available in the rest of the world, and
 whether the track uses the production track's countries.
@@ -3824,6 +4074,8 @@ playship tracks availability --track production
 
 ### playship tracks create
 
+Stability: [experimental](STABILITY.md).
+
 Create a custom closed testing track. Closed testing is the only track
 type the API can create.
 
@@ -3843,6 +4095,8 @@ playship tracks create [flags]
 
 ### playship tracks get
 
+Stability: [stable](STABILITY.md).
+
 Show one track and its releases
 
 ```
@@ -3855,6 +4109,8 @@ playship tracks get [flags]
 | `--track string` | track identifier |
 
 ### playship tracks list
+
+Stability: [stable](STABILITY.md).
 
 List all tracks and their releases
 
@@ -3904,6 +4160,8 @@ Account-wide permissions:
 
 ### playship users create
 
+Stability: [experimental](STABILITY.md).
+
 Invite a user to the developer account, with account-wide permissions,
 none, or an expiry. Google sends the invitation by email. To give access
 to single apps only, invite with no --permission and then use
@@ -3931,6 +4189,8 @@ playship users create --email qa@example.com --permission CAN_MANAGE_TRACK_APKS_
 
 ### playship users delete
 
+Stability: [experimental](STABILITY.md).
+
 Remove all of a user's access to the developer account: account-wide
 permissions and every per-app grant. Requires --confirm.
 
@@ -3951,6 +4211,8 @@ playship users delete --email former@example.com --confirm
 | `--email string` | the user's email address |
 
 ### playship users get
+
+Stability: [experimental](STABILITY.md).
 
 Show one user of the developer account. The API has no method for a single
 user, so this lists all users and prints the one asked for, exactly as
@@ -3973,6 +4235,8 @@ playship users get --email dev@example.com
 
 ### playship users list
 
+Stability: [experimental](STABILITY.md).
+
 List every user with access to the developer account, with the state of
 their invitation, their account-wide permissions and their per-app grants.
 
@@ -3994,6 +4258,8 @@ playship users list --developer 1234567890123456789
 | `--developer string` | developer account ID, the number in the Play Console address (env PLAYSHIP_DEVELOPER) |
 
 ### playship users update
+
+Stability: [experimental](STABILITY.md).
 
 Change a user's account-wide permissions, their expiry, or both. Only what
 is passed changes.
@@ -4024,6 +4290,8 @@ playship users update --email qa@example.com --expires 2027-06-30T00:00:00Z --co
 | `--permission stringSlice` | the user's account-wide permissions after the change (repeatable; replaces the current list) |
 
 ### playship version
+
+Stability: [stable](STABILITY.md).
 
 Print version information
 
@@ -4066,6 +4334,8 @@ API reference: https://developers.google.com/play/developer/reporting/reference/
 
 ### playship vitals anomalies
 
+Stability: [stable](STABILITY.md).
+
 List anomalies: metrics that Google Play found to be unusually high for
 some version, device or Android release, compared with the app's history.
 
@@ -4090,6 +4360,8 @@ playship vitals anomalies --filter 'activeBetween("2026-11-01T00:00:00Z", UNBOUN
 | `--paginate` | fetch all pages and merge them |
 
 ### playship vitals anrs
+
+Stability: [stable](STABILITY.md).
 
 The ANR rate is the share of users, in each day or hour, who had at least
 one "Application Not Responding" error. The user-perceived rate counts only
@@ -4146,6 +4418,8 @@ playship vitals anrs --from 2026-11-01 --to 2026-11-14 --dimension countryCode
 
 ### playship vitals bitmap-memory
 
+Stability: [experimental](STABILITY.md).
+
 Percentiles of the memory the app's bitmaps take. P50 is the typical user
 and P99 the heaviest one in a hundred.
 
@@ -4197,6 +4471,8 @@ playship vitals bitmap-memory --from 2026-11-01 --to 2026-11-14 --dimension coun
 | `--version-code stringArray` | only count these version codes (repeatable or comma-separated) |
 
 ### playship vitals crashes
+
+Stability: [stable](STABILITY.md).
 
 The crash rate is the share of users, in each day or hour, who had at least
 one crash. The user-perceived rate counts only crashes while the app was in
@@ -4252,6 +4528,8 @@ playship vitals crashes --from 2026-11-01 --to 2026-11-14 --dimension countryCod
 
 ### playship vitals error-counts
 
+Stability: [stable](STABILITY.md).
+
 Counts the error reports Google Play received, and the users they came
 from. These are absolute numbers, not rates. Google requires the reportType
 dimension (CRASH, APPLICATION_NOT_RESPONDING or NON_FATAL), so it is always
@@ -4306,6 +4584,8 @@ playship vitals error-counts --from 2026-11-01 --to 2026-11-14 --dimension count
 
 ### playship vitals issues
 
+Stability: [stable](STABILITY.md).
+
 List the issues Google Play has grouped error reports into: each issue is
 one cause (an exception type or ANR kind) at one location, with how many
 reports and users it has in the window and the version codes it was seen
@@ -4340,6 +4620,8 @@ playship vitals issues --days 28 --paginate
 | `--version-code stringArray` | only errors in these version codes (repeatable or comma-separated) |
 
 ### playship vitals low-memory-kills
+
+Stability: [stable](STABILITY.md).
 
 The low-memory kill rate is the share of users who had the app killed by
 the system for lack of memory at least once while they were using it.
@@ -4386,6 +4668,8 @@ playship vitals low-memory-kills --from 2026-11-01 --to 2026-11-14 --dimension c
 | `--version-code stringArray` | only count these version codes (repeatable or comma-separated) |
 
 ### playship vitals memory
+
+Stability: [experimental](STABILITY.md).
 
 Percentiles of the app's anonymous memory in RAM plus swap ("anon RSS and
 swap"): the memory its processes allocated themselves, such as their
@@ -4441,6 +4725,8 @@ playship vitals memory --from 2026-11-01 --to 2026-11-14 --dimension countryCode
 
 ### playship vitals releases
 
+Stability: [experimental](STABILITY.md).
+
 Show the tracks of the app with the releases each is serving and the
 version codes in them, as the Reporting API groups them for filtering
 vitals. Use it to find the version codes to pass to --version-code.
@@ -4462,6 +4748,8 @@ playship vitals releases -o table
 ```
 
 ### playship vitals reports
+
+Stability: [stable](STABILITY.md).
 
 List the error reports Google Play received: one report is one crash, ANR
 or non-fatal error on one device, with the stack trace in reportText, the
@@ -4495,6 +4783,8 @@ playship vitals reports --type crash --version-code 42 --page-size 5
 | `--version-code stringArray` | only errors in these version codes (repeatable or comma-separated) |
 
 ### playship vitals slow-rendering
+
+Stability: [experimental](STABILITY.md).
 
 The slow rendering rate is the share of users who had a slow session: one
 in which more than a quarter of the frames missed 20, or 30, frames per
@@ -4544,6 +4834,8 @@ playship vitals slow-rendering --from 2026-11-01 --to 2026-11-14 --dimension cou
 
 ### playship vitals slow-starts
 
+Stability: [stable](STABILITY.md).
+
 The slow start rate is the share of users who had a slow start. Google
 requires the startType dimension (HOT, WARM or COLD), so it is always
 included; add --filter 'startType = COLD' to keep one kind.
@@ -4591,6 +4883,8 @@ playship vitals slow-starts --from 2026-11-01 --to 2026-11-14 --dimension countr
 
 ### playship vitals wakelocks
 
+Stability: [stable](STABILITY.md).
+
 The stuck wake lock rate is the share of users who had a wake lock held in
 the background for longer than 1 hour.
 
@@ -4636,6 +4930,8 @@ playship vitals wakelocks --from 2026-11-01 --to 2026-11-14 --dimension countryC
 | `--version-code stringArray` | only count these version codes (repeatable or comma-separated) |
 
 ### playship vitals wakeups
+
+Stability: [stable](STABILITY.md).
 
 The excessive wakeup rate is the share of users who had more than 10
 wakeups per hour from the app's alarms (AlarmManager).

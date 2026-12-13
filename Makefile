@@ -35,13 +35,13 @@ fmt-check:
 tidy-check:
 	@go mod tidy -diff || (echo "go.mod or go.sum is not tidy; run 'go mod tidy' and commit the result"; exit 1)
 
-## docs: regenerate docs/COMMANDS.md and docs/ERRORS.md from the program
+## docs: regenerate docs/COMMANDS.md, docs/ERRORS.md, docs/surface.txt and the table in docs/STABILITY.md
 docs:
-	go run ./internal/tools/gendocs docs/COMMANDS.md docs/ERRORS.md
+	go run ./internal/tools/gendocs docs/COMMANDS.md docs/ERRORS.md docs/surface.txt docs/STABILITY.md
 
 ## docs-check: fail if the generated docs are out of date
 docs-check: docs
-	@git add --intent-to-add docs/ERRORS.md 2>/dev/null; git diff --exit-code -- docs/COMMANDS.md docs/ERRORS.md || (echo "docs/COMMANDS.md or docs/ERRORS.md is out of date; run 'make docs' and commit the result"; exit 1)
+	@git add --intent-to-add docs/ERRORS.md docs/surface.txt 2>/dev/null; git diff --exit-code -- docs/COMMANDS.md docs/ERRORS.md docs/surface.txt docs/STABILITY.md || (echo "docs/COMMANDS.md, docs/ERRORS.md, docs/surface.txt or docs/STABILITY.md is out of date; run 'make docs' and commit the result"; exit 1)
 
 ## check: everything CI runs
 check: fmt-check vet tidy-check test docs-check

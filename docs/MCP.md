@@ -126,6 +126,10 @@ File paths for `publish`, `releases_lint_notes`, `images_upload`, `metadata_pull
 - "Show me this week's one-star reviews and draft replies." (Posting them needs `--allow-apply`.)
 - "Is the new version crashing more than the last one? Show me its top crashes."
 
+## Stability
+
+A tool follows the command it runs. In v0.23.0 and later, a tool whose command is stable keeps its name and its parameters, and an optional parameter stays optional; a tool whose command is experimental may still change. [STABILITY.md](STABILITY.md) has the promise, and [surface.txt](surface.txt) lists every tool with its level and parameters.
+
 ## Status
 
 The server has been exercised with an MCP client over standard input and output against a live app: listing tools, reads, dry runs, and the refusal to apply.

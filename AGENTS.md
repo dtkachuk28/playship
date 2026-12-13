@@ -11,7 +11,7 @@ This file orients AI coding agents working in this repository. Humans should sta
 ```bash
 make check    # gofmt check, go vet, go.mod tidy, tests with -race, docs up to date. Run before finishing.
 make test     # tests only
-make docs     # regenerate docs/COMMANDS.md after changing any command, flag or help text
+make docs     # regenerate docs/COMMANDS.md and docs/surface.txt after changing any command, flag or help text
 make build    # ./bin/playship
 ```
 
@@ -25,6 +25,7 @@ A clone may have the hooks in `.githooks` enabled (`make hooks`): pre-commit che
 | `internal/cli/*.go` | One file per command group |
 | `internal/cli/cli_test.go` | End-to-end command tests against `fakePlay` |
 | `internal/cli/mcp.go`, `mcp_tools.go` | MCP server: a table mapping tools to commands; add a row to expose a command |
+| `internal/cli/stability.go`, `surface.go` | Which commands are stable, and the snapshot of what scripts rely on (`docs/surface.txt`); [docs/STABILITY.md](docs/STABILITY.md) is the promise |
 | `plugins/playship/` | Plugin for Claude Code, Codex and Antigravity: `skills/*/SKILL.md`, and a manifest and MCP file per assistant; `internal/cli/plugin_test.go` checks the manifests agree and every command the skills show exists |
 | `internal/play/client.go` | HTTP, retries, `APIError` and its hints |
 | `internal/play/upload.go` | Simple and resumable uploads |
@@ -45,8 +46,9 @@ A clone may have the hooks in `.githooks` enabled (`make hooks`): pre-commit che
 5. Never prompt for input. Never print or persist credentials.
 6. Tests must not reach the network or the real keychain. Use `newFakePlay` and assert exact requests; `run` and `newSession` inject an in-memory keychain.
 7. Handle tracks and releases as generic JSON objects (`play.Object`) when reading and writing them back, so unknown fields survive.
-8. After changing commands or help text, run `make docs` and include `docs/COMMANDS.md` in the change.
-9. Do not add dependencies without a clear need. The direct dependencies are cobra (with its flag library pflag), `golang.org/x/oauth2` and `golang.org/x/term`.
+8. After changing commands or help text, run `make docs` and include `docs/COMMANDS.md` and `docs/surface.txt` in the change.
+9. Do not break a stable command. A new command starts experimental: leave it out of `stableCommands` in `internal/cli/stability.go`. Do not remove, rename or retype a flag of a stable command, change its default, or change an exit code or a `PLAYSHIP_` variable; add the new form beside the old one, as [docs/STABILITY.md](docs/STABILITY.md) describes. `make docs` stops when a change breaks the promise. Do not answer that with `ALLOW_BREAKING=1` unless the user asked for that break.
+10. Do not add dependencies without a clear need. The direct dependencies are cobra (with its flag library pflag), `golang.org/x/oauth2` and `golang.org/x/term`.
 
 ## Never do
 
