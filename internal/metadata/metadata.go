@@ -144,9 +144,9 @@ type Note struct {
 //	<dir>/<language>/changelogs/<versionCode>.txt (or default.txt)
 //	<dir>/whatsnew-<language>
 //
-// The second is fastlane supply's: the first matching version code in
-// the supplied order wins, falling back to default.txt. The third is the
-// r0adkll/upload-google-play action reads from its whatsNewDirectory.
+// For fastlane supply, the first matching version code in the supplied
+// order wins, falling back to default.txt. The r0adkll/upload-google-play
+// action reads the third layout from its whatsNewDirectory.
 func ReadReleaseNotes(dir string, versionCodes []string) ([]Note, error) {
 	return readReleaseNotes(dir, versionCodes, false)
 }
