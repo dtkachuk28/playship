@@ -172,6 +172,14 @@ Exit 9 means errors were found, or warnings with `--strict`. Reports include pat
 
 In v0.18.0 and later, add `--github-annotations` to [show findings on pull requests](docs/CI.md#annotate-pull-requests). GitHub Actions reads the annotations from stderr, so you can still save the full JSON report from stdout.
 
+In v0.19.0 and later, [check only languages changed on your branch](docs/CI.md#check-only-changed-languages) with Git 2.30 or later.
+
+```bash
+playship metadata lint --changed-since origin/main --images --strict
+```
+
+Committed changes select the languages. The check reads each selected listing from disk, including its other fields. Omit `--changed-since` to check local drafts before committing.
+
 ### Preview store listing changes
 
 In v0.16.0 and later, run `playship metadata diff` before pushing local changes. It reads the files you would push, leaves your drafts intact and sends no listing text or image data to Play.

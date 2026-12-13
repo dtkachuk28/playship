@@ -35,14 +35,21 @@ type LintIssue struct {
 }
 
 type linter struct {
-	root   *os.Root
-	report LintReport
+	root      *os.Root
+	report    LintReport
+	namesOnly bool
 }
 
 // Lint checks local files without resolving a Play account. Enumerate names
 // instead of probing paths so a case-insensitive disk cannot hide a typo
 // that would cause a file to be skipped on a Linux runner.
 func Lint(dir string, images bool, only ...string) (LintReport, error) {
+	return lint(dir, images, only, nil)
+}
+
+// Explicit languages are required. A non-nil change set is a filter on
+// the files still present, and can legitimately select nothing.
+func lint(dir string, images bool, only []string, changed map[string]bool) (LintReport, error) {
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return LintReport{}, fmt.Errorf("open metadata directory: %w", err)
@@ -55,9 +62,12 @@ func Lint(dir string, images bool, only ...string) (LintReport, error) {
 	l := linter{root: root, report: LintReport{Languages: []string{}, Issues: []LintIssue{}}}
 	matched := make(map[string]bool)
 	seen := make(map[string]string)
+	if len(changed) > 0 {
+		l.recordUnchangedAliases(entries, images, changed, seen)
+	}
 	for _, e := range entries {
 		lang := e.Name()
-		if strings.HasPrefix(lang, ".") || (len(only) > 0 && !slices.Contains(only, lang)) {
+		if strings.HasPrefix(lang, ".") || (len(only) > 0 && !slices.Contains(only, lang)) || (changed != nil && !changed[lang]) {
 			continue
 		}
 		if !languageDir.MatchString(lang) {
@@ -92,7 +102,7 @@ func Lint(dir string, images bool, only ...string) (LintReport, error) {
 			l.fail(lang, "missing_language", "No matching input. Check capitalization and --images.")
 		}
 	}
-	if len(l.report.Languages) == 0 && len(l.report.Issues) == 0 {
+	if changed == nil && len(l.report.Languages) == 0 && len(l.report.Issues) == 0 {
 		l.fail(".", "no_input", "No matching local files. Check the directory and --images.")
 	}
 	slices.SortStableFunc(l.report.Issues, func(a, b LintIssue) int {
@@ -102,6 +112,28 @@ func Lint(dir string, images bool, only ...string) (LintReport, error) {
 		return strings.Compare(a.Code, b.Code)
 	})
 	return l.report, nil
+}
+
+// A new folder may collide with an unchanged language. Check for
+// listing input in its counterpart without linting unrelated files.
+func (l *linter) recordUnchangedAliases(entries []fs.DirEntry, images bool, changed map[string]bool, seen map[string]string) {
+	folded := make(map[string]bool)
+	for lang := range changed {
+		folded[strings.ToLower(lang)] = true
+	}
+	for _, e := range entries {
+		name := e.Name()
+		key := strings.ToLower(name)
+		if !e.IsDir() || changed[name] || !folded[key] || !languageDir.MatchString(name) {
+			continue
+		}
+		// Use the full listing walk so an empty images directory or
+		// a README doesn't count. Discard diagnostics for this alias.
+		probe := linter{root: l.root, namesOnly: true}
+		if probe.language(name, images) {
+			seen[key] = name
+		}
+	}
 }
 
 func (l *linter) fail(name, code, message string) {
@@ -162,7 +194,7 @@ func (l *linter) language(lang string, images bool) bool {
 				continue
 			}
 			hasImages = l.images(name)
-		case strings.EqualFold(path.Ext(file), ".txt") || (images && (isImageFile(file) || strings.EqualFold(file, "images"))):
+		case listingCandidate(file, images):
 			l.fail(name, "unknown_file", "Check the file name, capitalization and listing layout.")
 		}
 	}
@@ -174,6 +206,10 @@ func (l *linter) language(lang string, images bool) bool {
 		}
 	}
 	return len(present) > 0 || hasImages
+}
+
+func listingCandidate(file string, images bool) bool {
+	return strings.EqualFold(path.Ext(file), ".txt") || (images && (isImageFile(file) || strings.EqualFold(file, "images")))
 }
 
 // Keep each read bounded even when a file grows during lint. The text cap
@@ -194,6 +230,9 @@ func (l *linter) read(name string, limit int64, sizeCode string) ([]byte, bool) 
 }
 
 func (l *linter) text(name, file string) {
+	if l.namesOnly {
+		return
+	}
 	b, ok := l.read(name, maxLintTextBytes, "too_long")
 	if !ok {
 		return

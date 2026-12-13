@@ -18,6 +18,7 @@ var errMetadataLint = errors.New("store listing checks failed")
 func newMetadataLintCmd(a *app) *cobra.Command {
 	var source metadataFlags
 	var strict, githubAnnotations bool
+	var changedSince string
 	cmd := &cobra.Command{
 		Use:   "lint",
 		Short: "Check local store listing files offline",
@@ -37,6 +38,12 @@ Repeat --language to check specific folders by exact tag. An explicitly
 selected language without matching input is an error. For image-only
 folders include --images.
 
+Use --changed-since REF to check the current files in languages touched
+by committed listing changes since the common ancestor of REF and HEAD.
+Git and both commits must be available locally. Uncommitted edits alone
+do not select languages. With no relevant changes the check succeeds
+with an empty report. Use --changed-since or --language, never both.
+
 Use --github-annotations to send errors and warnings to GitHub Actions
 on stderr. File links are relative to GITHUB_WORKSPACE or, when unset,
 the working directory. The usual report stays on stdout.
@@ -46,6 +53,7 @@ Reports show paths relative to --dir and omit listing text. Exit 9 means
 errors were found, or warnings with --strict. Exit 2 means invalid flags
 or an inaccessible metadata directory.`,
 		Example: `  playship metadata lint --dir metadata --images
+  playship metadata lint --changed-since origin/main --images --strict
   playship metadata lint --images --github-annotations --strict
   playship metadata lint --language en-US --language fr-CA --strict -o json`,
 		Args: noArgs,
@@ -54,7 +62,15 @@ or an inaccessible metadata directory.`,
 			if err != nil {
 				return err
 			}
-			report, err := metadata.Lint(source.dir, source.images, selected...)
+			var report metadata.LintReport
+			if cmd.Flags().Changed("changed-since") {
+				if len(selected) > 0 {
+					return usagef("--changed-since and --language cannot be combined")
+				}
+				report, err = metadata.LintChanged(cmd.Context(), source.dir, source.images, changedSince)
+			} else {
+				report, err = metadata.Lint(source.dir, source.images, selected...)
+			}
 			if err != nil {
 				return usagef("%v", err)
 			}
@@ -73,6 +89,7 @@ or an inaccessible metadata directory.`,
 		},
 	}
 	source.register(cmd)
+	cmd.Flags().StringVar(&changedSince, "changed-since", "", "check languages with committed listing changes since the Git merge base with this ref")
 	cmd.Flags().BoolVar(&githubAnnotations, "github-annotations", false, "emit GitHub Actions errors and warnings on stderr")
 	cmd.Flags().BoolVar(&strict, "strict", false, "also exit 9 for warnings, including incomplete translations")
 	return cmd
@@ -96,6 +113,9 @@ func lintPath(name string) string {
 }
 
 func lintTable(report metadata.LintReport) *output.TableData {
+	if len(report.Issues) == 0 && len(report.Languages) == 0 {
+		return &output.TableData{Headers: []string{"No changed listings to check."}}
+	}
 	if len(report.Issues) == 0 {
 		return &output.TableData{Headers: []string{"No issues found."}}
 	}
