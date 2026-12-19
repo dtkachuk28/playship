@@ -486,7 +486,7 @@ to.
 
 ### playship apps list
 
-Stability: [experimental](STABILITY.md).
+Stability: [stable](STABILITY.md).
 
 List the apps the credentials can reach, with each app's package name
 and its title. The title is the latest one set in Play Console, which may
@@ -972,7 +972,7 @@ playship device-tier-configs list --paginate
 
 ### playship doctor
 
-Stability: [experimental](STABILITY.md).
+Stability: [stable](STABILITY.md).
 
 Check the active profile, policy and package, then obtain credentials and
 read the app without opening an edit. Add --vitals to check the Reporting
@@ -1640,7 +1640,7 @@ existing fastlane/metadata/android directory works as --dir.
 
 ### playship metadata diff
 
-Stability: [experimental](STABILITY.md).
+Stability: [stable](STABILITY.md).
 
 Preview how metadata push would change the store listing. Only differences
 are shown. Missing text files and image types with no local files leave
@@ -1690,7 +1690,7 @@ playship metadata diff --edit 12345 --images --check
 
 ### playship metadata lint
 
-Stability: [experimental](STABILITY.md).
+Stability: [stable](STABILITY.md).
 
 Check listing files on this machine. No Play account, package or network
 is needed. This command never opens an edit or changes files.
@@ -3011,7 +3011,7 @@ playship releases halt --track production --confirm
 
 ### playship releases lint-notes
 
-Stability: [experimental](STABILITY.md).
+Stability: [stable](STABILITY.md).
 
 Check the release notes from --notes-dir, --notes or both. The last
 inline note for an exact language tag replaces that language's file.
@@ -4794,7 +4794,7 @@ playship vitals memory --from 2026-11-01 --to 2026-11-14 --dimension countryCode
 
 ### playship vitals releases
 
-Stability: [experimental](STABILITY.md).
+Stability: [stable](STABILITY.md).
 
 Show the tracks of the app with the releases each is serving and the
 version codes in them, as the Reporting API groups them for filtering

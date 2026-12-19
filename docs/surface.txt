@@ -93,7 +93,7 @@ experimental app-recovery deploy
 experimental app-recovery list
   --version-code int
 
-experimental apps list
+stable apps list
   --page-size int
   --page-token string
   --paginate bool
@@ -174,7 +174,7 @@ experimental device-tier-configs list
   --page-token string
   --paginate bool
 
-experimental doctor
+stable doctor
   --offline bool
   --vitals bool
 
@@ -313,7 +313,7 @@ stable mcp
   --allow-apply bool
   --read-only bool
 
-experimental metadata diff
+stable metadata diff
   --check bool
   --dir string = metadata
   --edit string
@@ -321,7 +321,7 @@ experimental metadata diff
   --language stringArray
   --show-text bool
 
-experimental metadata lint
+stable metadata lint
   --changed-since string
   --dir string = metadata
   --github-annotations bool
@@ -608,7 +608,7 @@ stable releases halt
   --track string
   --version-code string
 
-experimental releases lint-notes
+stable releases lint-notes
   --github-annotations bool
   --notes stringArray
   --notes-dir string
@@ -998,7 +998,7 @@ experimental vitals memory
   --user-cohort string
   --version-code stringArray
 
-experimental vitals releases
+stable vitals releases
 
 stable vitals reports
   --days int
@@ -1068,7 +1068,7 @@ stable vitals wakeups
   --user-cohort string
   --version-code stringArray
 
-tool-experimental apps_list
+tool-stable apps_list
   paginate boolean
 
 tool-stable auth_status
@@ -1078,7 +1078,7 @@ tool-stable bundles_list
 
 tool-stable details_get
 
-tool-experimental doctor
+tool-stable doctor
   offline boolean
   vitals boolean
 
@@ -1107,13 +1107,13 @@ tool-stable listings_update
   title string
   video string
 
-tool-experimental metadata_diff
+tool-stable metadata_diff
   dir string required
   edit string
   images boolean
   languages array
 
-tool-experimental metadata_lint
+tool-stable metadata_lint
   dir string required
   images boolean
   languages array
@@ -1169,7 +1169,7 @@ tool-stable releases_halt
   track string required
   version_code string
 
-tool-experimental releases_lint_notes
+tool-stable releases_lint_notes
   notes array
   notes_dir string
   required_languages array
@@ -1273,7 +1273,7 @@ tool-stable vitals_issues
   user_perceived boolean
   version_codes array
 
-tool-experimental vitals_releases
+tool-stable vitals_releases
 
 tool-stable vitals_reports
   days integer
