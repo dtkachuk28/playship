@@ -19,7 +19,28 @@ dir=$(mktemp -d) &&
 
 For a signed release, run `codesign --verify --strict -vvvv -R="notarized" --check-notarization "$dir/playship"` on macOS. Look for `explicit requirement satisfied` in [Apple's notarization check](https://developer.apple.com/videos/play/wwdc2019/703/?time=1968). When the cask is published, compare its URLs and hashes with the release assets.
 
-Once the downloads are available, update the `dtkachuk28/playship@v…` examples in [README.md](../README.md), [CI.md](CI.md) and [MIGRATING.md](MIGRATING.md). A pinned action installs the version named by its tag unless the workflow supplies a `version` input. Keep older minimum versions where they describe when a feature first shipped.
+Once the downloads are available, update the `dtkachuk28/playship@v…` examples in [README.md](../README.md), [CI.md](CI.md) and [MIGRATING.md](MIGRATING.md), and `version` in [server.json](../server.json). A test fails when `server.json` and the README name different versions. A pinned action installs the version named by its tag unless the workflow supplies a `version` input. Keep older minimum versions where they describe when a feature first shipped.
+
+## Listings
+
+Two directories can list playship beyond this repository. The release workflow updates neither: each takes a step by a maintainer, so nothing is listed by accident.
+
+**GitHub Marketplace** lists the `Set up playship` action in [action.yml](../action.yml). GitHub offers this only on the release page in a browser; `gh` and the API cannot do it.
+
+1. Once: turn on two-factor authentication, and accept the GitHub Marketplace Developer Agreement. The release form links to it.
+2. Open the release, choose "Edit", tick "Publish this Action to the GitHub Marketplace", pick a category and save.
+
+GitHub's [guide](https://docs.github.com/en/actions/how-tos/create-and-publish-actions/publish-in-github-marketplace) describes the box for a release drafted by hand. After the first listing, check whether a release made by the workflow is listed too, or needs the box ticked again.
+
+**The MCP Registry** lists the server that `playship mcp` runs. [server.json](../server.json) is the entry. To publish it, run the "MCP Registry" workflow on `main` after the pull request that updates `version` is merged:
+
+```bash
+gh workflow run mcp-registry.yml --repo dtkachuk28/playship
+```
+
+The workflow signs in with its own identity, which the registry accepts for the `io.github.dtkachuk28` namespace, so it needs no secret. The entry names no package: the registry installs servers from npm, PyPI, NuGet, Cargo, a container image or an MCPB bundle, and playship is released as archives. It points to [MCP.md](MCP.md) for the setup instead.
+
+The plugin in `plugins/playship` is a separate matter: each assistant has its own plugin directory, and the plugin's owner submits to it by hand.
 
 ## Signing and Homebrew
 
