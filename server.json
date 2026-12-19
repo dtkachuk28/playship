@@ -1,0 +1,12 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.dtkachuk28/playship",
+  "title": "playship for Google Play",
+  "description": "Publish and manage Android apps on Google Play: releases, listings, vitals, reviews and products.",
+  "version": "0.24.0",
+  "websiteUrl": "https://github.com/dtkachuk28/playship/blob/main/docs/MCP.md",
+  "repository": {
+    "url": "https://github.com/dtkachuk28/playship",
+    "source": "github"
+  }
+}
