@@ -79,8 +79,23 @@ A new command starts experimental. It becomes stable when:
 That is why some commands are still experimental:
 
 - **Not yet accepted by Google Play.** The commands that change subscriptions, products, purchases and orders, everything under `users` and `grants`, and `reviews reply` need customers, purchases or permissions the project's test app does not have. `vitals slow-rendering` is in the same position: Google Play answers it only for games. If you use one of these and it works, or does not, please [say so in an issue](https://github.com/dtkachuk28/playship/issues).
-- **New.** `doctor`, `metadata diff`, `metadata lint`, `catalog`, `apps`, `releases watch` and the memory metrics under `vitals` arrived in recent releases and may still be adjusted.
+- **Not yet seen with real data.** `releases watch` has not followed a real staged rollout. Google Play accepts `vitals memory` and `vitals bitmap-memory` but has returned no rows for the project's test app, so the shape of a row is known only from Google's reference. `catalog pull` has run for real, but it shares its files with `catalog push`, which has not changed a real catalog.
 - **Rarely needed, and only read so far.** `app-recovery`, `device-tier-configs`, `system-apks`, `expansion-files`, `data-safety` and `internal-sharing`: where they have a command that only reads, it has run for real, but their changes have not.
+
+## What has run against a live app
+
+Every command is covered by tests against a fake API server. These have also run against a real app on Google Play:
+
+- **Reads and dry runs:** tracks, bundles, listings, contact details, reviews, subscriptions, one-time products, `apps list`, `doctor` and `metadata diff`.
+- **A store listing change:** new screenshots and a feature graphic, staged in one edit and committed.
+- **A release of a new build:** an app bundle and its mapping file published to internal testing, promoted to closed testing and then to production at 100%, and followed through review with `releases status` and `releases wait`. Release notes came from `--notes-dir`.
+- **A staged rollout** on a testing track: created at 20%, halted, resumed, widened to 50% and completed.
+- **Android vitals** and `vitals releases`.
+- **Money:** the price conversion, and looking up orders and voided purchases. A purchase token read from `--token-file` (a file or standard input) stays out of `--debug` output.
+- **Reports:** listing and downloading install and store performance statistics, with and without `--utf8`. The sales and earnings reports have not been downloaded.
+- **Refusals:** `internal-sharing upload` without `--confirm`, and under the `dry-run` and `read-only` policies. A successful `internal-sharing upload` has not run.
+
+A [live check](RELEASING.md#live-check) repeats the reads against a real app on every change to `main`.
 
 ## How the promise is kept
 
@@ -101,14 +116,14 @@ The snapshot covers names, flags, defaults, exit codes, environment variables an
 | [`api`](COMMANDS.md#playship-api) | `(itself)` |  |
 | [`apks`](COMMANDS.md#playship-apks) | `list` | `add-externally-hosted`, `upload` |
 | [`app-recovery`](COMMANDS.md#playship-app-recovery) |  | `add-targeting`, `cancel`, `create`, `deploy`, `list` |
-| [`apps`](COMMANDS.md#playship-apps) |  | `list` |
+| [`apps`](COMMANDS.md#playship-apps) | `list` |  |
 | [`auth`](COMMANDS.md#playship-auth) | `list`, `login`, `logout`, `status`, `update`, `use` |  |
 | [`bundles`](COMMANDS.md#playship-bundles) | `list`, `upload` |  |
 | [`catalog`](COMMANDS.md#playship-catalog) |  | `pull`, `push` |
 | [`data-safety`](COMMANDS.md#playship-data-safety) |  | `update` |
 | [`details`](COMMANDS.md#playship-details) | `get` | `update` |
 | [`device-tier-configs`](COMMANDS.md#playship-device-tier-configs) |  | `create`, `get`, `list` |
-| [`doctor`](COMMANDS.md#playship-doctor) |  | `(itself)` |
+| [`doctor`](COMMANDS.md#playship-doctor) | `(itself)` |  |
 | [`edits`](COMMANDS.md#playship-edits) | `commit`, `create`, `delete`, `get`, `validate` |  |
 | [`expansion-files`](COMMANDS.md#playship-expansion-files) |  | `get`, `reference`, `upload` |
 | [`generated-apks`](COMMANDS.md#playship-generated-apks) | `list` | `download` |
@@ -117,13 +132,13 @@ The snapshot covers names, flags, defaults, exit codes, environment variables an
 | [`internal-sharing`](COMMANDS.md#playship-internal-sharing) |  | `upload` |
 | [`listings`](COMMANDS.md#playship-listings) | `get`, `list`, `update` | `delete` |
 | [`mcp`](COMMANDS.md#playship-mcp) | `(itself)` |  |
-| [`metadata`](COMMANDS.md#playship-metadata) | `pull`, `push` | `diff`, `lint` |
+| [`metadata`](COMMANDS.md#playship-metadata) | `diff`, `lint`, `pull`, `push` |  |
 | [`orders`](COMMANDS.md#playship-orders) | `get` | `refund`, `review-refund` |
 | [`pricing`](COMMANDS.md#playship-pricing) | `convert` |  |
 | [`products`](COMMANDS.md#playship-products) | `list` | `create`, `delete`, `get`, `offers activate`, `offers cancel`, `offers create`, `offers deactivate`, `offers delete`, `offers get`, `offers list`, `offers update`, `purchase-options activate`, `purchase-options deactivate`, `purchase-options delete`, `update` |
 | [`publish`](COMMANDS.md#playship-publish) | `(itself)` |  |
 | [`purchases`](COMMANDS.md#playship-purchases) | `voided` | `products acknowledge`, `products consume`, `products get`, `subscriptions acknowledge`, `subscriptions cancel`, `subscriptions defer`, `subscriptions get`, `subscriptions offer-targeting activate`, `subscriptions offer-targeting deactivate`, `subscriptions plan-transition cancel`, `subscriptions plan-transition schedule`, `subscriptions revoke` |
-| [`releases`](COMMANDS.md#playship-releases) | `complete`, `create`, `halt`, `next-version-code`, `promote`, `resume`, `rollout`, `status`, `wait` | `lint-notes`, `watch` |
+| [`releases`](COMMANDS.md#playship-releases) | `complete`, `create`, `halt`, `lint-notes`, `next-version-code`, `promote`, `resume`, `rollout`, `status`, `wait` | `watch` |
 | [`reports`](COMMANDS.md#playship-reports) | `download`, `list` |  |
 | [`reviews`](COMMANDS.md#playship-reviews) | `list` | `get`, `reply` |
 | [`subscriptions`](COMMANDS.md#playship-subscriptions) | `get`, `list`, `offers` | `base-plans activate`, `base-plans deactivate`, `base-plans delete`, `base-plans migrate-prices`, `create`, `delete`, `offers activate`, `offers create`, `offers deactivate`, `offers delete`, `offers get`, `offers update`, `update` |
@@ -132,5 +147,5 @@ The snapshot covers names, flags, defaults, exit codes, environment variables an
 | [`tracks`](COMMANDS.md#playship-tracks) | `availability`, `get`, `list` | `create` |
 | [`users`](COMMANDS.md#playship-users) |  | `create`, `delete`, `get`, `list`, `update` |
 | [`version`](COMMANDS.md#playship-version) | `(itself)` |  |
-| [`vitals`](COMMANDS.md#playship-vitals) | `anomalies`, `anrs`, `crashes`, `error-counts`, `issues`, `low-memory-kills`, `reports`, `slow-starts`, `wakelocks`, `wakeups` | `bitmap-memory`, `memory`, `releases`, `slow-rendering` |
+| [`vitals`](COMMANDS.md#playship-vitals) | `anomalies`, `anrs`, `crashes`, `error-counts`, `issues`, `low-memory-kills`, `releases`, `reports`, `slow-starts`, `wakelocks`, `wakeups` | `bitmap-memory`, `memory`, `slow-rendering` |
 <!-- levels:end -->
