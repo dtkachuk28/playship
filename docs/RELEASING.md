@@ -32,7 +32,7 @@ Two directories can list playship beyond this repository. The release workflow u
 1. Once: turn on two-factor authentication, and accept the GitHub Marketplace Developer Agreement. The release form links to it.
 2. Open the release, choose "Edit", tick "Publish this Action to the GitHub Marketplace", pick a category and save.
 
-GitHub's [guide](https://docs.github.com/en/actions/how-tos/create-and-publish-actions/publish-in-github-marketplace) describes the box for a release drafted by hand. After the first listing, check whether a release made by the workflow is listed too, or needs the box ticked again.
+GitHub's [guide](https://docs.github.com/en/actions/how-tos/create-and-publish-actions/publish-in-github-marketplace) describes the box for a release drafted by hand. The action has been listed since v0.27.0. Releases made by the workflow are listed without ticking the box again: v0.28.0 was.
 
 **The MCP Registry** lists the server that `playship mcp` runs. [server.json](../server.json) is the entry. To publish it, run the "MCP Registry" workflow on `main` after the pull request that updates `version` is merged:
 
