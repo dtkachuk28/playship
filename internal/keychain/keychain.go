@@ -104,9 +104,3 @@ func (m *Memory) Accounts() int {
 	defer m.mu.Unlock()
 	return len(m.items)
 }
-
-type unsupported struct{}
-
-func (unsupported) Set(string, []byte) error   { return ErrUnsupported }
-func (unsupported) Get(string) ([]byte, error) { return nil, ErrUnsupported }
-func (unsupported) Delete(string) error        { return ErrUnsupported }
