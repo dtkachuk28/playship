@@ -1,7 +1,10 @@
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X main.version=$(VERSION)
 
-.PHONY: build install test lint fmt fmt-check vet tidy-check docs docs-check check live-check hooks clean help
+STATICCHECK_VERSION := v0.8.2
+GOVULNCHECK_VERSION := v1.11.0
+
+.PHONY: build install test lint fmt fmt-check vet vuln-check api-check api-methods tidy-check docs docs-check check live-check hooks clean help
 
 ## build: compile ./bin/playship
 build:
@@ -19,9 +22,21 @@ test:
 vet:
 	go vet ./...
 
-## lint: run golangci-lint if installed, otherwise go vet
+## lint: run staticcheck (downloads it the first time)
 lint:
-	@if command -v golangci-lint >/dev/null 2>&1; then golangci-lint run; else echo "golangci-lint not installed; running go vet"; go vet ./...; fi
+	go run honnef.co/go/tools/cmd/staticcheck@$(STATICCHECK_VERSION) ./...
+
+## vuln-check: look for known vulnerabilities in the code playship uses (downloads govulncheck the first time)
+vuln-check:
+	go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...
+
+## api-check: compare Google's API methods with the list playship knows
+api-check:
+	go run ./internal/tools/apimethods internal/tools/apimethods/methods.txt
+
+## api-methods: update that list
+api-methods:
+	go run ./internal/tools/apimethods -update internal/tools/apimethods/methods.txt
 
 ## fmt: format all Go files
 fmt:
@@ -43,7 +58,7 @@ docs:
 docs-check: docs
 	@git add --intent-to-add docs/ERRORS.md docs/surface.txt 2>/dev/null; git diff --exit-code -- docs/COMMANDS.md docs/ERRORS.md docs/surface.txt docs/STABILITY.md || (echo "docs/COMMANDS.md, docs/ERRORS.md, docs/surface.txt or docs/STABILITY.md is out of date; run 'make docs' and commit the result"; exit 1)
 
-## check: everything CI runs
+## check: everything CI runs on the code, except lint
 check: fmt-check vet tidy-check test docs-check
 
 ## live-check: read a real app on Google Play with the built binary (read-only; uses your profile)

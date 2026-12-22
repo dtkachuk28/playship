@@ -9,6 +9,8 @@ git push origin v0.8.0
 
 Then write the release notes on the release page. With the secrets below in place, the release also signs and notarizes the macOS binaries and pushes the cask to the tap; check both in the run's log. The "Release config" job in CI checks `.goreleaser.yaml` and builds a snapshot on every pull request, so a mistake in the config shows up before a tag is pushed.
 
+The release is built with the Go version on the `toolchain` line of `go.mod` and the GoReleaser version named in `release.yml` and `ci.yml`. Neither moves by itself. Before a release, raise the toolchain to the latest patch of its Go version, so that the binaries have Go's security fixes: `go get toolchain@go1.26.12`. The weekly "Upkeep" workflow fails when playship is affected by a known vulnerability, Go's own included. It also fails when Google changes the methods of its Play APIs. In that case, decide whether playship should follow, run `make api-methods` and commit the new list.
+
 After a stable release, check the published archives against `checksums.txt`. Test the default installer in a temporary directory and compare the reported version with the tag. Using the full path avoids picking up an older copy on `PATH`.
 
 ```sh
