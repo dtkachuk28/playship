@@ -275,7 +275,7 @@ var mcpTools = []toolSpec{
 	{Name: "releases_complete", Title: "Roll a release out to everyone", Mode: toolEdit, Command: []string{"releases", "complete"},
 		Desc: "Complete the track's staged rollout, or roll out a draft or halted release, to all users. This also ends a limit to countries.", Params: []toolParam{req(paramTrack), paramVersion}},
 	{Name: "listings_update", Title: "Update a store listing", Mode: toolEdit, Command: []string{"listings", "update"},
-		Desc: "Update fields of one language's store listing. Fields that are not passed keep their current value.",
+		Desc: "Update fields of one language's store listing. Fields that are not passed keep their current value. A language the app has no listing in is created, and then needs all of title, short_description and full_description.",
 		Params: []toolParam{req(paramLanguage),
 			str("title", "title", "App title."),
 			str("short_description", "short-description", "Short description."),

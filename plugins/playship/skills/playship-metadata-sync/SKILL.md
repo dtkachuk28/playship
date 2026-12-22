@@ -116,6 +116,8 @@ playship images upload --language en-US --type phoneScreenshots \
     --file shots/1.png --file shots/2.png --replace --dry-run
 ```
 
+To add a language this way (v0.28.1 or later; older versions answer "not found"), pass `--title`, `--short-description` and `--full-description` together.
+
 ## Guardrails
 
 - Listing changes are public once committed and may go through review. Always show the dry-run result and get the user's agreement before `--confirm` or `apply: true`.

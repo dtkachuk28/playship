@@ -933,7 +933,7 @@ playship details get [flags]
 
 ### playship details update
 
-Stability: [experimental](STABILITY.md).
+Stability: [stable](STABILITY.md).
 
 Update the given fields. Fields that are not passed keep their current value.
 
@@ -1572,7 +1572,7 @@ Image types: phoneScreenshots, sevenInchScreenshots, tenInchScreenshots, tvScree
 
 ### playship images delete
 
-Stability: [experimental](STABILITY.md).
+Stability: [stable](STABILITY.md).
 
 Delete one image, or all images of a type
 
@@ -1707,7 +1707,7 @@ To manage every language as files in your repository, see
 
 ### playship listings delete
 
-Stability: [experimental](STABILITY.md).
+Stability: [stable](STABILITY.md).
 
 Delete the store listing for one language
 
@@ -1757,7 +1757,10 @@ playship listings list [flags]
 
 Stability: [stable](STABILITY.md).
 
-Update the given fields of a store listing. Fields that are not passed keep their current value.
+Update the given fields of a store listing. Fields that are not passed
+keep their current value. If the app has no listing in that language yet,
+one is created; Google Play then wants a title, a short and a full
+description.
 
 ```
 playship listings update [flags]
@@ -4325,7 +4328,11 @@ playship testers get [flags]
 
 Stability: [experimental](STABILITY.md).
 
-Replace the track's tester groups with the given list. Omit --google-group to clear the list. A blank group is an error.
+Replace the track's tester groups with the given list. Omit --google-group
+to clear the list. A blank group is an error.
+
+The account needs the permission "Manage testing tracks and edit tester
+lists" in Play Console.
 
 ```
 playship testers update [flags]
@@ -4390,13 +4397,24 @@ playship tracks availability --track production
 
 ### playship tracks create
 
-Stability: [experimental](STABILITY.md).
+Stability: [stable](STABILITY.md).
 
 Create a custom closed testing track. Closed testing is the only track
 type the API can create.
 
+The name of a Wear OS or Android Automotive OS track starts with "wear:"
+or "automotive:" and needs the matching --form-factor. Turn the form
+factor on first, under Advanced settings in Play Console.
+
 ```
 playship tracks create [flags]
+```
+
+Examples:
+
+```bash
+playship tracks create --track qa-team --dry-run
+playship tracks create --track wear:qa-team --form-factor wear --confirm
 ```
 
 | Flag | Description |

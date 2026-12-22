@@ -112,7 +112,11 @@ in Play Console.`)
 	update := &cobra.Command{
 		Use:   "update",
 		Short: "Set the tester groups of a track",
-		Long:  "Replace the track's tester groups with the given list. Omit --google-group to clear the list. A blank group is an error.",
+		Long: `Replace the track's tester groups with the given list. Omit --google-group
+to clear the list. A blank group is an error.
+
+The account needs the permission "Manage testing tracks and edit tester
+lists" in Play Console.`,
 		Example: `  playship testers update --track internal \
       --google-group qa@example.com --google-group beta@example.com --confirm`,
 		Args: noArgs,

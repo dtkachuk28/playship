@@ -86,7 +86,13 @@ func newTracksCreateCmd(a *app) *cobra.Command {
 		Use:   "create",
 		Short: "Create a closed testing track",
 		Long: `Create a custom closed testing track. Closed testing is the only track
-type the API can create.`,
+type the API can create.
+
+The name of a Wear OS or Android Automotive OS track starts with "wear:"
+or "automotive:" and needs the matching --form-factor. Turn the form
+factor on first, under Advanced settings in Play Console.`,
+		Example: `  playship tracks create --track qa-team --dry-run
+  playship tracks create --track wear:qa-team --form-factor wear --confirm`,
 		Args: noArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if err := requireTrack(track); err != nil {
@@ -97,6 +103,14 @@ type the API can create.`,
 			case "DEFAULT", "WEAR", "AUTOMOTIVE":
 			default:
 				return usagef("invalid --form-factor %q (want default, wear or automotive)", formFactor)
+			}
+			for _, name := range []string{"wear", "automotive"} {
+				prefixed := strings.HasPrefix(track, name+":")
+				if wanted := ff == strings.ToUpper(name); wanted && !prefixed {
+					return usagef("the name of a track with --form-factor %s starts with %q, e.g. --track %s:%s", name, name+":", name, track)
+				} else if prefixed && !wanted {
+					return usagef("track %q needs --form-factor %s", track, name)
+				}
 			}
 			raw, err := a.withEdit(cmd.Context(), flags, func(ctx context.Context, c *play.Client, pkg, editID string) (json.RawMessage, error) {
 				body := play.Object{"track": track, "formFactor": ff, "type": "CLOSED_TESTING"}
