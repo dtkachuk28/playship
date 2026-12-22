@@ -72,6 +72,7 @@ Options worth knowing:
 | Flag | Use |
 | --- | --- |
 | `--rollout 0.1` | Staged rollout; a fraction greater than 0 and less than 1. Implies status `inProgress`. Not allowed for the first release on a track: Google Play requires that one to go to everyone, and playship refuses it before uploading. |
+| `--country NZ,AU` | Limit a staged rollout to these countries. Only with `--rollout`, on the production track. More can be added later, but none removed. `--rest-of-world` includes the countries Play Console groups under that name. |
 | `--status draft` | Upload and prepare, but serve to nobody. |
 | `--notes "lang=text"` | Release notes, repeatable per language. |
 | `--notes-dir DIR` | Notes from files; see `playship-release-notes`. |

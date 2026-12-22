@@ -61,6 +61,9 @@ Every command below needs `--dry-run` first, then `--confirm` once the user agre
 # Widen a staged rollout from its current fraction to 50%
 playship releases rollout --track production --fraction 0.5 --dry-run
 
+# Add countries to a rollout that is limited to some
+playship releases rollout --track production --add-country GB,IE --dry-run
+
 # Stop serving a release to new users
 playship releases halt --track production --dry-run
 
@@ -76,6 +79,8 @@ playship releases complete --track production --dry-run
 - **The first release on a track cannot be staged.** Google Play requires a track's first release to go to everyone, so `releases create`, `publish` or `promote` with `--rollout` onto a track with no releases is refused (playship checks before uploading). Check with `tracks list`; on an empty track, release to 100% first and stage later releases.
 - Each command acts on the track's in-progress (or halted) release. If a track has more than one candidate, select one with `--version-code`.
 - `complete` also rolls out a draft or a halted release selected with `--version-code`.
+- **A rollout can be limited to countries**, in the production track only: `--country NZ,AU` with `--rollout` on `publish`, `releases create` or `releases promote`. `tracks list --output table` shows the countries of a release. A country can be added later but never removed, so confirm the list with the user first. A rollout without a limit cannot be given one with `--add-country`.
+- **`complete` ends a limit to countries.** The release goes to every country the track is available in. If the rollout is limited, say so and get agreement to that before running it.
 
 ## Promote between tracks
 
@@ -119,7 +124,7 @@ playship app-recovery deploy --recovery-id <id> --confirm
 
 ## Guardrails
 
-- Never change a production rollout without the user agreeing to the exact new state (fraction, halt, or complete).
+- Never change a production rollout without the user agreeing to the exact new state (fraction, countries, halt, or complete).
 - Report the state before and after every change, from the command output, not from memory.
 - A permission error on production changes means the service account lacks "Release to production" in Play Console. Tell the user; do not look for another route.
 - Changes go live when the edit commits, but Google Play can take time to serve them. Do not conclude a change failed because a device has not updated yet.

@@ -194,6 +194,22 @@ var KnownErrors = []KnownError{
 		Source:  sourceLive,
 	},
 	{
+		Title:   "Rollout limited to a country the app is not in",
+		Match:   []string{"cannot target countries not targeted by app"},
+		Example: "Staged rollout cannot target countries not targeted by app: ZZ.",
+		Cause:   "The rollout is limited to a country in which the app is not available, or the code is not a country.",
+		Fix:     "`playship tracks availability --track production` lists the countries you can use. To make the app available in another one, change its countries in Play Console.",
+		Source:  sourceLive,
+	},
+	{
+		Title:   "Country limit outside a staged production rollout",
+		Match:   []string{"country targeting is only supported"},
+		Example: "Country targeting is only supported for staged releases.",
+		Cause:   "Only a staged rollout on the production track can be limited to countries, not a draft or a completed release, and not one on a testing track.",
+		Fix:     "Use --country together with --rollout and --track production, or leave --country out. The countries of a testing track are set in Play Console.",
+		Source:  sourceLive,
+	},
+	{
 		Title:   "Staged rollout without a fraction",
 		Match:   []string{"in_progress release must have fraction", "halted release must have fraction"},
 		Example: "IN_PROGRESS release must have fraction",

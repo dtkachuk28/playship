@@ -470,6 +470,7 @@ stable publish
   --apk stringArray
   --changes-not-sent-for-review bool
   --confirm bool
+  --country stringArray
   --device-tier-config string
   --dry-run bool
   --edit string
@@ -480,6 +481,7 @@ stable publish
   --notes stringArray
   --notes-dir string
   --priority int
+  --rest-of-world bool
   --retain-version-code stringArray
   --rollout float64
   --status string
@@ -587,6 +589,7 @@ stable releases complete
 stable releases create
   --changes-not-sent-for-review bool
   --confirm bool
+  --country stringArray
   --dry-run bool
   --edit string
   --error-if-in-review bool
@@ -594,6 +597,7 @@ stable releases create
   --notes stringArray
   --notes-dir string
   --priority int
+  --rest-of-world bool
   --rollout float64
   --status string
   --track string
@@ -622,6 +626,7 @@ stable releases next-version-code
 stable releases promote
   --changes-not-sent-for-review bool
   --confirm bool
+  --country stringArray
   --dry-run bool
   --edit string
   --error-if-in-review bool
@@ -630,6 +635,7 @@ stable releases promote
   --notes stringArray
   --notes-dir string
   --priority int
+  --rest-of-world bool
   --rollout float64
   --status string
   --to string
@@ -646,6 +652,8 @@ stable releases resume
   --version-code string
 
 stable releases rollout
+  --add-country stringArray
+  --add-rest-of-world bool
   --changes-not-sent-for-review bool
   --confirm bool
   --dry-run bool
@@ -1142,12 +1150,14 @@ tool-stable products_list
 tool-stable publish
   aab array
   apk array
+  countries array
   mapping array
   name string
   native_symbols array
   notes array
   notes_dir string
   priority integer
+  rest_of_world boolean
   retain_version_codes array
   rollout number
   status string
@@ -1158,8 +1168,10 @@ tool-stable releases_complete
   version_code string
 
 tool-stable releases_create
+  countries array
   name string
   notes array
+  rest_of_world boolean
   rollout number
   status string
   track string required
@@ -1178,10 +1190,12 @@ tool-stable releases_lint_notes
 tool-stable releases_next_version_code
 
 tool-stable releases_promote
+  countries array
   from string required
   name string
   notes array
   priority integer
+  rest_of_world boolean
   rollout number
   status string
   to string required
@@ -1193,7 +1207,9 @@ tool-stable releases_resume
   version_code string
 
 tool-stable releases_rollout
-  fraction number required
+  add_countries array
+  add_rest_of_world boolean
+  fraction number
   track string required
   version_code string
 

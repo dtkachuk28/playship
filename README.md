@@ -117,6 +117,8 @@ Track names come from your app, so run `playship tracks list` to see them. The e
 | Upload as a draft to finish in Play Console | `playship publish --aab app.aab --track production --status draft --confirm` |
 | Promote a tested build | `playship releases promote --from internal --to production --rollout 0.05 --confirm` |
 | Widen a staged rollout | `playship releases rollout --track production --fraction 0.5 --confirm` |
+| Start a rollout in some countries only | `playship releases promote --from internal --to production --rollout 0.2 --country NZ,AU --confirm` |
+| Add countries to that rollout | `playship releases rollout --track production --add-country GB,IE --confirm` |
 | Halt, resume or finish a rollout | `playship releases halt` / `resume` / `complete --track production --confirm` |
 | See which countries a track is available in | `playship tracks availability --track production` |
 | See whether a release is in review | `playship releases status --track production` |
@@ -156,6 +158,8 @@ Track names come from your app, so run `playship tracks list` to see them. The e
 | Call any other API method | `playship api GET applications/{package}/subscriptions` |
 
 Use `--rollout` only for a fraction greater than 0 and less than 1, on a track that already has a release. To prepare a draft, omit `--rollout` and pass `--status draft`. **Avoid `--rollout 0` on older builds** such as v0.13.0, which can treat zero as a full release.
+
+`--country` works only with `--rollout` on the production track, which is where Google Play allows it. Countries can be added to a rollout but not removed, and `playship releases complete` ends the limit: the release then goes to every country the track is available in.
 
 The full reference is in [docs/COMMANDS.md](docs/COMMANDS.md), generated from the built-in help. `playship <command> --help` is always current.
 
