@@ -104,3 +104,13 @@ Use a service account made for this, with read access only: in Play Console, "Vi
 - It never runs for pull requests, so code from a pull request does not run with the credentials.
 
 A separate account matters for one more reason: Google Play keeps one open edit per account and app, and most reads open a short-lived edit. A check that shared an account with a person or a release job could invalidate an edit they have open.
+
+## Mac jobs in CI
+
+GitHub is often short of Mac runners. A job that never gets one is cancelled after about 15 minutes with no steps run, and "Test (macos-latest)" is required to merge. Start the cancelled jobs again; nothing is wrong with the change:
+
+```bash
+gh run rerun <run-id> --failed --repo dtkachuk28/playship
+```
+
+A pull request that only changes documentation, `server.json`, `LICENSE` or an issue form skips the Mac jobs, which GitHub counts as a pass. `scripts/docs-only.sh` holds the list. Everything else runs them, and so does every push to `main`, so `main` can show a failed run for this reason alone.
