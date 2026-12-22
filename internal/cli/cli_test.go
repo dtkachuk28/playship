@@ -309,6 +309,8 @@ func TestMutationsNeedConfirmation(t *testing.T) {
 		{"edits", "commit", "--edit", "e1"},
 		{"reviews", "reply", "--review-id", "r1", "--text", "Thanks"},
 		{"orders", "refund", "--order-id", "GPA.1"},
+		{"external-transactions", "create", "--transaction-id", "t1", "--pre-tax-amount", "1", "--tax-amount", "0", "--currency", "USD", "--region", "US", "--transaction-time", "2026-12-20T15:04:05Z", "--token", "tok"},
+		{"external-transactions", "refund", "--transaction-id", "t1", "--full", "--refund-time", "2026-12-21T09:30:00Z"},
 		{"purchases", "subscriptions", "revoke", "--token", "tok", "--refund", "full"},
 		{"purchases", "subscriptions", "acknowledge", "--product-id", "premium", "--token", "tok"},
 		{"purchases", "subscriptions", "defer", "--token", "tok", "--by", "7d", "--etag", "e1"},

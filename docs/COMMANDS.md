@@ -63,6 +63,10 @@ Every command also documents itself: `playship <command> --help`.
   - [`playship expansion-files get`](#playship-expansion-files-get): Show an APK's expansion file
   - [`playship expansion-files reference`](#playship-expansion-files-reference): Use another APK's expansion file
   - [`playship expansion-files upload`](#playship-expansion-files-upload): Upload an expansion file to an APK
+- [`playship external-transactions`](#playship-external-transactions): Report payments made outside Google Play's billing system
+  - [`playship external-transactions create`](#playship-external-transactions-create): Report a payment made outside Google Play's billing system
+  - [`playship external-transactions get`](#playship-external-transactions-get): Show a reported external transaction
+  - [`playship external-transactions refund`](#playship-external-transactions-refund): Report a refund of an external transaction
 - [`playship generated-apks`](#playship-generated-apks): List and download the APKs Google Play generated from a bundle
   - [`playship generated-apks download`](#playship-generated-apks-download): Download one APK generated from an app bundle
   - [`playship generated-apks list`](#playship-generated-apks-list): List the APKs generated from an app bundle
@@ -1185,6 +1189,143 @@ playship expansion-files upload --version-code 42 --type patch --file patch.obb 
 | `--file string` | path to the .obb file |
 | `--type string` | expansion file type: main or patch |
 | `--version-code int` | version code of the APK |
+
+### playship external-transactions
+
+Report payments that customers made outside Google Play's billing system
+(alternative billing, user choice billing, external offers), look them up,
+and report refunds of them.
+
+Google charges its service fee on what is reported. There is no dry run,
+and a report cannot be edited or deleted, only refunded. Google asks for a
+report within 24 hours of the payment. An app's backend normally sends
+them; use these commands for one that it missed, or to try out the setup.
+Payments started by a licence tester are marked as tests, and Google does
+not charge for them.
+
+The app has to be enrolled in one of Google's programs for this, and the
+account needs "Manage orders and subscriptions" in Play Console.
+
+### playship external-transactions create
+
+Stability: [experimental](STABILITY.md).
+
+Report one payment to Google Play. Google charges its service fee on it,
+and the report cannot be edited or deleted afterwards, only refunded.
+Requires --confirm.
+
+--transaction-id is an ID of your own, unique among all of the app's
+external transactions. Do not put personal details in it.
+
+A one-time payment and the first payment of a subscription need the token
+that the Play Billing Library gave the app before the customer left it.
+Later payments of the subscription name the first one with
+--initial-transaction-id instead.
+
+For anything the flags do not cover, such as external offers, app
+downloads, other recurring products or partner programs, use --file with
+an ExternalTransaction as JSON:
+https://developers.google.com/android-publisher/api-ref/rest/v3/externaltransactions
+
+```
+playship external-transactions create [flags]
+```
+
+Examples:
+
+```bash
+# A one-time payment of $4.99 plus $0.45 tax
+playship external-transactions create --transaction-id order-1001 \
+    --pre-tax-amount 4.99 --tax-amount 0.45 --currency USD --region US \
+    --transaction-time 2026-12-20T15:04:05Z --token-file token.txt --confirm
+
+# The next month of a subscription
+playship external-transactions create --transaction-id sub-7-month-2 \
+    --initial-transaction-id sub-7 --subscription recurring \
+    --pre-tax-amount 9.99 --tax-amount 0 --currency USD --region US \
+    --transaction-time 2026-12-20T15:04:05Z --confirm
+
+# From a file
+playship external-transactions create --transaction-id order-1002 --file payment.json --confirm
+```
+
+| Flag | Description |
+| --- | --- |
+| `--administrative-area string` | the customer's state or territory, e.g. KERALA; needed for India only |
+| `--confirm` | send the report |
+| `--currency string` | three-letter currency code of both amounts, e.g. USD |
+| `--file string` | JSON file with an ExternalTransaction, or - for standard input, instead of the flags above |
+| `--initial-transaction-id string` | for a later payment of a subscription: the ID its first payment was reported with |
+| `--pre-tax-amount string` | what the customer paid before tax, as a decimal, e.g. 4.99; 0 for the start of a free trial |
+| `--region string` | the customer's country for tax, as a two-letter code, e.g. US |
+| `--subscription string` | the payment is for a subscription: recurring or prepaid (default: a one-time payment) |
+| `--tax-amount string` | the tax on it, as a decimal; 0 if there was none |
+| `--token string` | external transaction token from the Play Billing Library; needed except for a later payment of a subscription |
+| `--token-file string` | read that token from this file, or from standard input with - |
+| `--transaction-id string` | your own ID for the payment: 1 to 63 letters, digits, hyphens or underscores |
+| `--transaction-time string` | when the payment was completed, e.g. 2026-12-20T15:04:05Z |
+
+### playship external-transactions get
+
+Stability: [experimental](STABILITY.md).
+
+Show an external transaction that was reported to Google Play: the amounts
+as reported and after refunds, its state, and whether it is a test.
+
+A transaction is TRANSACTION_REPORTED until it is refunded in full, and
+then TRANSACTION_CANCELED.
+
+```
+playship external-transactions get [flags]
+```
+
+Examples:
+
+```bash
+playship external-transactions get --transaction-id order-1001
+```
+
+| Flag | Description |
+| --- | --- |
+| `--transaction-id string` | ID the transaction was reported with |
+
+### playship external-transactions refund
+
+Stability: [experimental](STABILITY.md).
+
+Tell Google Play that a payment reported earlier was refunded, in full or
+in part. This does not send the customer any money: do that where they
+paid. It cannot be undone. Requires --confirm.
+
+--full refunds whatever is left of the payment. --pre-tax-amount refunds
+part of it and needs a --refund-id of your own, different for each partial
+refund of the payment; Google Play refuses an ID that was used before, so
+the same refund is not counted twice.
+
+Each payment of a subscription is refunded on its own.
+
+```
+playship external-transactions refund [flags]
+```
+
+Examples:
+
+```bash
+playship external-transactions refund --transaction-id order-1001 --full \
+    --refund-time 2026-12-21T09:30:00Z --confirm
+playship external-transactions refund --transaction-id order-1001 --pre-tax-amount 1.50 --currency USD \
+    --refund-id order-1001-r1 --refund-time 2026-12-21T09:30:00Z --confirm
+```
+
+| Flag | Description |
+| --- | --- |
+| `--confirm` | send the refund |
+| `--currency string` | three-letter currency code of the amount |
+| `--full` | refund all that is left of the payment |
+| `--pre-tax-amount string` | refund this much, before tax, as a decimal, e.g. 1.50 |
+| `--refund-id string` | your own ID for a partial refund, unique for this payment |
+| `--refund-time string` | when the payment was refunded, e.g. 2026-12-21T09:30:00Z |
+| `--transaction-id string` | ID the payment was reported with |
 
 ### playship generated-apks
 

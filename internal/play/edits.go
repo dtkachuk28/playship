@@ -86,16 +86,22 @@ func (c *Client) CommitEdit(ctx context.Context, pkg, editID string, opts Commit
 		q.Set("changesInReviewBehavior", opts.ChangesInReviewBehavior)
 	}
 	raw, err := c.Do(ctx, http.MethodPost, EditPath(pkg, editID)+":commit", q, nil)
+	if OutcomeUnknown(err) {
+		return nil, &CommitUnknownError{EditID: editID, Err: err}
+	}
+	return raw, err
+}
+
+// OutcomeUnknown reports whether err leaves open what a change did: the
+// request was sent, but the answer was lost, came too late or was a server
+// error. It is false for a change that was refused or never sent.
+func OutcomeUnknown(err error) bool {
 	var (
 		lost   *exchangeError
 		apiErr *APIError
 	)
 	if errors.As(err, &apiErr) {
-		if apiErr.StatusCode < http.StatusInternalServerError {
-			return nil, err // refused
-		}
-	} else if !errors.As(err, &lost) {
-		return raw, err // applied, or never sent
+		return apiErr.StatusCode >= http.StatusInternalServerError
 	}
-	return nil, &CommitUnknownError{EditID: editID, Err: err}
+	return errors.As(err, &lost)
 }

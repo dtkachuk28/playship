@@ -220,6 +220,33 @@ experimental expansion-files upload
   --type string = main
   --version-code int
 
+experimental external-transactions create
+  --administrative-area string
+  --confirm bool
+  --currency string
+  --file string
+  --initial-transaction-id string
+  --pre-tax-amount string
+  --region string
+  --subscription string
+  --tax-amount string
+  --token string
+  --token-file string
+  --transaction-id string
+  --transaction-time string
+
+experimental external-transactions get
+  --transaction-id string
+
+experimental external-transactions refund
+  --confirm bool
+  --currency string
+  --full bool
+  --pre-tax-amount string
+  --refund-id string
+  --refund-time string
+  --transaction-id string
+
 experimental generated-apks download
   --download-id string
   --out string
