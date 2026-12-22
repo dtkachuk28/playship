@@ -707,7 +707,7 @@ type editFunc func(ctx context.Context, c *play.Client, pkg, editID string) (jso
 //   - --dry-run: a temporary edit is opened, validated and deleted.
 //   - --confirm: a temporary edit is opened and committed.
 //
-// If fn fails, a temporary edit is deleted.
+// If fn fails or the commit is refused, a temporary edit is deleted.
 func (a *app) withEdit(ctx context.Context, f *editFlags, fn editFunc) (json.RawMessage, error) {
 	if err := a.checkEdit(f); err != nil {
 		return nil, err
@@ -754,7 +754,11 @@ func (a *app) withEdit(ctx context.Context, f *editFlags, fn editFunc) (json.Raw
 		a.notef("Dry run: Google Play accepted the change; nothing was applied.")
 	default:
 		if _, err := c.CommitEdit(ctx, pkg, editID, f.commitOptions()); err != nil {
-			discard()
+			// Leave the edit alone if the commit may still be under way.
+			var unknown *play.CommitUnknownError
+			if !errors.As(err, &unknown) {
+				discard()
+			}
 			return nil, err
 		}
 		a.notef("Committed edit %s.", editID)

@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 )
 
 const (
@@ -75,13 +76,21 @@ func (c *Client) uploadSimple(ctx context.Context, path string, query url.Values
 			progress(size, size)
 			return body, nil
 		}
+		// A dropped connection is not retried here, unlike a refusal: the
+		// file may have been stored, and a second copy of an image would
+		// be added next to the first.
+		after := retryAfter(resp.Header.Get("Retry-After"), time.Now())
 		if retryableStatus(status) && attempt < maxRetries {
-			if err := c.sleep(ctx, backoff(attempt)); err != nil {
-				return nil, err
+			if delay, ok := retryDelay(attempt, after); ok {
+				if err := c.sleep(ctx, delay); err != nil {
+					return nil, err
+				}
+				continue
 			}
-			continue
 		}
-		return nil, newAPIError(http.MethodPost, path, status, body)
+		apiErr := newAPIError(http.MethodPost, path, status, body)
+		apiErr.RetryAfter = after
+		return nil, apiErr
 	}
 }
 
@@ -175,6 +184,13 @@ func (c *Client) startSession(ctx context.Context, path string, query url.Values
 		req.Header.Set("X-Upload-Content-Type", contentType)
 		req.Header.Set("X-Upload-Content-Length", strconv.FormatInt(size, 10))
 		status, header, body, err := c.sendUpload(req)
+		// Asking again is safe: a session that is never used stores nothing.
+		if connectionDropped(err) && attempt < maxRetries {
+			if err := c.sleep(ctx, backoff(attempt)); err != nil {
+				return "", err
+			}
+			continue
+		}
 		if err != nil {
 			return "", err
 		}
@@ -185,13 +201,18 @@ func (c *Client) startSession(ctx context.Context, path string, query url.Values
 			}
 			return loc, nil
 		}
+		after := retryAfter(header.Get("Retry-After"), time.Now())
 		if retryableStatus(status) && attempt < maxRetries {
-			if err := c.sleep(ctx, backoff(attempt)); err != nil {
-				return "", err
+			if delay, ok := retryDelay(attempt, after); ok {
+				if err := c.sleep(ctx, delay); err != nil {
+					return "", err
+				}
+				continue
 			}
-			continue
 		}
-		return "", newAPIError(http.MethodPost, path, status, body)
+		apiErr := newAPIError(http.MethodPost, path, status, body)
+		apiErr.RetryAfter = after
+		return "", apiErr
 	}
 }
 
@@ -224,10 +245,9 @@ func (c *Client) sendUpload(req *http.Request) (int, http.Header, []byte, error)
 	}
 	ctx, cancel := context.WithTimeout(req.Context(), uploadTimeout)
 	defer cancel()
-	resp, err := c.HTTP.Do(req.WithContext(ctx))
+	resp, err := c.roundTrip(req.WithContext(ctx))
 	if err != nil {
-		c.debugf("%s %s -> error: %v", req.Method, RedactPath(req.URL.Path), unwrapURLError(err))
-		return 0, nil, nil, unwrapURLError(err)
+		return 0, nil, nil, err
 	}
 	defer resp.Body.Close()
 	body, err := io.ReadAll(resp.Body)

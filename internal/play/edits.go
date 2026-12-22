@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 )
@@ -60,7 +61,22 @@ type CommitOptions struct {
 	ChangesInReviewBehavior string
 }
 
-// CommitEdit publishes an edit's changes.
+// CommitUnknownError is a commit that was sent without a clear answer coming
+// back: the connection was lost, the request was cancelled or timed out, or
+// the server failed. The changes may be live or in review.
+type CommitUnknownError struct {
+	EditID string
+	Err    error
+}
+
+func (e *CommitUnknownError) Error() string {
+	return fmt.Sprintf("%v. The commit of edit %s was sent, so Google Play may have applied the changes. Check the app before running the command again, for example with `playship tracks list`", e.Err, e.EditID)
+}
+
+func (e *CommitUnknownError) Unwrap() error { return e.Err }
+
+// CommitEdit publishes an edit's changes. A *CommitUnknownError means they
+// may have been applied.
 func (c *Client) CommitEdit(ctx context.Context, pkg, editID string, opts CommitOptions) (json.RawMessage, error) {
 	q := url.Values{}
 	if opts.ChangesNotSentForReview {
@@ -69,5 +85,17 @@ func (c *Client) CommitEdit(ctx context.Context, pkg, editID string, opts Commit
 	if opts.ChangesInReviewBehavior != "" {
 		q.Set("changesInReviewBehavior", opts.ChangesInReviewBehavior)
 	}
-	return c.Do(ctx, http.MethodPost, EditPath(pkg, editID)+":commit", q, nil)
+	raw, err := c.Do(ctx, http.MethodPost, EditPath(pkg, editID)+":commit", q, nil)
+	var (
+		lost   *exchangeError
+		apiErr *APIError
+	)
+	if errors.As(err, &apiErr) {
+		if apiErr.StatusCode < http.StatusInternalServerError {
+			return nil, err // refused
+		}
+	} else if !errors.As(err, &lost) {
+		return raw, err // applied, or never sent
+	}
+	return nil, &CommitUnknownError{EditID: editID, Err: err}
 }

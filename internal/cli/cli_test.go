@@ -1901,3 +1901,29 @@ func TestUploadProgressFollowsStderr(t *testing.T) {
 		}
 	}
 }
+
+// A commit whose answer is lost may have been applied, so the error says so
+// and the edit is not deleted behind Google Play's back.
+func TestCommitWithoutAnAnswerSaysItMayBeLive(t *testing.T) {
+	const listing = "PATCH " + editPath + "/listings/en-US"
+	args := []string{"listings", "update", "--language", "en-US", "--title", "New", "--confirm"}
+
+	f, srv := newFakePlay(t)
+	f.on(listing, 200, `{"language":"en-US"}`)
+	f.on("POST "+editPath+":commit", 503, `{"error":{"code":503,"message":"The service is unavailable.","status":"UNAVAILABLE"}}`)
+	res := run(t, srv, args...)
+	if res.code != ExitAPI || !strings.Contains(res.stderr, "may have applied the changes") {
+		t.Errorf("exit = %d, stderr = %s", res.code, res.stderr)
+	}
+	f.assertCalls("POST "+appPrefix+"/edits", listing, "POST "+editPath+":commit")
+
+	// A refused commit applied nothing: the edit is deleted as before.
+	f, srv = newFakePlay(t)
+	f.on(listing, 200, `{"language":"en-US"}`)
+	f.on("POST "+editPath+":commit", 400, `{"error":{"code":400,"message":"Invalid value","status":"INVALID_ARGUMENT"}}`)
+	res = run(t, srv, args...)
+	if res.code != ExitAPI || strings.Contains(res.stderr, "may have applied") {
+		t.Errorf("exit = %d, stderr = %s", res.code, res.stderr)
+	}
+	f.assertCalls("POST "+appPrefix+"/edits", listing, "POST "+editPath+":commit", "DELETE "+editPath)
+}
