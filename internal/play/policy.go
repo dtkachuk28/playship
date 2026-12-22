@@ -3,6 +3,7 @@ package play
 import (
 	"fmt"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strings"
 )
@@ -88,20 +89,57 @@ var (
 	editRoot = regexp.MustCompile(`^` + regexp.QuoteMeta(APIPrefix) + `/applications/[^/]+/edits$`)
 	// editItem matches one edit and anything inside it.
 	editItem = regexp.MustCompile(`^` + regexp.QuoteMeta(APIPrefix) + `/applications/[^/]+/edits/[^/:]+`)
+	// productionTrack matches the production track inside an edit,
+	// including a form factor's, such as wear:production.
+	productionTrack = regexp.MustCompile(`^` + regexp.QuoteMeta(APIPrefix) + `/applications/[^/]+/edits/[^/:]+/tracks/(?:[^/]+:)?production$`)
 	// metricQuery matches a vitals metric set's query method. The
 	// Reporting API has no method that changes anything; its queries are
 	// POSTs only because they carry a body.
-	// productionTrack matches the production track inside an edit,
-	// including a form factor's, such as wear:production.
-	productionTrack = regexp.MustCompile(`^` + regexp.QuoteMeta(APIPrefix) + `/applications/[^/]+/edits/[^/:]+/tracks/(?:[^/]+(?::|%3[Aa]))?production$`)
-	metricQuery     = regexp.MustCompile(`^` + regexp.QuoteMeta(ReportingPrefix) + `/apps/[^/]+/[A-Za-z]+MetricSet:query$`)
+	metricQuery = regexp.MustCompile(`^` + regexp.QuoteMeta(ReportingPrefix) + `/apps/[^/]+/[A-Za-z]+MetricSet:query$`)
 )
+
+// readings returns the ways a server may read a request path: as written,
+// and with its percent-encoding decoded. A rule has to hold for both, so
+// that edits/e1%3Acommit is not mistaken for an edit with an odd name.
+//
+// ok is false for a path that has no single clear reading: one with a
+// fragment or a query, which are cut off or split before sending, or with
+// empty, "." or ".." segments, which a server may collapse. No path that
+// playship builds itself looks like that.
+func readings(path string) (forms []string, ok bool) {
+	decoded, err := url.PathUnescape(path)
+	if err != nil || strings.ContainsAny(path, "?#") {
+		return nil, false
+	}
+	for _, seg := range strings.Split(strings.TrimPrefix(decoded, "/"), "/") {
+		if seg == "" || seg == "." || seg == ".." {
+			return nil, false
+		}
+	}
+	return []string{path, decoded}, true
+}
 
 // ChangesNothing reports whether a request leaves the app as it is on
 // Google Play: a read-only POST, or opening, validating or deleting an edit.
 // Opening an edit only invalidates another open edit, which is not live.
 func ChangesNothing(method, path string) bool {
-	if method == http.MethodGet || IsReadOnlyPost(method, path) {
+	if method == http.MethodGet {
+		return true
+	}
+	forms, ok := readings(path)
+	if !ok {
+		return false
+	}
+	for _, form := range forms {
+		if !changesNothing(method, form) {
+			return false
+		}
+	}
+	return true
+}
+
+func changesNothing(method, path string) bool {
+	if IsReadOnlyPost(method, path) {
 		return true
 	}
 	if method == http.MethodPost && editRoot.MatchString(path) {
@@ -141,6 +179,19 @@ func (p Policy) Check(method, path string) error {
 	if p.rank() == 0 || method == http.MethodGet {
 		return nil
 	}
+	forms, ok := readings(path)
+	if !ok {
+		return &PolicyError{Policy: p, Action: fmt.Sprintf("the path %s has more than one reading, so what it changes is not clear", RedactPath(path))}
+	}
+	for _, form := range forms {
+		if err := p.check(method, form); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (p Policy) check(method, path string) error {
 	if p == PolicyNoProduction {
 		if productionTrack.MatchString(path) {
 			return &PolicyError{Policy: p, Action: "changing the production track would reach production users"}
