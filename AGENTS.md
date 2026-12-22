@@ -37,6 +37,7 @@ A clone may have the hooks in `.githooks` enabled (`make hooks`): pre-commit che
 | `internal/play/policy.go` | Read-only and dry-run policies, enforced on every request |
 | `internal/auth`, `internal/config` | Credential resolution, profiles |
 | `internal/keychain` | System keychain storage; tests use `keychain.NewMemory()` |
+| `internal/build` | Offline reader and checks for `.aab` and `.apk` files; Google Play's limits are at the top of `check.go` |
 | `internal/metadata` | Listing and release-notes file layout |
 
 ## Rules

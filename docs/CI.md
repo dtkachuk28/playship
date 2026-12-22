@@ -64,6 +64,17 @@ curl -fsSL https://raw.githubusercontent.com/dtkachuk28/playship/main/install.sh
         run: playship publish --aab app-release.aab --track production --dry-run
 ```
 
+## Checking the build
+
+In v0.28.0 and later, `builds lint` reads the bundle on the runner and reports problems before anything is uploaded: a debuggable build, the wrong application ID or key, a target API level that is too low, or native libraries without 16 KB page support. It needs no credentials, so it can also run on pull requests from forks.
+
+```yaml
+      - name: Check the build
+        run: playship builds lint --aab app-release.aab --package com.example.app --github-annotations
+```
+
+Exit code 9 means it found errors. Add `--strict` to fail on warnings as well. The [README](../README.md#check-a-build-offline) lists every check.
+
 ## Checking release notes
 
 In v0.20.0 and later, run `releases lint-notes` before uploading a build. Give it the same `--notes-dir` and inline `--notes` arguments as `publish`. The check runs locally without a build, Play credentials or an open edit.

@@ -112,6 +112,7 @@ Track names come from your app, so run `playship tracks list` to see them. The e
 
 | Task | Command |
 | --- | --- |
+| [Check a build offline](#check-a-build-offline) before uploading it (v0.28.0 and later) | `playship builds lint --aab app.aab` |
 | Upload a build and release it | `playship publish --aab app.aab --track production --rollout 0.1 --confirm` |
 | Release several builds at once, keeping one from an earlier release | `playship publish --apk phone.apk --apk tablet.apk --retain-version-code 30 --track production --confirm` |
 | Upload as a draft to finish in Play Console | `playship publish --aab app.aab --track production --status draft --confirm` |
@@ -163,6 +164,31 @@ Use `--rollout` only for a fraction greater than 0 and less than 1, on a track t
 `--country` works only with `--rollout` on the production track, which is where Google Play allows it. Countries can be added to a rollout but not removed, and `playship releases complete` ends the limit: the release then goes to every country the track is available in.
 
 The full reference is in [docs/COMMANDS.md](docs/COMMANDS.md), generated from the built-in help. `playship <command> --help` is always current.
+
+### Check a build offline
+
+In v0.28.0 and later, find out what is wrong with a build before you upload it. The check reads the `.aab` or `.apk` itself. It needs no Play account, network connection or Android SDK.
+
+```bash
+playship builds lint --aab app-release.aab --package com.example.app
+```
+
+It shows the application ID, version, API levels, native code and signing certificate, then what it found:
+
+| Finding | Severity |
+| --- | --- |
+| Another application ID than the package in use, or one Google Play cannot accept | Error |
+| A missing version code, or one above 2100000000 | Error |
+| A debuggable or `testOnly` build | Error |
+| A target API level below [Google Play's requirement](https://developer.android.com/google/play/requirements/target-sdk) for phones, Wear OS, Android TV, Automotive OS or Android XR | Error |
+| No signature, the debug key, or another certificate than `--certificate-sha256` | Error |
+| 32-bit native libraries without [64-bit ones](https://developer.android.com/google/play/requirements/64-bit) | Error; a warning for an APK, since another APK in the release may have them |
+| Native libraries that do not support [16 KB memory pages](https://developer.android.com/guide/practices/page-sizes), which updates need from 1 February 2027 | Warning |
+| A certificate that ends before 23 October 2033 | Warning; an error for an APK |
+
+`--strict` fails on warnings too, and `--github-annotations` shows the findings on the workflow run. Google changes its requirements about once a year. If your copy of `playship` is older than a change, or your app is private and exempt, set the level yourself with `--min-target-sdk`.
+
+A clean report is not a promise. The check does not verify the signature, and only Google Play knows which version codes are used and which key it expects. `playship publish --dry-run` asks it.
 
 ### Check release notes offline
 
@@ -358,7 +384,7 @@ In v0.15.1 and later, `--fail-above` checks the first metric across every page. 
   | 6 | Refused by the policy in force (`PLAYSHIP_POLICY` or the profile) |
   | 7 | A vitals metric was above its limit (`--fail-above`, or a `releases watch` limit) |
   | 8 | [`metadata diff --check`](docs/CI.md#checking-store-listings) found differences |
-  | 9 | [`metadata lint`](#check-store-listings-offline) or [`releases lint-notes`](#check-release-notes-offline) found errors or, with `--strict`, warnings |
+  | 9 | [`builds lint`](#check-a-build-offline), [`metadata lint`](#check-store-listings-offline) or [`releases lint-notes`](#check-release-notes-offline) found errors or, with `--strict`, warnings |
 
 ```bash
 # Version codes on the production track
