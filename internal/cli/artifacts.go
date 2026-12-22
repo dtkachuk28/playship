@@ -103,12 +103,12 @@ func (a *app) uploadFile(ctx context.Context, c *play.Client, apiPath string, qu
 	return a.upload(ctx, c, apiPath, query, contentType, filepath.Base(f.Name()), f, f.size)
 }
 
-// upload sends size bytes from r, showing progress on a terminal. name is
+// upload sends size bytes from r, showing progress if stderr is a terminal. name is
 // what the progress note calls it.
 func (a *app) upload(ctx context.Context, c *play.Client, apiPath string, query url.Values, contentType, name string, r io.ReaderAt, size int64) (json.RawMessage, error) {
 	a.notef("Uploading %s (%s)...", name, humanSize(size))
 	var progress play.ProgressFunc
-	if a.IsTerminal {
+	if a.ErrIsTerminal {
 		progress = func(sent, total int64) {
 			fmt.Fprintf(a.Err, "\r  %3d%%", sent*100/total)
 			if sent == total {

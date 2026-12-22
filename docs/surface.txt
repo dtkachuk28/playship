@@ -1181,6 +1181,7 @@ tool-stable releases_promote
   from string required
   name string
   notes array
+  priority integer
   rollout number
   status string
   to string required

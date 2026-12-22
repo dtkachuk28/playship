@@ -318,8 +318,9 @@ func newReleasesPromoteCmd(a *app) *cobra.Command {
 internal testing to production.
 
 The release with the highest version code on the source track is promoted
-unless --version-code selects another. Its name and release notes carry
-over unless overridden. The source track is left unchanged.`,
+unless --version-code selects another. Its name, release notes and in-app
+update priority carry over unless overridden. The source track is left
+unchanged.`,
 		Example: `  playship releases promote --from internal --to production --rollout 0.05 --confirm`,
 		Args:    noReleaseArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -363,6 +364,12 @@ over unless overridden. The source track is left unchanged.`,
 				}
 				if _, ok := promoted["releaseNotes"]; !ok && rel["releaseNotes"] != nil {
 					promoted["releaseNotes"] = rel["releaseNotes"]
+				}
+				// Google Play cannot change the priority of a release that
+				// has rolled out, so one lost here could not be restored.
+				if priority := play.String(rel, "inAppUpdatePriority"); spec.InAppUpdatePriority == nil && priority != "" && priority != "0" {
+					promoted["inAppUpdatePriority"] = rel["inAppUpdatePriority"]
+					a.notef("Keeping the release's in-app update priority of %s; pass --priority to set another.", priority)
 				}
 				if err := refuseStagedFirstRelease(ctx, c, pkg, editID, to, spec.UserFraction); err != nil {
 					return nil, err

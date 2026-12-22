@@ -85,7 +85,7 @@ Take the release from one track and create it on another. The source track is un
 playship releases promote --from internal --to production --rollout 0.05 --dry-run
 ```
 
-`--rollout` only works if the destination track already has a release; see above. The release with the highest version code on the source track is promoted unless `--version-code` picks another. Its name and release notes carry over unless overridden with `--name` and `--notes`.
+`--rollout` only works if the destination track already has a release; see above. The release with the highest version code on the source track is promoted unless `--version-code` picks another. Its name, release notes and in-app update priority carry over unless overridden with `--name`, `--notes` and `--priority`.
 
 ## Watch a rollout and halt it automatically
 

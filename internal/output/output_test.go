@@ -99,3 +99,22 @@ func TestKeyValueAndCell(t *testing.T) {
 		}
 	}
 }
+
+// Text from other people must not be able to move the cursor, clear the
+// screen or show one thing and mean another.
+func TestTableDropsTerminalControls(t *testing.T) {
+	table := &TableData{Headers: []string{"TEXT"}, Rows: [][]string{
+		{"a\x1b[2Jb\x1b]0;title\x07c\u009b1m\x7f"},
+		{"\u202egnp.exe\u2066x\u2069"},
+		{"line one\r\n\tline two"},
+		{"मराठी עברית 👩‍💻 é"},
+	}}
+	var buf bytes.Buffer
+	if err := table.Write(&buf); err != nil {
+		t.Fatal(err)
+	}
+	want := "TEXT\na[2Jb]0;titlec1m\ngnp.exex\nline one line two\nमराठी עברית 👩‍💻 é\n"
+	if buf.String() != want {
+		t.Errorf("got %q\nwant %q", buf.String(), want)
+	}
+}

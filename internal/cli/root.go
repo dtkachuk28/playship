@@ -71,6 +71,9 @@ type Streams struct {
 	Err io.Writer
 	// IsTerminal reports whether Out is an interactive terminal.
 	IsTerminal bool
+	// ErrIsTerminal reports whether Err is an interactive terminal, which
+	// can show upload progress.
+	ErrIsTerminal bool
 	// Keychain is the credential store for --keychain profiles. Nil means
 	// the system keychain; tests supply an in-memory one.
 	Keychain keychain.Store
@@ -126,10 +129,11 @@ func Execute(version string) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	streams := Streams{
-		In:         os.Stdin,
-		Out:        os.Stdout,
-		Err:        os.Stderr,
-		IsTerminal: term.IsTerminal(int(os.Stdout.Fd())),
+		In:            os.Stdin,
+		Out:           os.Stdout,
+		Err:           os.Stderr,
+		IsTerminal:    term.IsTerminal(int(os.Stdout.Fd())),
+		ErrIsTerminal: term.IsTerminal(int(os.Stderr.Fd())),
 	}
 	return Run(ctx, version, streams, os.Args[1:])
 }
