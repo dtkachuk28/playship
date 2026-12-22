@@ -13,6 +13,8 @@ make check    # gofmt check, go vet, go.mod tidy, tests with -race, docs up to d
 make test     # tests only
 make docs     # regenerate docs/COMMANDS.md and docs/surface.txt after changing any command, flag or help text
 make build    # ./bin/playship
+make lint     # staticcheck, which CI also runs
+make api-check # has Google added, changed or removed an API method?
 ```
 
 A clone may have the hooks in `.githooks` enabled (`make hooks`): pre-commit checks staged changes for private keys, formatting and stale docs, and pre-push runs `make check`. Fix what a hook reports; do not bypass it with `--no-verify`.
@@ -48,7 +50,7 @@ A clone may have the hooks in `.githooks` enabled (`make hooks`): pre-commit che
 7. Handle tracks and releases as generic JSON objects (`play.Object`) when reading and writing them back, so unknown fields survive.
 8. After changing commands or help text, run `make docs` and include `docs/COMMANDS.md` and `docs/surface.txt` in the change.
 9. Do not break a stable command. A new command starts experimental: leave it out of `stableCommands` in `internal/cli/stability.go`. Do not remove, rename or retype a flag of a stable command, change its default, or change an exit code or a `PLAYSHIP_` variable; add the new form beside the old one, as [docs/STABILITY.md](docs/STABILITY.md) describes. `make docs` stops when a change breaks the promise. Do not answer that with `ALLOW_BREAKING=1` unless the user asked for that break.
-10. Do not add dependencies without a clear need. The direct dependencies are cobra (with its flag library pflag), `golang.org/x/oauth2` and `golang.org/x/term`.
+10. Do not add dependencies without a clear need. The direct dependencies are cobra (with its flag library pflag), `golang.org/x/oauth2`, `golang.org/x/term` and, for `playship mcp`, `github.com/modelcontextprotocol/go-sdk`.
 
 ## Never do
 

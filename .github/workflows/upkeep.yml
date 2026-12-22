@@ -1,0 +1,44 @@
+name: Upkeep
+
+# Things that change outside this repository. Once a week, look for known
+# vulnerabilities in the code playship uses, and for methods Google added to
+# or removed from its Play APIs. A failed run is the notice.
+#
+# This is not part of CI, so that a new entry in either place does not block
+# an unrelated pull request.
+on:
+  schedule:
+    - cron: "23 6 * * 1"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - go.mod
+      - go.sum
+      - internal/tools/apimethods/**
+      - .github/workflows/upkeep.yml
+
+permissions:
+  contents: read
+
+jobs:
+  vulnerabilities:
+    name: Known vulnerabilities
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: govulncheck
+        run: make vuln-check
+
+  api-methods:
+    name: Google API methods
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Compare with Google's discovery documents
+        run: make api-check
