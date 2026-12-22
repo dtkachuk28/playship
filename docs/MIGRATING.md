@@ -129,7 +129,7 @@ Commit local drafts before pulling. A successful `metadata pull --images` replac
 becomes:
 
 ```yaml
-- uses: dtkachuk28/playship@v0.25.1
+- uses: dtkachuk28/playship@v0.25.2
 
 - name: Publish
   env:
