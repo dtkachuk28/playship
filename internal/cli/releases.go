@@ -44,6 +44,11 @@ A release has one of four statuses:
 	return cmd
 }
 
+const countryHelp = `--country limits a staged rollout on the production track to some
+countries. More can be added later with "playship releases rollout", but
+Google Play does not let you remove one once the rollout has started.
+"playship releases complete" ends the limit and releases everywhere.`
+
 // releaseFlags are the flags that describe a release.
 type releaseFlags struct {
 	status   string
@@ -52,6 +57,9 @@ type releaseFlags struct {
 	notes    []string
 	notesDir string
 	priority int
+
+	countries   []string
+	restOfWorld bool
 }
 
 func (f *releaseFlags) register(cmd *cobra.Command) {
@@ -62,6 +70,43 @@ func (f *releaseFlags) register(cmd *cobra.Command) {
 	fl.StringArrayVar(&f.notes, "notes", nil, `release notes as language=text, e.g. --notes "en-US=Bug fixes" (repeatable)`)
 	fl.StringVar(&f.notesDir, "notes-dir", "", "directory of release notes: <language>.txt, <language>/changelogs/<versionCode>.txt or whatsnew-<language> files")
 	fl.IntVar(&f.priority, "priority", 0, "in-app update priority, 0 to 5")
+	fl.StringArrayVar(&f.countries, "country", nil, "limit a staged rollout to this country, as a two-letter code, e.g. NZ (repeatable or comma-separated); needs --rollout and the production track")
+	fl.BoolVar(&f.restOfWorld, "rest-of-world", false, "limit a staged rollout to the countries Play Console groups as rest of world, together with any --country")
+}
+
+// checkTrack refuses --country on a track where Google Play does not allow
+// it: "only allowed to be set for inProgress releases in the production
+// track".
+func (f *releaseFlags) checkTrack(track string) error {
+	if (len(f.countries) > 0 || f.restOfWorld) && !play.IsProductionTrack(track) {
+		return usagef("--country and --rest-of-world work only on the production track, not %q. The countries of a testing track are set in Play Console", track)
+	}
+	return nil
+}
+
+// countryCodes checks and tidies the values of a country flag.
+func countryCodes(flag string, values []string) ([]string, error) {
+	var codes []string
+	for _, v := range splitList(values) {
+		code := strings.ToUpper(v)
+		if !regionCode.MatchString(code) {
+			return nil, usagef("--%s %q is not a two-letter country code such as NZ", flag, v)
+		}
+		if !contains(codes, code) {
+			codes = append(codes, code)
+		}
+	}
+	return codes, nil
+}
+
+// countryList describes the countries a release is limited to; it is empty
+// for a release without a limit.
+func countryList(rel play.Object) string {
+	countries, restOfWorld, _ := play.Countries(rel)
+	if restOfWorld {
+		countries = append(countries, "rest of world")
+	}
+	return strings.Join(countries, ", ")
 }
 
 // preflight checks everything that can be validated without a version code.
@@ -99,6 +144,14 @@ func (f *releaseFlags) build(cmd *cobra.Command, versionCodes []string, readNote
 		p := f.priority
 		spec.InAppUpdatePriority = &p
 	}
+	countries, err := countryCodes("country", f.countries)
+	if err != nil {
+		return spec, err
+	}
+	if (len(countries) > 0 || f.restOfWorld) && f.rollout == 0 {
+		return spec, usagef("--country and --rest-of-world need --rollout: Google Play limits only a staged rollout to countries")
+	}
+	spec.Countries, spec.RestOfWorld = countries, f.restOfWorld
 	notes, err := f.releaseNotes(versionCodes, readNotesDir)
 	if err != nil {
 		return spec, err
@@ -271,16 +324,25 @@ func newReleasesCreateCmd(a *app) *cobra.Command {
 		Use:   "create",
 		Short: "Create a release from builds that are already uploaded",
 		Long: `Create a release on a track from version codes that Google Play already
-has. To upload a build and release it in one step, use "playship publish".`,
+has. To upload a build and release it in one step, use "playship publish".
+
+` + countryHelp,
 		Example: `  playship releases create --track internal --version-code 42 --confirm
   playship releases create --track production --version-code 42 --rollout 0.1 \
-      --notes "en-US=Bug fixes" --confirm`,
+      --notes "en-US=Bug fixes" --confirm
+
+  # 20% of users in New Zealand and Australia only
+  playship releases create --track production --version-code 42 --rollout 0.2 \
+      --country NZ,AU --confirm`,
 		Args: noReleaseArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if err := requireTrack(track); err != nil {
 				return err
 			}
 			if err := a.checkTrackPolicy(track); err != nil {
+				return err
+			}
+			if err := rf.checkTrack(track); err != nil {
 				return err
 			}
 			spec, err := rf.spec(cmd, splitList(versionCodes))
@@ -334,6 +396,9 @@ unchanged.`,
 				return err
 			}
 			if err := a.checkTrackPolicy(to); err != nil {
+				return err
+			}
+			if err := rf.checkTrack(to); err != nil {
 				return err
 			}
 			if err := rf.preflight(cmd); err != nil {
@@ -440,23 +505,48 @@ func rolloutFlags(cmd *cobra.Command, track, versionCode *string, flags *editFla
 func newReleasesRolloutCmd(a *app) *cobra.Command {
 	var track, versionCode string
 	var fraction float64
+	var addCountries []string
+	var addRestOfWorld bool
 	flags := &editFlags{}
 	cmd := &cobra.Command{
-		Use:     "rollout",
-		Short:   "Change the fraction of a staged rollout",
-		Long:    `Change the user fraction of the track's in-progress staged rollout. To roll out to everyone, use "playship releases complete".`,
-		Example: "  playship releases rollout --track production --fraction 0.5 --confirm",
-		Args:    noArgs,
+		Use:   "rollout",
+		Short: "Change the fraction of a staged rollout, or add countries to it",
+		Long: `Change the user fraction of the track's in-progress staged rollout. To roll
+out to everyone, use "playship releases complete".
+
+A rollout that was limited to countries with --country can be given more
+with --add-country, with or without a new fraction. Google Play does not
+let you remove a country once the rollout has started.`,
+		Example: `  playship releases rollout --track production --fraction 0.5 --confirm
+  playship releases rollout --track production --add-country GB,IE --confirm`,
+		Args: noArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if !play.ValidRolloutFraction(fraction) {
+			countries, err := countryCodes("add-country", addCountries)
+			if err != nil {
+				return err
+			}
+			adding := len(countries) > 0 || addRestOfWorld
+			setFraction := cmd.Flags().Changed("fraction") || !adding
+			if setFraction && !play.ValidRolloutFraction(fraction) {
 				return usagef("--fraction must be greater than 0 and less than 1; use `playship releases complete` for a full rollout")
 			}
 			return a.changeRelease(cmd, flags, track, versionCode, []string{play.StatusInProgress}, func(rel play.Object) error {
-				return play.SetRollout(rel, fraction)
+				if adding {
+					if err := play.AddCountries(rel, countries, addRestOfWorld); err != nil {
+						return err
+					}
+					a.notef("Countries after this change: %s.", countryList(rel))
+				}
+				if setFraction {
+					return play.SetRollout(rel, fraction)
+				}
+				return nil
 			})
 		},
 	}
 	cmd.Flags().Float64Var(&fraction, "fraction", 0, "new rollout fraction, greater than 0 and less than 1")
+	cmd.Flags().StringArrayVar(&addCountries, "add-country", nil, "add this country to a rollout that is limited to countries, as a two-letter code (repeatable or comma-separated)")
+	cmd.Flags().BoolVar(&addRestOfWorld, "add-rest-of-world", false, "add the countries Play Console groups as rest of world to such a rollout")
 	rolloutFlags(cmd, &track, &versionCode, flags)
 	return cmd
 }
@@ -510,13 +600,22 @@ func newReleasesCompleteCmd(a *app) *cobra.Command {
 	var track, versionCode string
 	flags := &editFlags{}
 	cmd := &cobra.Command{
-		Use:     "complete",
-		Short:   "Roll a release out to all users",
-		Long:    "Complete the track's staged rollout, or roll out a draft or halted release selected with --version-code, to all users.",
+		Use:   "complete",
+		Short: "Roll a release out to all users",
+		Long: `Complete the track's staged rollout, or roll out a draft or halted release
+selected with --version-code, to all users.
+
+This also ends a limit to countries: the release goes to every country the
+track is available in.`,
 		Example: "  playship releases complete --track production --confirm",
 		Args:    noArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return a.changeRelease(cmd, flags, track, versionCode, []string{play.StatusInProgress}, play.Complete)
+			return a.changeRelease(cmd, flags, track, versionCode, []string{play.StatusInProgress}, func(rel play.Object) error {
+				if _, _, limited := play.Countries(rel); limited {
+					a.notef("This release was limited to %s. Completing it releases it in every country the track is available in.", countryList(rel))
+				}
+				return play.Complete(rel)
+			})
 		},
 	}
 	rolloutFlags(cmd, &track, &versionCode, flags)

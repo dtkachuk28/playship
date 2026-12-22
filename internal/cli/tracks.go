@@ -122,12 +122,12 @@ func trackTable(obj play.Object) *output.TableData {
 // releaseTable renders one row per release; tracks with no releases get a
 // single row so they still show up.
 func releaseTable(tracks []play.Object) *output.TableData {
-	t := &output.TableData{Headers: []string{"TRACK", "STATUS", "VERSION CODES", "ROLLOUT", "NAME"}}
+	t := &output.TableData{Headers: []string{"TRACK", "STATUS", "VERSION CODES", "ROLLOUT", "COUNTRIES", "NAME"}}
 	for _, track := range tracks {
 		name := play.String(track, "track")
 		releases := play.Objects(track, "releases")
 		if len(releases) == 0 {
-			t.Rows = append(t.Rows, []string{name, "-", "", "", ""})
+			t.Rows = append(t.Rows, []string{name, "-", "", "", "", ""})
 			continue
 		}
 		for _, rel := range releases {
@@ -136,6 +136,7 @@ func releaseTable(tracks []play.Object) *output.TableData {
 				play.String(rel, "status"),
 				strings.Join(play.Strings(rel, "versionCodes"), ", "),
 				rolloutCell(rel),
+				countryList(rel),
 				play.String(rel, "name"),
 			})
 		}

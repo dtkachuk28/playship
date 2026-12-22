@@ -67,6 +67,8 @@ var (
 	paramPaginate = toolParam{Name: "paginate", Flag: "paginate", Type: typeBoolean, Desc: "Fetch every page and merge the results."}
 	paramVersion  = str("version_code", "version-code", "Select the release that contains this version code.")
 	paramStatus   = str("status", "status", "Release status: draft, inProgress, halted or completed. Defaults to completed, or inProgress when rollout is set.")
+	paramCountry  = toolParam{Name: "countries", Flag: "country", Type: typeArray, Desc: "Limit a staged rollout to these two-letter country codes, e.g. NZ. Only with rollout, on the production track. A country cannot be removed once the rollout has started."}
+	paramRest     = toolParam{Name: "rest_of_world", Flag: "rest-of-world", Type: typeBoolean, Desc: "Limit a staged rollout to the countries Play Console groups as rest of world, together with any countries given."}
 	paramRollout  = toolParam{Name: "rollout", Flag: "rollout", Type: typeNumber, Desc: "Staged rollout fraction, greater than 0 and less than 1, e.g. 0.1 for 10%."}
 	paramNotes    = toolParam{Name: "notes", Flag: "notes", Type: typeArray, Desc: `Release notes, one entry per language, each as "language=text", e.g. "en-US=Bug fixes".`}
 	paramName     = str("name", "name", "Release name. Google Play generates one from the version name if omitted.")
@@ -234,7 +236,7 @@ var mcpTools = []toolSpec{
 		Params: []toolParam{
 			{Name: "aab", Flag: "aab", Type: typeArray, Desc: "Paths on this machine to .aab files; one path for a single build."},
 			{Name: "apk", Flag: "apk", Type: typeArray, Desc: "Paths on this machine to .apk files, instead of aab."},
-			req(paramTrack), paramStatus, paramRollout, paramName, paramNotes,
+			req(paramTrack), paramStatus, paramRollout, paramCountry, paramRest, paramName, paramNotes,
 			str("notes_dir", "notes-dir", "Directory of release notes: <language>.txt, <language>/changelogs/<versionCode>.txt or whatsnew-<language> files."),
 			{Name: "mapping", Flag: "mapping", Type: typeArray, Desc: "R8/ProGuard mapping.txt paths, one per build, in the order of the builds."},
 			{Name: "native_symbols", Flag: "native-symbols", Type: typeArray, Desc: "Native debug symbols .zip paths, one per build, in the order of the builds."},
@@ -245,21 +247,24 @@ var mcpTools = []toolSpec{
 		Desc: "Create a release on a track from version codes Google Play already has.",
 		Params: []toolParam{req(paramTrack),
 			req(toolParam{Name: "version_codes", Flag: "version-code", Type: typeArray, Desc: "Version codes to include, as strings."}),
-			paramStatus, paramRollout, paramName, paramNotes}},
+			paramStatus, paramRollout, paramCountry, paramRest, paramName, paramNotes}},
 	{Name: "releases_promote", Title: "Promote a release to another track", Mode: toolEdit, Command: []string{"releases", "promote"},
 		Desc: "Take a release from one track and create it on another, for example from internal to production. The source track is unchanged.",
-		Params: []toolParam{req(str("from", "from", "Source track.")), req(str("to", "to", "Destination track.")), paramVersion, paramStatus, paramRollout, paramName, paramNotes,
+		Params: []toolParam{req(str("from", "from", "Source track.")), req(str("to", "to", "Destination track.")), paramVersion, paramStatus, paramRollout, paramCountry, paramRest, paramName, paramNotes,
 			{Name: "priority", Flag: "priority", Type: typeInteger, Desc: "In-app update priority, 0 to 5. Default: the source release's."}}},
 	{Name: "releases_rollout", Title: "Change a staged rollout", Mode: toolEdit, Command: []string{"releases", "rollout"},
-		Desc:   "Change the user fraction of the track's in-progress staged rollout.",
-		Params: []toolParam{req(paramTrack), req(toolParam{Name: "fraction", Flag: "fraction", Type: typeNumber, Desc: "New rollout fraction, greater than 0 and less than 1."}), paramVersion}},
+		Desc: "Change the user fraction of the track's in-progress staged rollout, or add countries to one that is limited to countries. Give fraction, add_countries or both.",
+		Params: []toolParam{req(paramTrack), {Name: "fraction", Flag: "fraction", Type: typeNumber, Desc: "New rollout fraction, greater than 0 and less than 1."},
+			{Name: "add_countries", Flag: "add-country", Type: typeArray, Desc: "Two-letter country codes to add. They cannot be removed later."},
+			{Name: "add_rest_of_world", Flag: "add-rest-of-world", Type: typeBoolean, Desc: "Add the countries Play Console groups as rest of world."},
+			paramVersion}},
 	{Name: "releases_halt", Title: "Halt a release", Mode: toolEdit, Command: []string{"releases", "halt"},
 		Desc: "Stop serving a release to new users. Users who already have the build keep it.", Params: []toolParam{req(paramTrack), paramVersion}},
 	{Name: "releases_resume", Title: "Resume a halted release", Mode: toolEdit, Command: []string{"releases", "resume"},
 		Desc:   "Resume the track's halted release, at its previous rollout fraction unless fraction is given.",
 		Params: []toolParam{req(paramTrack), {Name: "fraction", Flag: "fraction", Type: typeNumber, Desc: "Resume at this rollout fraction."}, paramVersion}},
 	{Name: "releases_complete", Title: "Roll a release out to everyone", Mode: toolEdit, Command: []string{"releases", "complete"},
-		Desc: "Complete the track's staged rollout, or roll out a draft or halted release, to all users.", Params: []toolParam{req(paramTrack), paramVersion}},
+		Desc: "Complete the track's staged rollout, or roll out a draft or halted release, to all users. This also ends a limit to countries.", Params: []toolParam{req(paramTrack), paramVersion}},
 	{Name: "listings_update", Title: "Update a store listing", Mode: toolEdit, Command: []string{"listings", "update"},
 		Desc: "Update fields of one language's store listing. Fields that are not passed keep their current value.",
 		Params: []toolParam{req(paramLanguage),

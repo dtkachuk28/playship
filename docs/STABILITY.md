@@ -90,6 +90,7 @@ Every command is covered by tests against a fake API server. These have also run
 - **A store listing change:** new screenshots and a feature graphic, staged in one edit and committed.
 - **A release of a new build:** an app bundle and its mapping file published to internal testing, promoted to closed testing and then to production at 100%, and followed through review with `releases status` and `releases wait`. Release notes came from `--notes-dir`.
 - **A staged rollout** on a testing track: created at 20%, halted, resumed, widened to 50% and completed.
+- **A rollout limited to countries:** dry runs of `releases promote` with `--country` and `--rest-of-world`. Adding countries to a rollout under way has not run.
 - **Android vitals** and `vitals releases`.
 - **Money:** the price conversion, and looking up orders and voided purchases. A purchase token read from `--token-file` (a file or standard input) stays out of `--debug` output.
 - **Reports:** listing and downloading install and store performance statistics, with and without `--utf8`. The sales and earnings reports have not been downloaded.

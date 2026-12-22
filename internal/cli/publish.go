@@ -42,6 +42,8 @@ earlier release in this one, such as an APK whose expansion files the
 new builds still need. During a staged rollout of the new release, the
 completed release on the track keeps serving everyone else.
 
+` + countryHelp + `
+
 ` + trackHelp,
 		Example: `  # Ship to internal testing
   playship publish --aab app-release.aab --track internal --confirm
@@ -49,6 +51,10 @@ completed release on the track keeps serving everyone else.
   # Start a 10% staged rollout on production with release notes
   playship publish --aab app-release.aab --track production --rollout 0.1 \
       --notes "en-US=Bug fixes and performance improvements" --confirm
+
+  # The same, only in New Zealand and Australia
+  playship publish --aab app-release.aab --track production --rollout 0.1 \
+      --country NZ,AU --confirm
 
   # Upload as a draft and finish the release in Play Console
   playship publish --aab app-release.aab --track production --status draft --confirm
@@ -69,6 +75,9 @@ completed release on the track keeps serving everyone else.
 				return err
 			}
 			if err := a.checkTrackPolicy(track); err != nil {
+				return err
+			}
+			if err := rf.checkTrack(track); err != nil {
 				return err
 			}
 			if err := a.checkEdit(flags); err != nil {

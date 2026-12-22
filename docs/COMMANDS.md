@@ -139,7 +139,7 @@ Every command also documents itself: `playship <command> --help`.
   - [`playship releases next-version-code`](#playship-releases-next-version-code): Print the next unused version code
   - [`playship releases promote`](#playship-releases-promote): Release a build from one track on another track
   - [`playship releases resume`](#playship-releases-resume): Resume a halted release
-  - [`playship releases rollout`](#playship-releases-rollout): Change the fraction of a staged rollout
+  - [`playship releases rollout`](#playship-releases-rollout): Change the fraction of a staged rollout, or add countries to it
   - [`playship releases status`](#playship-releases-status): Show the review and publishing state of a track's releases
   - [`playship releases wait`](#playship-releases-wait): Wait until a release is approved or published
   - [`playship releases watch`](#playship-releases-watch): Watch a staged rollout's crash and ANR rates, and halt it if they get too high
@@ -2410,6 +2410,11 @@ earlier release in this one, such as an APK whose expansion files the
 new builds still need. During a staged rollout of the new release, the
 completed release on the track keeps serving everyone else.
 
+--country limits a staged rollout on the production track to some
+countries. More can be added later with "playship releases rollout", but
+Google Play does not let you remove one once the rollout has started.
+"playship releases complete" ends the limit and releases everywhere.
+
 Track identifiers are defined by Google Play. Run "playship tracks list" to
 see the ones your app has: production, the open testing track, the internal
 testing track, and any closed testing tracks you created. Form factor
@@ -2429,6 +2434,10 @@ playship publish --aab app-release.aab --track internal --confirm
 playship publish --aab app-release.aab --track production --rollout 0.1 \
     --notes "en-US=Bug fixes and performance improvements" --confirm
 
+# The same, only in New Zealand and Australia
+playship publish --aab app-release.aab --track production --rollout 0.1 \
+    --country NZ,AU --confirm
+
 # Upload as a draft and finish the release in Play Console
 playship publish --aab app-release.aab --track production --status draft --confirm
 
@@ -2446,6 +2455,7 @@ playship publish --apk phone.apk --apk tablet.apk --mapping phone-mapping.txt \
 | `--apk stringArray` | path to an .apk file (repeatable) |
 | `--changes-not-sent-for-review` | commit without sending the changes for review; send them later from Play Console |
 | `--confirm` | apply the change to Google Play |
+| `--country stringArray` | limit a staged rollout to this country, as a two-letter code, e.g. NZ (repeatable or comma-separated); needs --rollout and the production track |
 | `--device-tier-config string` | device tier config whose tiers the bundle's assets target: its ID, or LATEST for the last one created (see "playship device-tier-configs list") |
 | `--dry-run` | validate the change with Google Play, then discard it |
 | `--edit string` | stage the change in this open edit instead of committing it |
@@ -2456,6 +2466,7 @@ playship publish --apk phone.apk --apk tablet.apk --mapping phone-mapping.txt \
 | `--notes stringArray` | release notes as language=text, e.g. --notes "en-US=Bug fixes" (repeatable) |
 | `--notes-dir string` | directory of release notes: <language>.txt, <language>/changelogs/<versionCode>.txt or whatsnew-<language> files |
 | `--priority int` | in-app update priority, 0 to 5 |
+| `--rest-of-world` | limit a staged rollout to the countries Play Console groups as rest of world, together with any --country |
 | `--retain-version-code stringArray` | version code from an earlier release to keep in this one (repeatable or comma-separated) |
 | `--rollout float64` | staged rollout fraction, greater than 0 and less than 1 (e.g. 0.1 for 10%); not allowed for the first release on a track |
 | `--status string` | release status: draft, inProgress, halted or completed (default: completed, or inProgress with --rollout) |
@@ -2924,7 +2935,11 @@ tracks carry a prefix, for example wear:production or tv:production.
 
 Stability: [stable](STABILITY.md).
 
-Complete the track's staged rollout, or roll out a draft or halted release selected with --version-code, to all users.
+Complete the track's staged rollout, or roll out a draft or halted release
+selected with --version-code, to all users.
+
+This also ends a limit to countries: the release goes to every country the
+track is available in.
 
 ```
 playship releases complete [flags]
@@ -2953,6 +2968,11 @@ Stability: [stable](STABILITY.md).
 Create a release on a track from version codes that Google Play already
 has. To upload a build and release it in one step, use "playship publish".
 
+--country limits a staged rollout on the production track to some
+countries. More can be added later with "playship releases rollout", but
+Google Play does not let you remove one once the rollout has started.
+"playship releases complete" ends the limit and releases everywhere.
+
 ```
 playship releases create [flags]
 ```
@@ -2963,12 +2983,17 @@ Examples:
 playship releases create --track internal --version-code 42 --confirm
 playship releases create --track production --version-code 42 --rollout 0.1 \
     --notes "en-US=Bug fixes" --confirm
+
+# 20% of users in New Zealand and Australia only
+playship releases create --track production --version-code 42 --rollout 0.2 \
+    --country NZ,AU --confirm
 ```
 
 | Flag | Description |
 | --- | --- |
 | `--changes-not-sent-for-review` | commit without sending the changes for review; send them later from Play Console |
 | `--confirm` | apply the change to Google Play |
+| `--country stringArray` | limit a staged rollout to this country, as a two-letter code, e.g. NZ (repeatable or comma-separated); needs --rollout and the production track |
 | `--dry-run` | validate the change with Google Play, then discard it |
 | `--edit string` | stage the change in this open edit instead of committing it |
 | `--error-if-in-review` | fail instead of cancelling changes that are already in review |
@@ -2976,6 +3001,7 @@ playship releases create --track production --version-code 42 --rollout 0.1 \
 | `--notes stringArray` | release notes as language=text, e.g. --notes "en-US=Bug fixes" (repeatable) |
 | `--notes-dir string` | directory of release notes: <language>.txt, <language>/changelogs/<versionCode>.txt or whatsnew-<language> files |
 | `--priority int` | in-app update priority, 0 to 5 |
+| `--rest-of-world` | limit a staged rollout to the countries Play Console groups as rest of world, together with any --country |
 | `--rollout float64` | staged rollout fraction, greater than 0 and less than 1 (e.g. 0.1 for 10%); not allowed for the first release on a track |
 | `--status string` | release status: draft, inProgress, halted or completed (default: completed, or inProgress with --rollout) |
 | `--track string` | track identifier |
@@ -3113,6 +3139,7 @@ playship releases promote --from internal --to production --rollout 0.05 --confi
 | --- | --- |
 | `--changes-not-sent-for-review` | commit without sending the changes for review; send them later from Play Console |
 | `--confirm` | apply the change to Google Play |
+| `--country stringArray` | limit a staged rollout to this country, as a two-letter code, e.g. NZ (repeatable or comma-separated); needs --rollout and the production track |
 | `--dry-run` | validate the change with Google Play, then discard it |
 | `--edit string` | stage the change in this open edit instead of committing it |
 | `--error-if-in-review` | fail instead of cancelling changes that are already in review |
@@ -3121,6 +3148,7 @@ playship releases promote --from internal --to production --rollout 0.05 --confi
 | `--notes stringArray` | release notes as language=text, e.g. --notes "en-US=Bug fixes" (repeatable) |
 | `--notes-dir string` | directory of release notes: <language>.txt, <language>/changelogs/<versionCode>.txt or whatsnew-<language> files |
 | `--priority int` | in-app update priority, 0 to 5 |
+| `--rest-of-world` | limit a staged rollout to the countries Play Console groups as rest of world, together with any --country |
 | `--rollout float64` | staged rollout fraction, greater than 0 and less than 1 (e.g. 0.1 for 10%); not allowed for the first release on a track |
 | `--status string` | release status: draft, inProgress, halted or completed (default: completed, or inProgress with --rollout) |
 | `--to string` | destination track |
@@ -3159,7 +3187,12 @@ playship releases resume --track production --confirm
 
 Stability: [stable](STABILITY.md).
 
-Change the user fraction of the track's in-progress staged rollout. To roll out to everyone, use "playship releases complete".
+Change the user fraction of the track's in-progress staged rollout. To roll
+out to everyone, use "playship releases complete".
+
+A rollout that was limited to countries with --country can be given more
+with --add-country, with or without a new fraction. Google Play does not
+let you remove a country once the rollout has started.
 
 ```
 playship releases rollout [flags]
@@ -3169,10 +3202,13 @@ Examples:
 
 ```bash
 playship releases rollout --track production --fraction 0.5 --confirm
+playship releases rollout --track production --add-country GB,IE --confirm
 ```
 
 | Flag | Description |
 | --- | --- |
+| `--add-country stringArray` | add this country to a rollout that is limited to countries, as a two-letter code (repeatable or comma-separated) |
+| `--add-rest-of-world` | add the countries Play Console groups as rest of world to such a rollout |
 | `--changes-not-sent-for-review` | commit without sending the changes for review; send them later from Play Console |
 | `--confirm` | apply the change to Google Play |
 | `--dry-run` | validate the change with Google Play, then discard it |

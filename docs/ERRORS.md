@@ -26,6 +26,8 @@ If you hit an error that is not here, please [open an issue](https://github.com/
 - [Changes are sent for review automatically](#changes-are-sent-for-review-automatically)
 - [Changes already in review](#changes-already-in-review)
 - [First release on a track cannot be staged](#first-release-on-a-track-cannot-be-staged)
+- [Rollout limited to a country the app is not in](#rollout-limited-to-a-country-the-app-is-not-in)
+- [Country limit outside a staged production rollout](#country-limit-outside-a-staged-production-rollout)
 - [Staged rollout without a fraction](#staged-rollout-without-a-fraction)
 - [Rollout fraction on a release that cannot have one](#rollout-fraction-on-a-release-that-cannot-have-one)
 - [Rollout fraction out of range](#rollout-fraction-out-of-range)
@@ -267,6 +269,30 @@ The first release on a track cannot be staged
 **Cause.** A track that has never had a release cannot start with a staged rollout: its first release has to go to everyone.
 
 **Fix.** Release to everyone on this track first (drop --rollout). Later releases on the track can be staged.
+
+Source: seen live.
+
+## Rollout limited to a country the app is not in
+
+```
+Staged rollout cannot target countries not targeted by app: ZZ.
+```
+
+**Cause.** The rollout is limited to a country in which the app is not available, or the code is not a country.
+
+**Fix.** `playship tracks availability --track production` lists the countries you can use. To make the app available in another one, change its countries in Play Console.
+
+Source: seen live.
+
+## Country limit outside a staged production rollout
+
+```
+Country targeting is only supported for staged releases.
+```
+
+**Cause.** Only a staged rollout on the production track can be limited to countries, not a draft or a completed release, and not one on a testing track.
+
+**Fix.** Use --country together with --rollout and --track production, or leave --country out. The countries of a testing track are set in Play Console.
 
 Source: seen live.
 

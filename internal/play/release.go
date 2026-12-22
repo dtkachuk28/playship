@@ -85,6 +85,11 @@ type ReleaseSpec struct {
 	ReleaseNotes []LocalizedText
 	// InAppUpdatePriority is 0-5; nil leaves it unset.
 	InAppUpdatePriority *int
+	// Countries and RestOfWorld limit a staged rollout to these two-letter
+	// country codes, and to the countries that Play Console groups as
+	// "rest of world". With neither, the rollout is not limited.
+	Countries   []string
+	RestOfWorld bool
 }
 
 // Normalize fills in the default status.
@@ -117,8 +122,13 @@ func (s ReleaseSpec) Validate() error {
 	if p := s.InAppUpdatePriority; p != nil && (*p < 0 || *p > 5) {
 		return fmt.Errorf("in-app update priority must be between 0 and 5, got %d", *p)
 	}
+	if s.limited() && s.Status != StatusInProgress {
+		return fmt.Errorf("only a staged rollout can be limited to countries, not a release that is %s", s.Status)
+	}
 	return nil
 }
+
+func (s ReleaseSpec) limited() bool { return len(s.Countries) > 0 || s.RestOfWorld }
 
 func validStatus(s string) bool {
 	for _, v := range Statuses {
@@ -171,6 +181,16 @@ func (s ReleaseSpec) Object() Object {
 	}
 	if s.InAppUpdatePriority != nil {
 		rel["inAppUpdatePriority"] = *s.InAppUpdatePriority
+	}
+	if s.limited() {
+		targeting := Object{}
+		if len(s.Countries) > 0 {
+			targeting["countries"] = toAny(s.Countries)
+		}
+		if s.RestOfWorld {
+			targeting["includeRestOfWorld"] = true
+		}
+		rel["countryTargeting"] = targeting
 	}
 	return rel
 }
@@ -225,6 +245,16 @@ func UserFraction(rel Object) (float64, bool) {
 		return v, true
 	}
 	return 0, false
+}
+
+// Countries returns the countries a release is limited to, and whether the
+// rest of the world is included. limited is false for a release that goes
+// to every country its track is available in.
+func Countries(rel Object) (countries []string, restOfWorld, limited bool) {
+	targeting, _ := rel["countryTargeting"].(Object)
+	restOfWorld, _ = targeting["includeRestOfWorld"].(bool)
+	countries = Strings(targeting, "countries")
+	return countries, restOfWorld, len(countries) > 0 || restOfWorld
 }
 
 // SelectRelease picks one release from a track.
@@ -297,6 +327,32 @@ func SetRollout(rel Object, fraction float64) error {
 	return nil
 }
 
+// AddCountries widens a staged rollout that is limited to countries. Google
+// Play does not let a country be removed once a rollout has started, so
+// there is no opposite.
+func AddCountries(rel Object, countries []string, restOfWorld bool) error {
+	if status := String(rel, "status"); status != StatusInProgress {
+		return fmt.Errorf("only an inProgress release can be given more countries; this release is %s", status)
+	}
+	current, _, limited := Countries(rel)
+	if !limited {
+		return errors.New("this release is not limited to countries: it already goes to every country the track is available in")
+	}
+	for _, c := range countries {
+		if !contains(current, c) {
+			current = append(current, c)
+		}
+	}
+	targeting := rel["countryTargeting"].(Object)
+	if len(current) > 0 {
+		targeting["countries"] = toAny(current)
+	}
+	if restOfWorld {
+		targeting["includeRestOfWorld"] = true
+	}
+	return nil
+}
+
 // Halt stops serving a release to new users.
 func Halt(rel Object) error {
 	switch status := String(rel, "status"); status {
@@ -306,6 +362,14 @@ func Halt(rel Object) error {
 	default:
 		return fmt.Errorf("only an inProgress or completed release can be halted; this release is %s", status)
 	}
+}
+
+// setCompleted makes a release a full rollout. Neither a fraction nor a list
+// of countries is allowed on one.
+func setCompleted(rel Object) {
+	rel["status"] = StatusCompleted
+	delete(rel, "userFraction")
+	delete(rel, "countryTargeting")
 }
 
 // Resume restarts a halted release. A release halted during a staged
@@ -319,8 +383,7 @@ func Resume(rel Object, fraction float64) error {
 		fraction, _ = UserFraction(rel)
 	}
 	if fraction == 0 {
-		rel["status"] = StatusCompleted
-		delete(rel, "userFraction")
+		setCompleted(rel)
 		return nil
 	}
 	if err := checkFraction(StatusInProgress, fraction); err != nil {
@@ -335,8 +398,7 @@ func Resume(rel Object, fraction float64) error {
 func Complete(rel Object) error {
 	switch status := String(rel, "status"); status {
 	case StatusInProgress, StatusHalted, StatusDraft:
-		rel["status"] = StatusCompleted
-		delete(rel, "userFraction")
+		setCompleted(rel)
 		return nil
 	default:
 		return fmt.Errorf("release is already %s", status)
