@@ -25,7 +25,7 @@ func (f *lintFlags) register(cmd *cobra.Command) {
 }
 
 func (f lintFlags) finish(a *app, dir string, report metadata.LintReport, failure error) error {
-	if err := a.printLint(report); err != nil {
+	if err := a.printLint(report, func() *output.TableData { return lintTable(report) }); err != nil {
 		return err
 	}
 	if f.githubAnnotations {
@@ -33,7 +33,12 @@ func (f lintFlags) finish(a *app, dir string, report metadata.LintReport, failur
 			return err
 		}
 	}
-	if report.Errors > 0 || (f.strict && report.Warnings > 0) {
+	return f.result(report.Errors, report.Warnings, failure)
+}
+
+// result is the failure when the findings should stop a script.
+func (f lintFlags) result(errors, warnings int, failure error) error {
+	if errors > 0 || (f.strict && warnings > 0) {
 		return failure
 	}
 	return nil
@@ -110,13 +115,13 @@ or an inaccessible metadata directory.`,
 // The runner also accepts legacy ##[commands] anywhere in a log line,
 // including in an ordinary JSON or table report. Escape the prefix without
 // changing the path a JSON consumer reads.
-func (a *app) printLint(report metadata.LintReport) error {
+func (a *app) printLint(report any, table func() *output.TableData) error {
 	raw, err := json.Marshal(report)
 	if err != nil {
 		return err
 	}
 	raw = bytes.ReplaceAll(raw, []byte("##["), []byte(`#\u0023[`))
-	return a.print(raw, func(play.Object) *output.TableData { return lintTable(report) })
+	return a.print(raw, func(play.Object) *output.TableData { return table() })
 }
 
 func lintPath(name string) string {

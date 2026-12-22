@@ -44,6 +44,14 @@ The workflow signs in with its own identity, which the registry accepts for the 
 
 The plugin in `plugins/playship` is a separate matter: each assistant has its own plugin directory, and the plugin's owner submits to it by hand.
 
+## Google Play's rules for builds
+
+`builds lint` knows Google Play's requirements as of the day it was released. Before a release, check whether these pages have changed, and update the constants at the top of `internal/build/check.go`:
+
+- [Target API level](https://developer.android.com/google/play/requirements/target-sdk), which rises around 31 August each year. It has separate levels for Wear OS, Android TV, Automotive OS and Android XR.
+- [16 KB page sizes](https://developer.android.com/guide/practices/page-sizes). Updates without support are to be refused from 1 February 2027. Once that is in force, make the `page_size_` findings errors.
+- [64-bit libraries](https://developer.android.com/google/play/requirements/64-bit), [version codes](https://developer.android.com/studio/publish/versioning) and [certificate validity](https://developer.android.com/studio/publish/app-signing), which rarely change.
+
 ## Signing and Homebrew
 
 Two optional parts of a release are switched on by repository secrets. Without them a release still works: the macOS binaries are unsigned and no Homebrew cask is published.

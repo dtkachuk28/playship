@@ -180,7 +180,7 @@ func exitCode(err error) int {
 		return ExitThreshold
 	case errors.Is(err, errMetadataDifferences):
 		return ExitDifferences
-	case errors.Is(err, errMetadataLint), errors.Is(err, errNotesLint):
+	case errors.Is(err, errMetadataLint), errors.Is(err, errNotesLint), errors.Is(err, errBuildLint):
 		return ExitLint
 	case errors.As(err, &usage):
 		return ExitUsage
@@ -244,6 +244,7 @@ Get started:
 		newTracksCmd(a),
 		newReleasesCmd(a),
 		newPublishCmd(a),
+		newBuildsCmd(a),
 		newBundlesCmd(a),
 		newApksCmd(a),
 		newExpansionFilesCmd(a),
@@ -339,6 +340,18 @@ func (a *app) activeProfile() (config.Profile, string, error) {
 
 // packageName resolves the app's package: flag, environment, then profile.
 func (a *app) packageName() (string, error) {
+	pkg, err := a.configuredPackage()
+	if err != nil {
+		return "", err
+	}
+	if pkg == "" {
+		return "", usagef("no package name: pass --package, set %s, or save one with `playship auth login --package`", EnvPackage)
+	}
+	return pkg, nil
+}
+
+// configuredPackage is packageName for commands that can do without one.
+func (a *app) configuredPackage() (string, error) {
 	if a.pkg != "" {
 		return a.pkg, nil
 	}
@@ -349,10 +362,7 @@ func (a *app) packageName() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if profile.Package != "" {
-		return profile.Package, nil
-	}
-	return "", usagef("no package name: pass --package, set %s, or save one with `playship auth login --package`", EnvPackage)
+	return profile.Package, nil
 }
 
 // api returns an authenticated API client.

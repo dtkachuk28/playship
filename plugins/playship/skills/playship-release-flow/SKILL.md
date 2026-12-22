@@ -37,6 +37,16 @@ Also ask the user, if they have not said:
 
 Upload an `.aab`. New apps cannot publish with an `.apk`.
 
+## Check the build
+
+In v0.28.0 or later, check the file before uploading it. This is offline and quick, and finds a debuggable build, the wrong application ID, a target API level that is too low, a debug key or missing 16 KB page support:
+
+```bash
+playship builds lint --aab app-release.aab
+```
+
+With the MCP tool: `builds_lint` with `aab`. Fix errors before going on, and tell the user about warnings.
+
 ## Dry run
 
 When using release notes with v0.20.0 or later, run `releases_lint_notes` or `playship releases lint-notes` with the same `--notes-dir` and `--notes` inputs before uploading. Supply `--version-code` for numbered changelogs and `--require-language` for required translations. See `playship-release-notes` for examples.

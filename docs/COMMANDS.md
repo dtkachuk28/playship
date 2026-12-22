@@ -37,6 +37,8 @@ Every command also documents itself: `playship <command> --help`.
   - [`playship auth status`](#playship-auth-status): Show which credentials are in use
   - [`playship auth update`](#playship-auth-update): Change a saved profile's default package or reports bucket
   - [`playship auth use`](#playship-auth-use): Set the default profile
+- [`playship builds`](#playship-builds): Check app bundles and APKs on this machine
+  - [`playship builds lint`](#playship-builds-lint): Check an app bundle or APK offline before uploading it
 - [`playship bundles`](#playship-bundles): List and upload Android App Bundles
   - [`playship bundles list`](#playship-bundles-list): List uploaded app bundles
   - [`playship bundles upload`](#playship-bundles-upload): Upload an app bundle without releasing it
@@ -683,6 +685,73 @@ playship auth use [flags]
 | Flag | Description |
 | --- | --- |
 | `--name string` | profile to make the default |
+
+### playship builds
+
+Check a build before uploading it. Nothing here contacts Google Play. To
+see what is uploaded, use "playship bundles" and "playship apks".
+
+### playship builds lint
+
+Stability: [experimental](STABILITY.md).
+
+Read an app bundle or APK on this machine and report what Google Play
+would refuse or warn about. No Play account, network or Android SDK is
+needed, and the file is not changed.
+
+Errors:
+  - an application ID that is invalid, or not the package in use
+  - a version code that is missing or above 2100000000
+  - a debuggable or testOnly build
+  - a target API level below Google Play's requirement for new apps and
+    updates on phones, Wear OS, Android TV, Automotive OS or Android XR
+  - no signature, a debug key, or another certificate than the one given
+  - 32-bit native libraries without their 64-bit counterparts (a warning
+    for an APK, because another APK in the release may have them)
+
+Warnings:
+  - 64-bit native libraries that do not support 16 KB memory pages
+  - an upload key that expires too early (an error for an APK)
+  - a value the build takes from a resource, which is not followed
+
+The package in use is the one other commands would get: --package,
+PLAYSHIP_PACKAGE or the profile. Without one, the ID is only reported.
+
+Google Play's requirements change over time, and each playship release
+knows those of its day. Use --min-target-sdk to set another level, for
+example for a private app, which is exempt.
+
+Give --certificate-sha256 the fingerprint of your upload key certificate,
+from the app signing page in Play Console, to catch a build signed with
+the wrong key. The command reads which certificate a build names. It does
+not verify the signature itself; use jarsigner or apksigner for that.
+
+JSON includes the application ID, version, API levels, ABIs, certificate,
+error and warning counts and an issues array. Exit 9 means errors were
+found, or warnings with --strict. Exit 2 means invalid flags or a file
+that is not a readable build. A clean report does not promise that Google
+Play accepts the build: "playship publish --dry-run" asks it.
+
+```
+playship builds lint [flags]
+```
+
+Examples:
+
+```bash
+playship builds lint --aab app-release.aab
+playship builds lint --aab app-release.aab --package com.example.app --strict
+playship builds lint --apk app-release.apk --github-annotations -o json
+```
+
+| Flag | Description |
+| --- | --- |
+| `--aab string` | path to the .aab file |
+| `--apk string` | path to the .apk file |
+| `--certificate-sha256 string` | SHA-256 fingerprint the signing certificate must have |
+| `--github-annotations` | emit GitHub Actions errors and warnings on stderr |
+| `--min-target-sdk int` | lowest target API level to accept (default: Google Play's requirement) |
+| `--strict` | also exit 9 for warnings |
 
 ### playship bundles
 

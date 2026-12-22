@@ -122,6 +122,14 @@ stable auth update
 stable auth use
   --name string
 
+experimental builds lint
+  --aab string
+  --apk string
+  --certificate-sha256 string
+  --github-annotations bool
+  --min-target-sdk int
+  --strict bool
+
 stable bundles list
   --edit string
 
@@ -1108,6 +1116,12 @@ tool-stable apps_list
 
 tool-stable auth_status
   validate boolean
+
+tool-experimental builds_lint
+  aab string
+  apk string
+  certificate_sha256 string
+  min_target_sdk integer
 
 tool-stable bundles_list
 
