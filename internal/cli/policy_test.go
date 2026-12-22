@@ -373,3 +373,23 @@ func TestPolicyNoProduction(t *testing.T) {
 		t.Errorf("mcp --allow-apply refused: %s", res.stderr)
 	}
 }
+
+// What the server receives is what counts: none of these may reach it.
+func TestPolicyCoversUnusualAPIPaths(t *testing.T) {
+	for _, tt := range []struct {
+		policy, method, path string
+		code                 int
+	}{
+		{"dry-run", "POST", "applications/{package}/edits/e1:commit#", ExitUsage},
+		{"dry-run", "POST", "applications/{package}/edits/e1%3Acommit", ExitPolicy},
+		{"no-production", "PUT", "applications/{package}/edits/e1/tracks/production#", ExitUsage},
+		{"no-production", "PUT", "applications/{package}/edits/e1/tracks/%70roduction", ExitPolicy},
+		{"no-production", "PUT", "applications/{package}/edits/e1/tracks/production/", ExitPolicy},
+	} {
+		f, srv := newFakePlay(t)
+		res := runPolicy(t, srv, tt.policy, "api", tt.method, tt.path, "--confirm")
+		if res.code != tt.code || len(f.calls) != 0 {
+			t.Errorf("%s: %s %s: exit = %d, want %d; calls %v (%s)", tt.policy, tt.method, tt.path, res.code, tt.code, f.calls, res.stderr)
+		}
+	}
+}

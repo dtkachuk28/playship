@@ -191,3 +191,49 @@ func TestNoProductionPolicy(t *testing.T) {
 		t.Error("no-production ranks between full and dry-run")
 	}
 }
+
+// A path can be written so that it does not look like what it does. The
+// policies and the --confirm check must see through that, or refuse.
+func TestPolicySeesThroughUnusualPaths(t *testing.T) {
+	const app = APIPrefix + "/applications/com.example"
+	const edit = app + "/edits/e1"
+	refused := []struct {
+		policy       Policy
+		method, path string
+	}{
+		{PolicyDryRun, http.MethodPost, edit + ":commit#"},
+		{PolicyDryRun, http.MethodPost, edit + ":commit?x"},
+		{PolicyDryRun, http.MethodPost, edit + ":commit/"},
+		{PolicyDryRun, http.MethodPost, edit + "%3Acommit"},
+		{PolicyDryRun, http.MethodPost, edit + "%3acommi%74"},
+		{PolicyDryRun, http.MethodPost, edit + "/x/../../e1:commit"},
+		{PolicyDryRun, http.MethodPost, edit + "/x/%2E%2E/%2e%2e/e1:commit"},
+		{PolicyDryRun, http.MethodPost, edit + "/bad%zz"},
+		{PolicyNoProduction, http.MethodPut, edit + "/tracks/production#"},
+		{PolicyNoProduction, http.MethodPut, edit + "/tracks/production/"},
+		{PolicyNoProduction, http.MethodPut, edit + "/tracks//production"},
+		{PolicyNoProduction, http.MethodPut, edit + "/tracks/./production"},
+		{PolicyNoProduction, http.MethodPut, edit + "/tracks/%70roduction"},
+		{PolicyNoProduction, http.MethodPut, edit + "/tracks%2Fproduction"},
+		{PolicyNoProduction, http.MethodPut, edit + "/tracks/wear%3a%70roduction"},
+		{PolicyReadOnly, http.MethodPost, APIPrefix + "/applications/com.example%2Forders%2FX:refund#/edits"},
+		{PolicyReadOnly, http.MethodPost, APIPrefix + "/applications/com.example%2Forders%2FX:refund/edits"},
+	}
+	for _, r := range refused {
+		var pe *PolicyError
+		if err := r.policy.Check(r.method, r.path); !errors.As(err, &pe) {
+			t.Errorf("%s: %s %s: %v, want a PolicyError", r.policy, r.method, r.path, err)
+		}
+		if ChangesNothing(r.method, r.path) {
+			t.Errorf("ChangesNothing(%s %s) = true", r.method, r.path)
+		}
+	}
+	// Names that need encoding are still accepted.
+	for _, path := range []string{edit + "/tracks/qa%20team", edit + "/tracks/a%2Fb", edit + "/tracks/wear:beta"} {
+		for _, p := range []Policy{PolicyNoProduction, PolicyDryRun} {
+			if err := p.Check(http.MethodPut, path); err != nil {
+				t.Errorf("%s: %s: %v", p, path, err)
+			}
+		}
+	}
+}

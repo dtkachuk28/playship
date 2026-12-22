@@ -63,6 +63,10 @@ API references:
 			if strings.Contains(path, "?") {
 				return usagef("put query parameters in --query key=value, not in the path")
 			}
+			// Everything after a # would be cut off before sending.
+			if strings.Contains(path, "#") {
+				return usagef("the path cannot contain #; write it as %%23 if it is part of a name")
+			}
 			if strings.Contains(path, "{package}") || strings.Contains(path, "{packageName}") {
 				pkg, err := a.packageName()
 				if err != nil {
