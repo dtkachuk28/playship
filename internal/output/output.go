@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 	"text/tabwriter"
+	"unicode"
 )
 
 // Output formats.
@@ -70,11 +71,22 @@ func (t *TableData) Write(w io.Writer) error {
 	return tw.Flush()
 }
 
+// unprintable drops characters that act on a terminal instead of showing
+// up in it: control characters, such as the one that starts an escape
+// sequence, and the marks that reverse the direction of text. Reviews and
+// crash reports are written by other people and may contain them.
+func unprintable(r rune) rune {
+	if unicode.IsControl(r) || (r >= 0x202A && r <= 0x202E) || (r >= 0x2066 && r <= 0x2069) {
+		return -1
+	}
+	return r
+}
+
 // oneLine keeps a cell on a single row. Free text is cut to a bounded
 // width; values without spaces (URLs, hashes, IDs) are kept whole so they
 // stay usable.
 func oneLine(s string) string {
-	s = strings.Join(strings.Fields(s), " ")
+	s = strings.Map(unprintable, strings.Join(strings.Fields(s), " "))
 	const limit = 80
 	if r := []rune(s); len(r) > limit && strings.Contains(s, " ") {
 		return string(r[:limit-1]) + "…"

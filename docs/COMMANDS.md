@@ -3095,8 +3095,9 @@ Take a release from one track and create it on another, for example from
 internal testing to production.
 
 The release with the highest version code on the source track is promoted
-unless --version-code selects another. Its name and release notes carry
-over unless overridden. The source track is left unchanged.
+unless --version-code selects another. Its name, release notes and in-app
+update priority carry over unless overridden. The source track is left
+unchanged.
 
 ```
 playship releases promote [flags]

@@ -1864,6 +1864,44 @@ func TestFlagDescriptionsHaveNoBackQuotes(t *testing.T) {
 	walk(NewRootCmd("test", Streams{}))
 }
 
+func TestPromoteCarriesTheUpdatePriority(t *testing.T) {
+	for _, tt := range []struct {
+		source string
+		flags  []string
+		want   string // the priority sent
+		note   bool
+	}{
+		{`,"inAppUpdatePriority":5`, nil, `,"inAppUpdatePriority":5`, true},
+		{`,"inAppUpdatePriority":5`, []string{"--priority", "0"}, `,"inAppUpdatePriority":0`, false},
+		{`,"inAppUpdatePriority":5`, []string{"--priority", "2"}, `,"inAppUpdatePriority":2`, false},
+		{`,"inAppUpdatePriority":0`, nil, ``, false},
+		{``, nil, ``, false},
+	} {
+		f, srv := newFakePlay(t)
+		f.on("GET "+editPath+"/tracks/internal", 200, `{"track":"internal","releases":[{"versionCodes":["42"],"status":"completed"`+tt.source+`}]}`)
+		f.on("PUT "+editPath+"/tracks/beta", 200, `{"track":"beta"}`)
+		args := append([]string{"releases", "promote", "--from", "internal", "--to", "beta", "--confirm"}, tt.flags...)
+		res := run(t, srv, args...)
+		if res.code != ExitOK || strings.Contains(res.stderr, "in-app update priority of 5") != tt.note {
+			t.Errorf("%q %v: exit %d: %s", tt.source, tt.flags, res.code, res.stderr)
+		}
+		f.assertBody("PUT "+editPath+"/tracks/beta", `{"track":"beta","releases":[{"versionCodes":["42"],"status":"completed"`+tt.want+`}]}`)
+	}
+}
+
+// Progress is drawn on stderr, so stderr decides whether to draw it.
+func TestUploadProgressFollowsStderr(t *testing.T) {
+	aab := writeFile(t, "app.aab", "bundle")
+	for _, streams := range []Streams{{IsTerminal: true}, {ErrIsTerminal: true}} {
+		f, srv := newFakePlay(t)
+		f.on("POST /upload"+editPath+"/bundles", 200, `{"versionCode":42}`)
+		res := runStreams(t, srv, testPkg, streams, "bundles", "upload", "--aab", aab, "--dry-run")
+		if res.code != ExitOK || strings.Contains(res.stderr, "100%") != streams.ErrIsTerminal {
+			t.Errorf("stdout terminal %v, stderr terminal %v: exit %d, stderr %q", streams.IsTerminal, streams.ErrIsTerminal, res.code, res.stderr)
+		}
+	}
+}
+
 // A commit whose answer is lost may have been applied, so the error says so
 // and the edit is not deleted behind Google Play's back.
 func TestCommitWithoutAnAnswerSaysItMayBeLive(t *testing.T) {
