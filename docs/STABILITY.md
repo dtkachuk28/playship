@@ -78,7 +78,7 @@ A new command starts experimental. It becomes stable when:
 
 That is why some commands are still experimental:
 
-- **Not yet accepted by Google Play.** The commands that change subscriptions, products, purchases and orders, everything under `users` and `grants`, and `reviews reply` need customers, purchases or permissions the project's test app does not have. `vitals slow-rendering` is in the same position: Google Play answers it only for games. If you use one of these and it works, or does not, please [say so in an issue](https://github.com/dtkachuk28/playship/issues).
+- **Not yet accepted by Google Play.** The commands that change subscriptions, products, purchases and orders, everything under `external-transactions`, `users` and `grants`, and `reviews reply` need customers, purchases or permissions the project's test app does not have. Of `external-transactions`, only a lookup of an ID that does not exist has been tried. `vitals slow-rendering` is in the same position as the others: Google Play answers it only for games. If you use one of these and it works, or does not, please [say so in an issue](https://github.com/dtkachuk28/playship/issues).
 - **Not yet seen with real data.** `releases watch` has not followed a real staged rollout. Google Play accepts `vitals memory` and `vitals bitmap-memory` but has returned no rows for the project's test app, so the shape of a row is known only from Google's reference. `catalog pull` has run for real, but it shares its files with `catalog push`, which has not changed a real catalog.
 - **Rarely needed, and only read so far.** `app-recovery`, `device-tier-configs`, `system-apks`, `expansion-files`, `data-safety` and `internal-sharing`: where they have a command that only reads, it has run for real, but their changes have not.
 
@@ -127,6 +127,7 @@ The snapshot covers names, flags, defaults, exit codes, environment variables an
 | [`doctor`](COMMANDS.md#playship-doctor) | `(itself)` |  |
 | [`edits`](COMMANDS.md#playship-edits) | `commit`, `create`, `delete`, `get`, `validate` |  |
 | [`expansion-files`](COMMANDS.md#playship-expansion-files) |  | `get`, `reference`, `upload` |
+| [`external-transactions`](COMMANDS.md#playship-external-transactions) |  | `create`, `get`, `refund` |
 | [`generated-apks`](COMMANDS.md#playship-generated-apks) | `list` | `download` |
 | [`grants`](COMMANDS.md#playship-grants) |  | `create`, `delete`, `update` |
 | [`images`](COMMANDS.md#playship-images) | `list`, `upload` | `delete` |

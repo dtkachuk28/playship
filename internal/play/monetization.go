@@ -60,6 +60,16 @@ func (m Money) String() string {
 	return units + "." + frac + " " + m.CurrencyCode
 }
 
+// Micros returns the amount in millionths of the currency's base unit, the
+// form the Price type takes. ok is false if it has a finer part than that.
+func (m Money) Micros() (micros string, ok bool) {
+	micros = strings.TrimLeft(m.Units+fmt.Sprintf("%06d", m.Nanos/1000), "0")
+	if micros == "" {
+		micros = "0"
+	}
+	return micros, m.Nanos%1000 == 0
+}
+
 // ConvertPricesPath is the method that turns one price into a price for
 // every region. It calculates and changes nothing.
 func ConvertPricesPath(pkg string) string {

@@ -265,6 +265,7 @@ Get started:
 		newPricingCmd(a),
 		newAppsCmd(a),
 		newOrdersCmd(a),
+		newExternalTransactionsCmd(a),
 		newReportsCmd(a),
 		newPurchasesCmd(a),
 		newVitalsCmd(a),

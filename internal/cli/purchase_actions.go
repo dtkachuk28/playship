@@ -583,13 +583,20 @@ Google's reference gives for orders.reviewrefund. Requires --confirm.`,
 // keep it out of the process list and shell history, from a file or
 // standard input.
 func readRefundToken(a *app, value, file string) (string, error) {
+	return readBodyToken(a, "pending-refund-token", value, file)
+}
+
+// readBodyToken reads a token that is sent in a request body, so that any
+// character but white space may be part of it. flag names the flag for the
+// value; the one for the file is the same with "-file" added.
+func readBodyToken(a *app, flag, value, file string) (string, error) {
 	switch {
 	case value != "" && file != "":
-		return "", usagef("pass either --pending-refund-token or --pending-refund-token-file, not both")
+		return "", usagef("pass either --%s or --%s-file, not both", flag, flag)
 	case value != "":
 		return value, nil
 	case file == "":
-		return "", usagef("--pending-refund-token or --pending-refund-token-file is required")
+		return "", usagef("--%s or --%s-file is required", flag, flag)
 	}
 	var data []byte
 	var err error
@@ -599,14 +606,14 @@ func readRefundToken(a *app, value, file string) (string, error) {
 		data, err = readLimited(file, maxTokenFile)
 	}
 	if err != nil {
-		return "", usagef("cannot read --pending-refund-token-file: %v", err)
+		return "", usagef("cannot read --%s-file: %v", flag, err)
 	}
 	token := strings.TrimSpace(string(data))
 	switch {
 	case token == "":
-		return "", usagef("--pending-refund-token-file is empty")
+		return "", usagef("--%s-file is empty", flag)
 	case strings.ContainsAny(token, " \t\r\n"):
-		return "", usagef("--pending-refund-token-file must hold one token and nothing else")
+		return "", usagef("--%s-file must hold one token and nothing else", flag)
 	}
 	return token, nil
 }

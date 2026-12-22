@@ -152,6 +152,7 @@ Track names come from your app, so run `playship tracks list` to see them. The e
 | Download Play Console's reports (installs, ratings, reviews, earnings) | `playship auth update --reports-bucket gs://pubsite_prod_rev_<id>` once, then `playship reports download --type installs --month 2026-11 --dir reports --utf8` |
 | Give a subscriber extra time, or move them to another plan at renewal | `playship purchases subscriptions defer --token <token> --by 7d --etag <etag> --dry-run`, `playship purchases subscriptions plan-transition schedule --token <token> --product-id premium --not-before 2027-01-15T00:00:00Z --mode tentative --confirm` |
 | Settle a purchase your backend missed | `playship purchases products acknowledge --product-id coins_100 --token <token> --confirm`, `playship purchases products consume --product-id coins_100 --token <token> --confirm` |
+| Report a payment made outside Google Play's billing, or a refund of one | `playship external-transactions create --transaction-id <your id> --file payment.json --confirm`, `playship external-transactions refund --transaction-id <your id> --full --refund-time 2026-12-21T09:30:00Z --confirm` |
 | Answer a chargeback review | `playship orders review-refund --order-id <id> --pending-refund-token <token> --preference decline --sample-provided --confirm` |
 | See what was refunded or charged back | `playship purchases voided --subscriptions --paginate` |
 | Work out a price for every region | `playship pricing convert --price 4.99 --currency USD` |
@@ -405,7 +406,6 @@ Coming from fastlane supply or the `r0adkll/upload-google-play` action? [docs/MI
 
 Not built yet, and good places to contribute:
 
-- External transactions, for alternative and user choice billing
 - App signing: enrolling an app and rotating its signing key
 
 Until a command exists, `playship api` can call any method directly.

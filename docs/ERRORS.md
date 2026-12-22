@@ -47,6 +47,7 @@ If you hit an error that is not here, please [open an issue](https://github.com/
 - [Account has no access](#account-has-no-access)
 - [Account lacks a permission](#account-lacks-a-permission)
 - [Order not found](#order-not-found)
+- [External transaction not found](#external-transaction-not-found)
 - [Package not found](#package-not-found)
 - [Reports bucket not found](#reports-bucket-not-found)
 - [No access to the reports bucket](#no-access-to-the-reports-bucket)
@@ -521,6 +522,18 @@ The following order(s) were not found: GPA.0000-0000-0000-00000.
 **Cause.** This app has no order with that ID. Google Play answers this only to an account that may see orders, so it is not a permission problem.
 
 **Fix.** Check the order ID against Order management in Play Console or the buyer's receipt: it starts with GPA. and is followed by groups of digits. Check that the package is the app the order was placed in.
+
+Source: seen live.
+
+## External transaction not found
+
+```
+Transaction not found for id: order-1001
+```
+
+**Cause.** No external transaction with that ID has been reported for this app. If a report was sent and no answer came back, Google Play has no record of it so far.
+
+**Fix.** Check the ID: it is the developer's own, the one given to --transaction-id when the payment was reported, not an order ID or a refund ID. Check that the package is the app the payment was made in.
 
 Source: seen live.
 

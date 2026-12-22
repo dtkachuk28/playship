@@ -106,3 +106,21 @@ func TestPolicyAndProductRequests(t *testing.T) {
 		}
 	}
 }
+
+func TestMoneyMicros(t *testing.T) {
+	for amount, want := range map[string]string{
+		"4.99": "4990000", "0": "0", "0.00": "0", "0.000001": "1", "007": "7000000", "1000000000000000": "1000000000000000000000",
+	} {
+		m, err := ParseMoney(amount, "USD")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, ok := m.Micros(); got != want || !ok {
+			t.Errorf("%s = %q, %v; want %q", amount, got, ok, want)
+		}
+	}
+	m, _ := ParseMoney("0.0000019", "USD")
+	if _, ok := m.Micros(); ok {
+		t.Error("a part finer than a micro was accepted")
+	}
+}

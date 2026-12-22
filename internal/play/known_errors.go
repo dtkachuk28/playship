@@ -375,6 +375,14 @@ var KnownErrors = []KnownError{
 		Source:  sourceLive,
 	},
 	{
+		Title:   "External transaction not found",
+		Match:   []string{"transaction not found for id"},
+		Example: "Transaction not found for id: order-1001",
+		Cause:   "No external transaction with that ID has been reported for this app. If a report was sent and no answer came back, Google Play has no record of it so far.",
+		Fix:     "Check the ID: it is the developer's own, the one given to --transaction-id when the payment was reported, not an order ID or a refund ID. Check that the package is the app the payment was made in.",
+		Source:  sourceLive,
+	},
+	{
 		Title:   "Package not found",
 		Match:   []string{"package not found:", "no application was found for the given package name"},
 		Example: "Package not found: x.y.z.",

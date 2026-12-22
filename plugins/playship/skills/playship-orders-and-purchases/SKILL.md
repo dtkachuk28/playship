@@ -1,6 +1,6 @@
 ---
 name: playship-orders-and-purchases
-description: Look up a customer's Google Play order or purchase with playship, list refunded and charged-back purchases, and, only on the user's explicit request, refund an order, cancel or revoke a subscription, defer its renewal, schedule a change of plan, acknowledge or consume a purchase, or answer a chargeback review. Use when the user has an order ID (GPA...) or a purchase token and asks what was bought, whether it was paid or refunded, whether a subscription is active, wants the list of voided purchases, or asks to refund a customer, end or extend their subscription, fix an unacknowledged purchase, or respond to a chargeback.
+description: Look up a customer's Google Play order or purchase with playship, list refunded and charged-back purchases, and, only on the user's explicit request, refund an order, cancel or revoke a subscription, defer its renewal, schedule a change of plan, acknowledge or consume a purchase, answer a chargeback review, or report a payment made outside Google Play billing (an external transaction) or its refund. Use when the user has an order ID (GPA...) or a purchase token and asks what was bought, whether it was paid or refunded, whether a subscription is active, wants the list of voided purchases, or asks to refund a customer, end or extend their subscription, fix an unacknowledged purchase, respond to a chargeback, or report alternative billing or external offer payments.
 ---
 
 # Orders and purchases
@@ -108,6 +108,23 @@ playship orders review-refund --order-id GPA.1234-5678-9012-34567 --pending-refu
 - The pending refund token comes from Google Play's notification. If the user does not have it, the command cannot be run; do not guess one.
 - Every answer is the user's: the preference, `--sample-provided` or `--sample-provided=false`, and the usage figures. Ask for each; never fill one in.
 - Google Play makes the decision. The command only states a preference.
+
+## Report a payment made outside Google Play's billing
+
+For apps enrolled in alternative billing, user choice billing or external offers (playship v0.27.0 or later). Each payment made that way has to be reported to Google, which charges its service fee on it. The app's backend normally does this; these commands are for one payment it missed.
+
+```bash
+playship external-transactions get --transaction-id order-1001
+playship external-transactions create --transaction-id order-1001 --pre-tax-amount 4.99 --tax-amount 0.45 --currency USD --region US --transaction-time 2026-12-20T15:04:05Z --token-file token.txt --confirm
+playship external-transactions refund --transaction-id order-1001 --full --refund-time 2026-12-21T09:30:00Z --confirm
+```
+
+- **There is no dry run, and a report cannot be edited or deleted**, only refunded. Show the user the ID, both amounts, the currency, the region and the time, and get agreement to exactly those before `--confirm`. Every value is the user's: never work out a tax amount, a region or a time for them.
+- `--transaction-id` is the developer's own ID, unique in the app, with nothing personal in it.
+- The first payment needs the token from the Play Billing Library. A later payment of a subscription has `--initial-transaction-id` and `--subscription` instead of a token.
+- External offers, app downloads and partner programs need `--file` with Google's ExternalTransaction JSON.
+- `refund` only tells Google about a refund. It sends the customer nothing. A partial refund has `--pre-tax-amount`, `--currency` and a `--refund-id` of its own.
+- If the error says that Google Play may have recorded it, run `get` with the same ID before anything else. Never send it again under a new ID: that would report the payment twice.
 
 ## Guardrails
 
