@@ -158,7 +158,7 @@ experimental data-safety update
 stable details get
   --edit string
 
-experimental details update
+stable details update
   --changes-not-sent-for-review bool
   --confirm bool
   --contact-email string
@@ -283,7 +283,7 @@ experimental grants update
   --email string
   --permission stringSlice
 
-experimental images delete
+stable images delete
   --all bool
   --changes-not-sent-for-review bool
   --confirm bool
@@ -316,7 +316,7 @@ experimental internal-sharing upload
   --apk string
   --confirm bool
 
-experimental listings delete
+stable listings delete
   --changes-not-sent-for-review bool
   --confirm bool
   --dry-run bool
@@ -887,7 +887,7 @@ stable tracks availability
   --edit string
   --track string
 
-experimental tracks create
+stable tracks create
   --changes-not-sent-for-review bool
   --confirm bool
   --dry-run bool

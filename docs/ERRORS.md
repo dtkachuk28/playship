@@ -35,6 +35,10 @@ If you hit an error that is not here, please [open an issue](https://github.com/
 - [Release notes too long](#release-notes-too-long)
 - [Unknown track](#unknown-track)
 - [Unknown APK](#unknown-apk)
+- [Form factor not turned on](#form-factor-not-turned-on)
+- [Not a Google Group](#not-a-google-group)
+- [Too few screenshots](#too-few-screenshots)
+- [Listing incomplete](#listing-incomplete)
 - [Listing text too long](#listing-text-too-long)
 - [Unsupported language](#unsupported-language)
 - [Edit no longer exists](#edit-no-longer-exists)
@@ -378,6 +382,54 @@ Apk not found: 21.
 **Cause.** The app has no APK with this version code. A version code built from an app bundle is not an uploaded APK, so APK features such as expansion files do not apply to it.
 
 **Fix.** Run `playship apks list` to see the APKs uploaded for the app.
+
+Source: seen live.
+
+## Form factor not turned on
+
+```
+Form factor 'wear' is not configured. Configure this form factor in 'Advanced settings' page on Play Console.
+```
+
+**Cause.** The app has no release tracks for this kind of device yet, so no testing track can be added for it.
+
+**Fix.** Add the form factor under Advanced settings in Play Console, then run the command again.
+
+Source: seen live.
+
+## Not a Google Group
+
+```
+Invalid Google Groups: [playship-check@googlegroups.com].
+```
+
+**Cause.** Google Play found no Google Group with this address. Testers can only be set as groups; the address of a person is not one.
+
+**Fix.** Check the address, or create the group at groups.google.com first. Lists of single email addresses can only be edited in Play Console.
+
+Source: seen live.
+
+## Too few screenshots
+
+```
+This app has too few screenshots for language en-CA.
+```
+
+**Cause.** The change would leave the listing with fewer screenshots than Google Play requires, for example after deleting all of them. This is not a permission problem, although Google reports it with the status PERMISSION_DENIED.
+
+**Fix.** To swap screenshots, use `playship images upload --replace`, which deletes and uploads in one change.
+
+Source: seen live.
+
+## Listing incomplete
+
+```
+This app has no short description (promotional text) for language fr-CA.
+```
+
+**Cause.** A listing needs a title, a short description and a full description in each of its languages, and one is missing. This is not a permission problem, although Google reports it with the status PERMISSION_DENIED.
+
+**Fix.** Pass all three when adding a language: `playship listings update --language <tag> --title ... --short-description ... --full-description ...`.
 
 Source: seen live.
 

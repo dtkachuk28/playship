@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"os"
 	"strings"
@@ -82,7 +83,10 @@ To manage every language as files in your repository, see
 	update := &cobra.Command{
 		Use:   "update",
 		Short: "Update fields of one language's store listing",
-		Long:  "Update the given fields of a store listing. Fields that are not passed keep their current value.",
+		Long: `Update the given fields of a store listing. Fields that are not passed
+keep their current value. If the app has no listing in that language yet,
+one is created; Google Play then wants a title, a short and a full
+description.`,
 		Example: `  playship listings update --language en-US --title "My App" --confirm
   playship listings update --language de-DE --full-description-file de.txt --confirm`,
 		Args: noArgs,
@@ -118,7 +122,19 @@ To manage every language as files in your repository, see
 				return usagef("nothing to update: pass --title, --short-description, --full-description, --full-description-file or --video")
 			}
 			raw, err := a.withEdit(cmd.Context(), updFlags, func(ctx context.Context, c *play.Client, pkg, editID string) (json.RawMessage, error) {
-				return c.Do(ctx, http.MethodPatch, play.EditPath(pkg, editID, "listings", updLang), nil, body)
+				path := play.EditPath(pkg, editID, "listings", updLang)
+				raw, err := c.Do(ctx, http.MethodPatch, path, nil, body)
+				var apiErr *play.APIError
+				if !errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusNotFound {
+					return raw, err
+				}
+				// PATCH only changes a listing that exists; PUT creates one.
+				// An edit that is gone also answers 404, to both.
+				body["language"] = updLang
+				if raw, err = c.Do(ctx, http.MethodPut, path, nil, body); err == nil {
+					a.notef("The app had no listing in %s; this creates one.", updLang)
+				}
+				return raw, err
 			})
 			if err != nil {
 				return err

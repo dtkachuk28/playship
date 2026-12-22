@@ -457,6 +457,68 @@ func TestExplicitEditIsLeftOpen(t *testing.T) {
 	f.assertBody("PATCH "+appPrefix+"/edits/mine/listings/en-US", `{"title":"New"}`)
 }
 
+func TestListingUpdateCreatesALanguage(t *testing.T) {
+	const missing = `{"error":{"code":404,"message":"Listing for language 'fr-CA' not found.","status":"NOT_FOUND"}}`
+	path := appPrefix + "/edits/mine/listings/fr-CA"
+	args := []string{"listings", "update", "--language", "fr-CA", "--title", "Essai", "--edit", "mine"}
+
+	f, srv := newFakePlay(t)
+	f.on("PATCH "+path, 404, missing)
+	f.on("PUT "+path, 200, `{"language":"fr-CA","title":"Essai"}`)
+	res := run(t, srv, args...)
+	if res.code != ExitOK || !strings.Contains(res.stderr, "no listing in fr-CA") {
+		t.Fatalf("%+v", res)
+	}
+	f.assertCalls("PATCH "+path, "PUT "+path)
+	f.assertBody("PUT "+path, `{"language":"fr-CA","title":"Essai"}`)
+
+	// An edit that is gone answers 404 to both.
+	f, srv = newFakePlay(t)
+	f.on("PATCH "+path, 404, `{"error":{"code":404,"message":"Edit not found.","status":"NOT_FOUND"}}`)
+	f.on("PUT "+path, 404, `{"error":{"code":404,"message":"Edit not found.","status":"NOT_FOUND"}}`)
+	if res := run(t, srv, args...); res.code != ExitAPI || !strings.Contains(res.stderr, "Edit not found") || strings.Contains(res.stderr, "no listing") {
+		t.Errorf("edit gone: %+v", res)
+	}
+
+	// Any other error must not turn into a create.
+	f, srv = newFakePlay(t)
+	f.on("PATCH "+path, 400, `{"error":{"code":400,"message":"Bad.","status":"INVALID_ARGUMENT"}}`)
+	if res := run(t, srv, args...); res.code != ExitAPI {
+		t.Errorf("bad request: %+v", res)
+	}
+	f.assertCalls("PATCH " + path)
+}
+
+func TestTracksCreateChecksTheFormFactorPrefix(t *testing.T) {
+	for _, tc := range []struct {
+		track, formFactor string
+		ok                bool
+	}{
+		{"qa-team", "default", true},
+		{"wear:qa", "wear", true},
+		{"automotive:qa", "AUTOMOTIVE", true},
+		{"qa", "wear", false},
+		{"wear:qa", "default", false},
+		{"wear:qa", "automotive", false},
+	} {
+		f, srv := newFakePlay(t)
+		path := appPrefix + "/edits/mine/tracks"
+		f.on("POST "+path, 200, `{"track":"`+tc.track+`"}`)
+		res := run(t, srv, "tracks", "create", "--track", tc.track, "--form-factor", tc.formFactor, "--edit", "mine")
+		if tc.ok {
+			if res.code != ExitOK {
+				t.Errorf("%+v: %+v", tc, res)
+			}
+			f.assertCalls("POST " + path)
+			continue
+		}
+		if res.code != ExitUsage {
+			t.Errorf("%+v: %+v", tc, res)
+		}
+		f.assertCalls()
+	}
+}
+
 func TestFailedChangeDiscardsTheEdit(t *testing.T) {
 	f, srv := newFakePlay(t)
 	f.on("PUT "+editPath+"/tracks/production", 400, `{"error":{"code":400,"message":"Version code 9 has already been used.","status":"INVALID_ARGUMENT"}}`)

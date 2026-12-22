@@ -265,8 +265,40 @@ var KnownErrors = []KnownError{
 		Fix:     "Run `playship apks list` to see the APKs uploaded for the app.",
 		Source:  sourceLive,
 	},
+	{
+		Title:   "Form factor not turned on",
+		Match:   []string{"is not configured. configure this form factor"},
+		Example: "Form factor 'wear' is not configured. Configure this form factor in 'Advanced settings' page on Play Console.",
+		Cause:   "The app has no release tracks for this kind of device yet, so no testing track can be added for it.",
+		Fix:     "Add the form factor under Advanced settings in Play Console, then run the command again.",
+		Source:  sourceLive,
+	},
+	{
+		Title:   "Not a Google Group",
+		Match:   []string{"invalid google groups"},
+		Example: "Invalid Google Groups: [playship-check@googlegroups.com].",
+		Cause:   "Google Play found no Google Group with this address. Testers can only be set as groups; the address of a person is not one.",
+		Fix:     "Check the address, or create the group at groups.google.com first. Lists of single email addresses can only be edited in Play Console.",
+		Source:  sourceLive,
+	},
 
 	// Store listing.
+	{
+		Title:   "Too few screenshots",
+		Match:   []string{"too few screenshots"},
+		Example: "This app has too few screenshots for language en-CA.",
+		Cause:   "The change would leave the listing with fewer screenshots than Google Play requires, for example after deleting all of them. This is not a permission problem, although Google reports it with the status PERMISSION_DENIED.",
+		Fix:     "To swap screenshots, use `playship images upload --replace`, which deletes and uploads in one change.",
+		Source:  sourceLive,
+	},
+	{
+		Title:   "Listing incomplete",
+		Match:   []string{"this app has no short description", "this app has no full description", "this app has no title"},
+		Example: "This app has no short description (promotional text) for language fr-CA.",
+		Cause:   "A listing needs a title, a short description and a full description in each of its languages, and one is missing. This is not a permission problem, although Google reports it with the status PERMISSION_DENIED.",
+		Fix:     "Pass all three when adding a language: `playship listings update --language <tag> --title ... --short-description ... --full-description ...`.",
+		Source:  sourceLive,
+	},
 	{
 		Title:   "Listing text too long",
 		Match:   []string{"for the app is too long for language"},

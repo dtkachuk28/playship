@@ -81,6 +81,8 @@ That is why some commands are still experimental:
 - **Not yet accepted by Google Play.** The commands that change subscriptions, products, purchases and orders, everything under `external-transactions`, `users` and `grants`, and `reviews reply` need customers, purchases or permissions the project's test app does not have. Of `external-transactions`, only a lookup of an ID that does not exist has been tried. `vitals slow-rendering` is in the same position as the others: Google Play answers it only for games. If you use one of these and it works, or does not, please [say so in an issue](https://github.com/dtkachuk28/playship/issues).
 - **Not yet seen with real data.** `releases watch` has not followed a real staged rollout. Google Play accepts `vitals memory` and `vitals bitmap-memory` but has returned no rows for the project's test app, so the shape of a row is known only from Google's reference. `catalog pull` has run for real, but it shares its files with `catalog push`, which has not changed a real catalog.
 - **New.** `builds lint` never contacts Google Play, so nothing about it waits for an answer from there. Its flags and report have not been through a release yet.
+- **Refused for lack of a permission.** `testers update` needs "Manage testing tracks and edit tester lists", which the project's service account does not have. Google Play took the request and refused the change when it was validated.
+- **No build to try them with.** `apks upload` and `apks add-externally-hosted` need an APK of the test app, which is published as a bundle.
 - **Rarely needed, and only read so far.** `app-recovery`, `device-tier-configs`, `system-apks`, `expansion-files`, `data-safety` and `internal-sharing`: where they have a command that only reads, it has run for real, but their changes have not.
 
 ## What has run against a live app
@@ -91,6 +93,8 @@ Every command is covered by tests against a fake API server. These have also run
 - **A store listing change:** new screenshots and a feature graphic, staged in one edit and committed.
 - **A release of a new build:** an app bundle and its mapping file published to internal testing, promoted to closed testing and then to production at 100%, and followed through review with `releases status` and `releases wait`. Release notes came from `--notes-dir`.
 - **A staged rollout** on a testing track: created at 20%, halted, resumed, widened to 50% and completed.
+- **Store details, tracks and deletions:** dry runs of `details update`, `tracks create` and `images delete --id`. `listings delete` and `images delete --all` ran in an edit that was validated and then discarded, on a language and an image added for it. For Wear OS and Android Automotive OS, `tracks create` got as far as Google Play answering that the test app has not turned them on.
+- **A listing in a new language:** a dry run of `listings update`.
 - **A rollout limited to countries:** dry runs of `releases promote` with `--country` and `--rest-of-world`. Adding countries to a rollout under way has not run.
 - **Android vitals** and `vitals releases`.
 - **Money:** the price conversion, and looking up orders and voided purchases. A purchase token read from `--token-file` (a file or standard input) stays out of `--debug` output.
@@ -124,7 +128,7 @@ The snapshot covers names, flags, defaults, exit codes, environment variables an
 | [`bundles`](COMMANDS.md#playship-bundles) | `list`, `upload` |  |
 | [`catalog`](COMMANDS.md#playship-catalog) |  | `pull`, `push` |
 | [`data-safety`](COMMANDS.md#playship-data-safety) |  | `update` |
-| [`details`](COMMANDS.md#playship-details) | `get` | `update` |
+| [`details`](COMMANDS.md#playship-details) | `get`, `update` |  |
 | [`device-tier-configs`](COMMANDS.md#playship-device-tier-configs) |  | `create`, `get`, `list` |
 | [`doctor`](COMMANDS.md#playship-doctor) | `(itself)` |  |
 | [`edits`](COMMANDS.md#playship-edits) | `commit`, `create`, `delete`, `get`, `validate` |  |
@@ -132,9 +136,9 @@ The snapshot covers names, flags, defaults, exit codes, environment variables an
 | [`external-transactions`](COMMANDS.md#playship-external-transactions) |  | `create`, `get`, `refund` |
 | [`generated-apks`](COMMANDS.md#playship-generated-apks) | `list` | `download` |
 | [`grants`](COMMANDS.md#playship-grants) |  | `create`, `delete`, `update` |
-| [`images`](COMMANDS.md#playship-images) | `list`, `upload` | `delete` |
+| [`images`](COMMANDS.md#playship-images) | `delete`, `list`, `upload` |  |
 | [`internal-sharing`](COMMANDS.md#playship-internal-sharing) |  | `upload` |
-| [`listings`](COMMANDS.md#playship-listings) | `get`, `list`, `update` | `delete` |
+| [`listings`](COMMANDS.md#playship-listings) | `delete`, `get`, `list`, `update` |  |
 | [`mcp`](COMMANDS.md#playship-mcp) | `(itself)` |  |
 | [`metadata`](COMMANDS.md#playship-metadata) | `diff`, `lint`, `pull`, `push` |  |
 | [`orders`](COMMANDS.md#playship-orders) | `get` | `refund`, `review-refund` |
@@ -148,7 +152,7 @@ The snapshot covers names, flags, defaults, exit codes, environment variables an
 | [`subscriptions`](COMMANDS.md#playship-subscriptions) | `get`, `list`, `offers` | `base-plans activate`, `base-plans deactivate`, `base-plans delete`, `base-plans migrate-prices`, `create`, `delete`, `offers activate`, `offers create`, `offers deactivate`, `offers delete`, `offers get`, `offers update`, `update` |
 | [`system-apks`](COMMANDS.md#playship-system-apks) |  | `create`, `download`, `get`, `list` |
 | [`testers`](COMMANDS.md#playship-testers) | `get` | `update` |
-| [`tracks`](COMMANDS.md#playship-tracks) | `availability`, `get`, `list` | `create` |
+| [`tracks`](COMMANDS.md#playship-tracks) | `availability`, `create`, `get`, `list` |  |
 | [`users`](COMMANDS.md#playship-users) |  | `create`, `delete`, `get`, `list`, `update` |
 | [`version`](COMMANDS.md#playship-version) | `(itself)` |  |
 | [`vitals`](COMMANDS.md#playship-vitals) | `anomalies`, `anrs`, `crashes`, `error-counts`, `issues`, `low-memory-kills`, `releases`, `reports`, `slow-starts`, `wakelocks`, `wakeups` | `bitmap-memory`, `memory`, `slow-rendering` |
