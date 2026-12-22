@@ -16,11 +16,14 @@ import (
 	"io"
 	"math"
 	"math/rand/v2"
+	"net"
 	"net/http"
+	"net/http/httptrace"
 	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -38,6 +41,10 @@ const (
 	// a stalled connection fails instead of hanging forever.
 	requestTimeout = 2 * time.Minute
 	uploadTimeout  = 10 * time.Minute
+
+	// maxRetryAfter is the longest delay Google Play can ask for before a
+	// retry. When it asks for more, the error is returned at once.
+	maxRetryAfter = time.Minute
 )
 
 // Client talks to the Play Developer API.
@@ -93,6 +100,13 @@ func sleepContext(ctx context.Context, d time.Duration) error {
 // one second of jitter, as recommended by Google's upload guide.
 func backoff(n int) time.Duration {
 	return time.Duration(1<<n)*time.Second + time.Duration(rand.Int64N(int64(time.Second)))
+}
+
+// retryDelay returns the wait before retry n of a refused request: the
+// usual backoff, or the server's Retry-After if that is longer. ok is false
+// if the server asks for more than maxRetryAfter.
+func retryDelay(n int, after time.Duration) (delay time.Duration, ok bool) {
+	return max(backoff(n), after), after <= maxRetryAfter
 }
 
 func retryableStatus(code int) bool {
@@ -159,7 +173,7 @@ func EditPath(pkg, editID string, segs ...string) string {
 //
 // body may be nil, a []byte or json.RawMessage (sent as-is), or any value
 // that marshals to JSON. Idempotent requests (GET, PUT, DELETE) are retried
-// on 429 and 5xx responses.
+// on 429 and 5xx responses, and GET and PUT also when the connection drops.
 func (c *Client) Do(ctx context.Context, method, path string, query url.Values, body any) (json.RawMessage, error) {
 	return c.do(ctx, method, path, query, body, nil, maxRetries)
 }
@@ -175,8 +189,8 @@ type download struct {
 	n   int64
 }
 
-// Download streams a complete media response to dst. Only HTTP errors
-// before the first write are retried. Discard the file on any error.
+// Download streams a complete media response to dst. Only failures before
+// the response starts are retried. Discard the file on any error.
 func (c *Client) Download(ctx context.Context, path string, dst io.Writer) (int64, error) {
 	d := &download{dst: dst}
 	_, err := c.do(ctx, http.MethodGet, path, url.Values{"alt": {"media"}}, nil, d, maxRetries)
@@ -205,6 +219,9 @@ func (c *Client) do(ctx context.Context, method, path string, query url.Values, 
 		target += "?" + query.Encode()
 	}
 	idempotent := method == http.MethodGet || method == http.MethodPut || method == http.MethodDelete
+	// Not DELETE: if the lost request did its work, a second one would
+	// report "not found" for something that was just deleted.
+	resend := method == http.MethodGet || method == http.MethodPut
 
 	for attempt := 0; ; attempt++ {
 		var reader io.Reader
@@ -219,6 +236,12 @@ func (c *Client) do(ctx context.Context, method, path string, query url.Values, 
 			req.Header.Set("Content-Type", "application/json")
 		}
 		resp, respBody, readErr := c.send(req, media)
+		if resend && attempt < retries && connectionDropped(readErr) && (resp == nil || resp.StatusCode < 300) {
+			if err := c.sleep(ctx, backoff(attempt)); err != nil {
+				return nil, err
+			}
+			continue
+		}
 		if resp == nil {
 			return nil, readErr
 		}
@@ -226,14 +249,17 @@ func (c *Client) do(ctx context.Context, method, path string, query url.Values, 
 		if status >= 200 && status < 300 {
 			return respBody, readErr
 		}
+		after := retryAfter(resp.Header.Get("Retry-After"), time.Now())
 		if readErr == nil && idempotent && retryableStatus(status) && attempt < retries {
-			if err := c.sleep(ctx, backoff(attempt)); err != nil {
-				return nil, err
+			if delay, ok := retryDelay(attempt, after); ok {
+				if err := c.sleep(ctx, delay); err != nil {
+					return nil, err
+				}
+				continue
 			}
-			continue
 		}
 		apiErr := newAPIError(method, path, status, respBody)
-		apiErr.RetryAfter = retryAfter(resp.Header.Get("Retry-After"), time.Now())
+		apiErr.RetryAfter = after
 		if readErr != nil {
 			return nil, fmt.Errorf("%w: %w", apiErr, readErr)
 		}
@@ -281,10 +307,9 @@ func (c *Client) send(req *http.Request, media *download) (*http.Response, []byt
 	}
 	ctx, cancel := context.WithTimeout(req.Context(), timeout)
 	defer cancel()
-	resp, err := c.HTTP.Do(req.WithContext(ctx))
+	resp, err := c.roundTrip(req.WithContext(ctx))
 	if err != nil {
-		c.debugf("%s %s -> error: %v", req.Method, RedactPath(req.URL.Path), unwrapURLError(err))
-		return nil, nil, fmt.Errorf("%s %s: %w", req.Method, RedactPath(req.URL.Path), unwrapURLError(err))
+		return nil, nil, fmt.Errorf("%s %s: %w", req.Method, RedactPath(req.URL.Path), err)
 	}
 	defer resp.Body.Close()
 	if media != nil && resp.StatusCode >= 200 && resp.StatusCode < 300 {
@@ -308,9 +333,53 @@ func (c *Client) send(req *http.Request, media *download) (*http.Response, []byt
 	body, err := io.ReadAll(src)
 	c.debugf("%s %s -> %d (%d bytes)", req.Method, RedactPath(req.URL.Path), resp.StatusCode, len(body))
 	if err != nil {
-		return resp, nil, fmt.Errorf("read response: %w", err)
+		return resp, nil, fmt.Errorf("read response: %w", newExchangeError(ctx, err))
 	}
 	return resp, body, nil
+}
+
+// exchangeError is a request that got a connection but no complete answer.
+// The server may have acted on it.
+type exchangeError struct {
+	err error
+	// dropped is false if the request was cancelled or timed out.
+	dropped bool
+}
+
+func (e *exchangeError) Error() string { return e.err.Error() }
+func (e *exchangeError) Unwrap() error { return e.err }
+
+func newExchangeError(ctx context.Context, err error) *exchangeError {
+	var ne net.Error
+	timeout := errors.As(err, &ne) && ne.Timeout()
+	return &exchangeError{err: err, dropped: ctx.Err() == nil && !timeout}
+}
+
+// connectionDropped reports whether err is a connection lost while a
+// request was under way. An unreachable host, a refused certificate and a
+// failed token request are not: they fail before the request is sent, and
+// trying again rarely helps.
+func connectionDropped(err error) bool {
+	var ee *exchangeError
+	return errors.As(err, &ee) && ee.dropped
+}
+
+// roundTrip sends one request. The error of a request that may have
+// reached the server is an *exchangeError.
+func (c *Client) roundTrip(req *http.Request) (*http.Response, error) {
+	ctx := req.Context()
+	var connected atomic.Bool
+	trace := &httptrace.ClientTrace{GotConn: func(httptrace.GotConnInfo) { connected.Store(true) }}
+	resp, err := c.HTTP.Do(req.WithContext(httptrace.WithClientTrace(ctx, trace)))
+	if err == nil {
+		return resp, nil
+	}
+	err = unwrapURLError(err)
+	c.debugf("%s %s -> error: %v", req.Method, RedactPath(req.URL.Path), err)
+	if connected.Load() {
+		return nil, newExchangeError(ctx, err)
+	}
+	return nil, err
 }
 
 func (c *Client) debugf(format string, args ...any) {
