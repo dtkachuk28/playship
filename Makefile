@@ -4,7 +4,7 @@ LDFLAGS := -s -w -X main.version=$(VERSION)
 STATICCHECK_VERSION := v0.8.2
 GOVULNCHECK_VERSION := v1.11.0
 
-.PHONY: build install test lint fmt fmt-check vet vuln-check api-check api-methods tidy-check docs docs-check check live-check hooks clean help
+.PHONY: build install test lint fmt fmt-check vet vuln-check api-check api-methods tidy-check docs docs-check check live-check sandbox-check sandbox-app hooks clean help
 
 ## build: compile ./bin/playship
 build:
@@ -64,6 +64,14 @@ check: fmt-check vet tidy-check test docs-check
 ## live-check: read a real app on Google Play with the built binary (read-only; uses your profile)
 live-check: build
 	scripts/live-check.sh ./bin/playship
+
+## sandbox-check: change products and subscriptions of a throwaway app for real (needs PLAYSHIP_SANDBOX_PACKAGE)
+sandbox-check:
+	go run ./internal/tools/sandboxcheck --confirm
+
+## sandbox-app: build the app bundle that sets up that throwaway app (needs PLAYSHIP_SANDBOX_PACKAGE)
+sandbox-app:
+	scripts/sandbox-app.sh "$(PLAYSHIP_SANDBOX_PACKAGE)" bin/sandbox-app
 
 ## hooks: enable the git hooks in .githooks for this clone
 hooks:
