@@ -112,7 +112,7 @@ The live check only reads. `make sandbox-check` makes real changes: it creates, 
 It needs an app made for nothing else. It refuses one whose package name does not have "sandbox" in its last part, and one with a release in production. To set the app up, once:
 
 1. Choose a package name such as `com.example.playshipsandbox`. Google Play never lets a package name be used again.
-2. Build the app: `PLAYSHIP_SANDBOX_PACKAGE=com.example.playshipsandbox make sandbox-app`. The result in `bin/sandbox-app` has no code and one permission, `com.android.vending.BILLING`, without which Google Play offers no products. The script needs the Android SDK and a JDK, and says what is missing.
+2. Build the app: `PLAYSHIP_SANDBOX_PACKAGE=com.example.playshipsandbox make sandbox-app`. The result in `bin/sandbox-app` is one empty screen with the Play Billing Library, without which Google Play offers no products. The script needs the Android SDK, a JDK and the library, and says what is missing.
 3. In Play Console, create the app under that package name, with English (United States) as its default language. Upload the bundle to internal testing and roll it out. Never release it to production.
 4. In "Users and permissions", give a service account "View app information" and "Manage store presence" for this app. The second covers products and prices. An account that `playship` already uses will do.
 
