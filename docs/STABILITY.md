@@ -36,7 +36,7 @@ These hold for every command, stable or not:
 - **Environment variables:** the `PLAYSHIP_` variables listed in [surface.txt](surface.txt).
 - **Policies.** The names `full`, `no-production`, `dry-run` and `read-only` stay, and none of them starts allowing what it refuses today.
 - **Saved settings.** A config file or a saved profile written by an older version is still read.
-- **Metadata folders.** The files that `metadata pull` writes and `metadata push` reads keep their names and places. New files may be added.
+- **Metadata and catalog folders.** The files that `metadata pull` and `catalog pull` write, and `metadata push` and `catalog push` read, keep their names and places. New files may be added.
 
 For AI assistants, the [MCP tools](MCP.md) follow their commands: a tool that runs a stable command keeps its name and its parameters, and an optional parameter stays optional.
 
@@ -78,8 +78,9 @@ A new command starts experimental. It becomes stable when:
 
 That is why some commands are still experimental:
 
-- **Not yet accepted by Google Play.** The commands that change subscriptions, products, purchases and orders, everything under `external-transactions`, `users` and `grants`, and `reviews reply` need customers, purchases or permissions the project's test app does not have. Of `external-transactions`, only a lookup of an ID that does not exist has been tried. `vitals slow-rendering` is in the same position as the others: Google Play answers it only for games. If you use one of these and it works, or does not, please [say so in an issue](https://github.com/dtkachuk28/playship/issues).
-- **Not yet seen with real data.** `releases watch` has not followed a real staged rollout. Google Play accepts `vitals memory` and `vitals bitmap-memory` but has returned no rows for the project's test app, so the shape of a row is known only from Google's reference. `catalog pull` has run for real, but it shares its files with `catalog push`, which has not changed a real catalog.
+- **Not yet accepted by Google Play.** The commands that change purchases and orders, everything under `external-transactions`, `users` and `grants`, and `reviews reply` need customers, purchases or permissions the project's test app does not have. Of `external-transactions`, only a lookup of an ID that does not exist has been tried. `vitals slow-rendering` is in the same position as the others: Google Play answers it only for games. If you use one of these and it works, or does not, please [say so in an issue](https://github.com/dtkachuk28/playship/issues).
+- **Not yet seen with real data.** `releases watch` has not followed a real staged rollout. Google Play accepts `vitals memory` and `vitals bitmap-memory` but has returned no rows for the project's test app, so the shape of a row is known only from Google's reference.
+- **Not available to the project's apps.** `products offers cancel` stops a pre-order, and Google Play answers "Pre-order offers are not enabled" when one is made.
 - **New.** `builds lint` never contacts Google Play, so nothing about it waits for an answer from there. Its flags and report have not been through a release yet.
 - **Refused for lack of a permission.** `testers update` needs "Manage testing tracks and edit tester lists", which the project's service account does not have. Google Play took the request and refused the change when it was validated.
 - **No build to try them with.** `apks upload` and `apks add-externally-hosted` need an APK of the test app, which is published as a bundle.
@@ -98,6 +99,7 @@ Every command is covered by tests against a fake API server. These have also run
 - **A rollout limited to countries:** dry runs of `releases promote` with `--country` and `--rest-of-world`. Adding countries to a rollout under way has not run.
 - **Android vitals** and `vitals releases`.
 - **Money:** the price conversion, and looking up orders and voided purchases. A purchase token read from `--token-file` (a file or standard input) stays out of `--debug` output.
+- **Products and subscriptions:** real changes in an app made for that, never published to production: one-time products, purchase options, discount offers, subscriptions, base plans and subscription offers were created, updated, activated, deactivated and deleted, and a catalog was pushed. The check reads most of these changes back. Pre-order offers have not run, and neither has a purchase of any of these. `subscriptions base-plans migrate-prices` was accepted, but there were no subscribers to move. The [sandbox check](RELEASING.md#sandbox-check) repeats all of it.
 - **Reports:** listing and downloading install and store performance statistics, with and without `--utf8`. The sales and earnings reports have not been downloaded.
 - **Refusals:** `internal-sharing upload` without `--confirm`, and under the `dry-run` and `read-only` policies. A successful `internal-sharing upload` has not run.
 
@@ -126,7 +128,7 @@ The snapshot covers names, flags, defaults, exit codes, environment variables an
 | [`auth`](COMMANDS.md#playship-auth) | `list`, `login`, `logout`, `status`, `update`, `use` |  |
 | [`builds`](COMMANDS.md#playship-builds) |  | `lint` |
 | [`bundles`](COMMANDS.md#playship-bundles) | `list`, `upload` |  |
-| [`catalog`](COMMANDS.md#playship-catalog) |  | `pull`, `push` |
+| [`catalog`](COMMANDS.md#playship-catalog) | `pull`, `push` |  |
 | [`data-safety`](COMMANDS.md#playship-data-safety) |  | `update` |
 | [`details`](COMMANDS.md#playship-details) | `get`, `update` |  |
 | [`device-tier-configs`](COMMANDS.md#playship-device-tier-configs) |  | `create`, `get`, `list` |
@@ -143,13 +145,13 @@ The snapshot covers names, flags, defaults, exit codes, environment variables an
 | [`metadata`](COMMANDS.md#playship-metadata) | `diff`, `lint`, `pull`, `push` |  |
 | [`orders`](COMMANDS.md#playship-orders) | `get` | `refund`, `review-refund` |
 | [`pricing`](COMMANDS.md#playship-pricing) | `convert` |  |
-| [`products`](COMMANDS.md#playship-products) | `list` | `create`, `delete`, `get`, `offers activate`, `offers cancel`, `offers create`, `offers deactivate`, `offers delete`, `offers get`, `offers list`, `offers update`, `purchase-options activate`, `purchase-options deactivate`, `purchase-options delete`, `update` |
+| [`products`](COMMANDS.md#playship-products) | `create`, `delete`, `get`, `list`, `offers activate`, `offers create`, `offers deactivate`, `offers delete`, `offers get`, `offers list`, `offers update`, `purchase-options activate`, `purchase-options deactivate`, `purchase-options delete`, `update` | `offers cancel` |
 | [`publish`](COMMANDS.md#playship-publish) | `(itself)` |  |
 | [`purchases`](COMMANDS.md#playship-purchases) | `voided` | `products acknowledge`, `products consume`, `products get`, `subscriptions acknowledge`, `subscriptions cancel`, `subscriptions defer`, `subscriptions get`, `subscriptions offer-targeting activate`, `subscriptions offer-targeting deactivate`, `subscriptions plan-transition cancel`, `subscriptions plan-transition schedule`, `subscriptions revoke` |
 | [`releases`](COMMANDS.md#playship-releases) | `complete`, `create`, `halt`, `lint-notes`, `next-version-code`, `promote`, `resume`, `rollout`, `status`, `wait` | `watch` |
 | [`reports`](COMMANDS.md#playship-reports) | `download`, `list` |  |
 | [`reviews`](COMMANDS.md#playship-reviews) | `list` | `get`, `reply` |
-| [`subscriptions`](COMMANDS.md#playship-subscriptions) | `get`, `list`, `offers` | `base-plans activate`, `base-plans deactivate`, `base-plans delete`, `base-plans migrate-prices`, `create`, `delete`, `offers activate`, `offers create`, `offers deactivate`, `offers delete`, `offers get`, `offers update`, `update` |
+| [`subscriptions`](COMMANDS.md#playship-subscriptions) | `base-plans activate`, `base-plans deactivate`, `base-plans delete`, `base-plans migrate-prices`, `create`, `delete`, `get`, `list`, `offers`, `offers activate`, `offers create`, `offers deactivate`, `offers delete`, `offers get`, `offers update`, `update` |  |
 | [`system-apks`](COMMANDS.md#playship-system-apks) |  | `create`, `download`, `get`, `list` |
 | [`testers`](COMMANDS.md#playship-testers) | `get` | `update` |
 | [`tracks`](COMMANDS.md#playship-tracks) | `availability`, `create`, `get`, `list` |  |

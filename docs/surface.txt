@@ -142,10 +142,10 @@ stable bundles upload
   --edit string
   --error-if-in-review bool
 
-experimental catalog pull
+stable catalog pull
   --dir string
 
-experimental catalog push
+stable catalog push
   --confirm bool
   --dir string
   --dry-run bool
@@ -403,17 +403,17 @@ stable pricing convert
   --price string
   --tax-category string
 
-experimental products create
+stable products create
   --confirm bool
   --file string
   --product-id string
   --regions-version string
 
-experimental products delete
+stable products delete
   --confirm bool
   --product-id string
 
-experimental products get
+stable products get
   --product-id string
 
 stable products list
@@ -421,7 +421,7 @@ stable products list
   --page-token string
   --paginate bool
 
-experimental products offers activate
+stable products offers activate
   --confirm bool
   --offer-id string
   --product-id string
@@ -433,7 +433,7 @@ experimental products offers cancel
   --product-id string
   --purchase-option-id string
 
-experimental products offers create
+stable products offers create
   --confirm bool
   --file string
   --offer-id string
@@ -442,31 +442,31 @@ experimental products offers create
   --regions-version string
   --update-mask string
 
-experimental products offers deactivate
+stable products offers deactivate
   --confirm bool
   --offer-id string
   --product-id string
   --purchase-option-id string
 
-experimental products offers delete
+stable products offers delete
   --confirm bool
   --offer-id string
   --product-id string
   --purchase-option-id string
 
-experimental products offers get
+stable products offers get
   --offer-id string
   --product-id string
   --purchase-option-id string
 
-experimental products offers list
+stable products offers list
   --page-size int
   --page-token string
   --paginate bool
   --product-id string
   --purchase-option-id string
 
-experimental products offers update
+stable products offers update
   --allow-missing bool
   --confirm bool
   --file string
@@ -476,23 +476,23 @@ experimental products offers update
   --regions-version string
   --update-mask string
 
-experimental products purchase-options activate
+stable products purchase-options activate
   --confirm bool
   --product-id string
   --purchase-option-id string
 
-experimental products purchase-options deactivate
+stable products purchase-options deactivate
   --confirm bool
   --product-id string
   --purchase-option-id string
 
-experimental products purchase-options delete
+stable products purchase-options delete
   --confirm bool
   --force bool
   --product-id string
   --purchase-option-id string
 
-experimental products update
+stable products update
   --allow-missing bool
   --confirm bool
   --file string
@@ -755,22 +755,22 @@ experimental reviews reply
   --review-id string
   --text string
 
-experimental subscriptions base-plans activate
+stable subscriptions base-plans activate
   --base-plan-id string
   --confirm bool
   --product-id string
 
-experimental subscriptions base-plans deactivate
+stable subscriptions base-plans deactivate
   --base-plan-id string
   --confirm bool
   --product-id string
 
-experimental subscriptions base-plans delete
+stable subscriptions base-plans delete
   --base-plan-id string
   --confirm bool
   --product-id string
 
-experimental subscriptions base-plans migrate-prices
+stable subscriptions base-plans migrate-prices
   --base-plan-id string
   --before string
   --confirm bool
@@ -779,13 +779,13 @@ experimental subscriptions base-plans migrate-prices
   --region stringSlice
   --regions-version string
 
-experimental subscriptions create
+stable subscriptions create
   --confirm bool
   --file string
   --product-id string
   --regions-version string
 
-experimental subscriptions delete
+stable subscriptions delete
   --confirm bool
   --product-id string
 
@@ -804,13 +804,13 @@ stable subscriptions offers
   --paginate bool
   --product-id string
 
-experimental subscriptions offers activate
+stable subscriptions offers activate
   --base-plan-id string
   --confirm bool
   --offer-id string
   --product-id string
 
-experimental subscriptions offers create
+stable subscriptions offers create
   --base-plan-id string
   --confirm bool
   --file string
@@ -818,24 +818,24 @@ experimental subscriptions offers create
   --product-id string
   --regions-version string
 
-experimental subscriptions offers deactivate
+stable subscriptions offers deactivate
   --base-plan-id string
   --confirm bool
   --offer-id string
   --product-id string
 
-experimental subscriptions offers delete
+stable subscriptions offers delete
   --base-plan-id string
   --confirm bool
   --offer-id string
   --product-id string
 
-experimental subscriptions offers get
+stable subscriptions offers get
   --base-plan-id string
   --offer-id string
   --product-id string
 
-experimental subscriptions offers update
+stable subscriptions offers update
   --allow-missing bool
   --base-plan-id string
   --confirm bool
@@ -845,7 +845,7 @@ experimental subscriptions offers update
   --regions-version string
   --update-mask string
 
-experimental subscriptions update
+stable subscriptions update
   --allow-missing bool
   --confirm bool
   --file string
@@ -1182,7 +1182,7 @@ tool-stable pricing_convert
   currency string required
   price string required
 
-tool-experimental products_get
+tool-stable products_get
   product_id string required
 
 tool-stable products_list

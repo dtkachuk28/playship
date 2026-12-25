@@ -819,7 +819,7 @@ selected package before changing files or products.
 
 ### playship catalog pull
 
-Stability: [experimental](STABILITY.md).
+Stability: [stable](STABILITY.md).
 
 Write every subscription and one-time product of the app to the folder,
 one JSON file per item, replacing files of the same name. Files of items
@@ -841,7 +841,7 @@ playship catalog pull --dir catalog
 
 ### playship catalog push
 
-Stability: [experimental](STABILITY.md).
+Stability: [stable](STABILITY.md).
 
 Compare the folder with Google Play and send what differs: an item that
 is not on Google Play is created, and an item whose file differs is
@@ -2203,7 +2203,7 @@ is given.
 
 ### playship products create
 
-Stability: [experimental](STABILITY.md).
+Stability: [stable](STABILITY.md).
 
 Create a one-time product. The file is a OneTimeProduct resource with its
 listings and purchase options. If a product with this ID exists, it is
@@ -2228,7 +2228,7 @@ playship products create --file coins.json --confirm
 
 ### playship products delete
 
-Stability: [experimental](STABILITY.md).
+Stability: [stable](STABILITY.md).
 
 Delete a one-time product. It cannot be undone. Requires --confirm.
 
@@ -2249,7 +2249,7 @@ playship products delete --product-id coins --confirm
 
 ### playship products get
 
-Stability: [experimental](STABILITY.md).
+Stability: [stable](STABILITY.md).
 
 Show one one-time product
 
@@ -2294,7 +2294,7 @@ Every change takes effect at once and has no dry run, so each needs
 
 ### playship products offers activate
 
-Stability: [experimental](STABILITY.md).
+Stability: [stable](STABILITY.md).
 
 Activate an offer of a one-time product, so eligible users get it. Requires --confirm.
 
@@ -2341,7 +2341,7 @@ playship products offers cancel --product-id album --purchase-option-id buy --of
 
 ### playship products offers create
 
-Stability: [experimental](STABILITY.md).
+Stability: [stable](STABILITY.md).
 
 Create an offer of a one-time product's purchase option. The file is a
 OneTimeProductOffer resource: one of discountedOffer, preOrderOffer or
@@ -2371,7 +2371,7 @@ playship products offers create --file launch.json --confirm
 
 ### playship products offers deactivate
 
-Stability: [experimental](STABILITY.md).
+Stability: [stable](STABILITY.md).
 
 Deactivate a discounted or game reward offer of a one-time product. Users no longer get it. Requires --confirm.
 
@@ -2394,7 +2394,7 @@ playship products offers deactivate --product-id coins --purchase-option-id buy 
 
 ### playship products offers delete
 
-Stability: [experimental](STABILITY.md).
+Stability: [stable](STABILITY.md).
 
 Delete an offer of a one-time product. It cannot be undone. Requires --confirm.
 
@@ -2417,7 +2417,7 @@ playship products offers delete --product-id coins --purchase-option-id buy --of
 
 ### playship products offers get
 
-Stability: [experimental](STABILITY.md).
+Stability: [stable](STABILITY.md).
 
 Show one offer. The output is the OneTimeProductOffer resource, so it can
 be edited and sent back with "playship products offers update".
@@ -2440,7 +2440,7 @@ playship products offers get --product-id coins --purchase-option-id buy --offer
 
 ### playship products offers list
 
-Stability: [experimental](STABILITY.md).
+Stability: [stable](STABILITY.md).
 
 List offers. Without flags it lists every offer of the app; --product-id
 narrows it to one product, and --purchase-option-id to one of its
@@ -2467,7 +2467,7 @@ playship products offers list --product-id coins --purchase-option-id buy
 
 ### playship products offers update
 
-Stability: [experimental](STABILITY.md).
+Stability: [stable](STABILITY.md).
 
 Update an offer of a one-time product's purchase option. Only the fields
 in the file are written, or those named by --update-mask. Requires
@@ -2506,7 +2506,7 @@ These take effect at once and have no dry run, so each needs --confirm.
 
 ### playship products purchase-options activate
 
-Stability: [experimental](STABILITY.md).
+Stability: [stable](STABILITY.md).
 
 Activate a purchase option of a one-time product, so users can buy the product with it. Requires --confirm.
 
@@ -2528,7 +2528,7 @@ playship products purchase-options activate --product-id coins --purchase-option
 
 ### playship products purchase-options deactivate
 
-Stability: [experimental](STABILITY.md).
+Stability: [stable](STABILITY.md).
 
 Deactivate a purchase option of a one-time product. Users can no longer buy the product with it; past purchases are not affected. Requires --confirm.
 
@@ -2550,7 +2550,7 @@ playship products purchase-options deactivate --product-id coins --purchase-opti
 
 ### playship products purchase-options delete
 
-Stability: [experimental](STABILITY.md).
+Stability: [stable](STABILITY.md).
 
 Delete a purchase option of a one-time product. It cannot be undone. If
 the purchase option has offers, Google Play refuses unless --force is
@@ -2575,7 +2575,7 @@ playship products purchase-options delete --product-id coins --purchase-option-i
 
 ### playship products update
 
-Stability: [experimental](STABILITY.md).
+Stability: [stable](STABILITY.md).
 
 Update a one-time product. The fields present in the file are written;
 other fields keep their values. A list such as purchaseOptions or listings
@@ -3802,7 +3802,7 @@ These take effect at once and have no dry run, so each needs --confirm.
 
 ### playship subscriptions base-plans activate
 
-Stability: [experimental](STABILITY.md).
+Stability: [stable](STABILITY.md).
 
 Activate a base plan. Once active it can be bought, and it can no longer be deleted. Requires --confirm.
 
@@ -3824,7 +3824,7 @@ playship subscriptions base-plans activate --product-id premium --base-plan-id m
 
 ### playship subscriptions base-plans deactivate
 
-Stability: [experimental](STABILITY.md).
+Stability: [stable](STABILITY.md).
 
 Deactivate a base plan. New subscribers can no longer buy it; existing subscribers keep their subscription. Requires --confirm.
 
@@ -3846,7 +3846,7 @@ playship subscriptions base-plans deactivate --product-id premium --base-plan-id
 
 ### playship subscriptions base-plans delete
 
-Stability: [experimental](STABILITY.md).
+Stability: [stable](STABILITY.md).
 
 Delete a base plan. Google Play only allows this for a draft, and it cannot be undone. Requires --confirm.
 
@@ -3868,7 +3868,7 @@ playship subscriptions base-plans delete --product-id premium --base-plan-id mon
 
 ### playship subscriptions base-plans migrate-prices
 
-Stability: [experimental](STABILITY.md).
+Stability: [stable](STABILITY.md).
 
 Move the subscribers of a base plan who pay an older price (a legacy
 price cohort) to its current price, in the given regions. Change the
@@ -3909,7 +3909,7 @@ playship subscriptions base-plans migrate-prices --product-id premium --base-pla
 
 ### playship subscriptions create
 
-Stability: [experimental](STABILITY.md).
+Stability: [stable](STABILITY.md).
 
 Create a subscription. The file is a Subscription resource with its
 listings and, usually, its base plans. Base plans start as drafts; activate
@@ -3935,7 +3935,7 @@ playship subscriptions create --product-id premium --file premium.json --confirm
 
 ### playship subscriptions delete
 
-Stability: [experimental](STABILITY.md).
+Stability: [stable](STABILITY.md).
 
 Delete a subscription. Google Play only allows this for a subscription that never had a published base plan. Requires --confirm.
 
@@ -4017,7 +4017,7 @@ playship subscriptions offers --product-id premium --base-plan-id monthly
 
 ### playship subscriptions offers activate
 
-Stability: [experimental](STABILITY.md).
+Stability: [stable](STABILITY.md).
 
 Activate an offer. It is only offered while its base plan is active too. Requires --confirm.
 
@@ -4040,7 +4040,7 @@ playship subscriptions offers activate --product-id premium --base-plan-id month
 
 ### playship subscriptions offers create
 
-Stability: [experimental](STABILITY.md).
+Stability: [stable](STABILITY.md).
 
 Create an offer on a base plan. The file is a SubscriptionOffer resource.
 Only auto-renewing base plans can have offers. The offer starts as a
@@ -4068,7 +4068,7 @@ playship subscriptions offers create --file trial.json --confirm
 
 ### playship subscriptions offers deactivate
 
-Stability: [experimental](STABILITY.md).
+Stability: [stable](STABILITY.md).
 
 Deactivate an offer. Existing subscribers keep their subscription. Requires --confirm.
 
@@ -4091,7 +4091,7 @@ playship subscriptions offers deactivate --product-id premium --base-plan-id mon
 
 ### playship subscriptions offers delete
 
-Stability: [experimental](STABILITY.md).
+Stability: [stable](STABILITY.md).
 
 Delete an offer. Google Play only allows this for a draft, and it cannot be undone. Requires --confirm.
 
@@ -4114,7 +4114,7 @@ playship subscriptions offers delete --product-id premium --base-plan-id monthly
 
 ### playship subscriptions offers get
 
-Stability: [experimental](STABILITY.md).
+Stability: [stable](STABILITY.md).
 
 Show one offer
 
@@ -4136,7 +4136,7 @@ playship subscriptions offers get --product-id premium --base-plan-id monthly --
 
 ### playship subscriptions offers update
 
-Stability: [experimental](STABILITY.md).
+Stability: [stable](STABILITY.md).
 
 Update an offer. The fields present in the file are written; other fields
 keep their values. Requires --confirm.
@@ -4165,7 +4165,7 @@ playship subscriptions offers update --file trial.json --confirm
 
 ### playship subscriptions update
 
-Stability: [experimental](STABILITY.md).
+Stability: [stable](STABILITY.md).
 
 Update a subscription. The fields present in the file are written; other
 fields keep their values. A list such as basePlans or listings is replaced

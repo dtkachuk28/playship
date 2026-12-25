@@ -42,7 +42,7 @@ If this succeeds and shows the right package, setup is done. Skip to step 5.
 1. **Google Cloud Console**: pick or create a project, enable the "Google Play Android Developer API", create a service account (it needs no Cloud roles), and create a JSON key for it.
 2. **Play Console**: Users and permissions, Invite new users, enter the service account's email, give it access to the app with the permissions the work needs, and send the invite.
 
-Permissions to suggest, least first: view app information; release to testing tracks; release to production (only if they want production releases from the CLI); manage store presence (listings and screenshots); reply to reviews.
+Permissions to suggest, least first: view app information; release to testing tracks; release to production (only if they want production releases from the CLI); manage store presence (listings, screenshots, products and prices); edit and delete draft apps (only for products and prices in an app that was never published to production); reply to reviews.
 
 The full walkthrough is in the repository's `docs/AUTHENTICATION.md`.
 

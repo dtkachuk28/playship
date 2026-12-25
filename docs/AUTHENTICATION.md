@@ -15,7 +15,8 @@
 2. Click **Invite new users** and enter the service account's email address (it ends in `.iam.gserviceaccount.com`).
 3. Grant it access to the apps it should manage, with the permissions your workflow needs. Typical choices:
    - releasing to testing tracks and to production
-   - managing store presence, for listings and screenshots
+   - managing store presence, for listings, screenshots, products, subscriptions and prices
+   - editing and deleting draft apps, for products, subscriptions and prices in an app that was never published to production
    - replying to reviews
    - viewing app information and downloading bulk reports, for Android vitals and `playship reports`
    - viewing financial data, for orders, purchases and the sales and earnings reports
