@@ -29,6 +29,8 @@ type sandbox struct {
 	calls      int
 	refuse     string // a path ending that is refused
 	wentActive map[string]bool
+
+	noPreOrders bool
 }
 
 func newSandbox(t *testing.T) *sandbox {
@@ -237,13 +239,53 @@ func (s *sandbox) create(key string, obj object) (any, error) {
 	if obj["packageName"] != testPkg {
 		return nil, fmt.Errorf("packageName is required")
 	}
+	if err := soldOneWay(obj); err != nil {
+		return nil, err
+	}
 	s.used[key] = true
 	if strings.Contains(key, "/offers/") {
+		if err := s.offerAllowed(obj); err != nil {
+			return nil, err
+		}
 		obj["state"] = "DRAFT"
 	}
 	s.split(key, obj)
 	s.items[key] = obj
 	return s.view(key), nil
+}
+
+// offerAllowed applies Google Play's rules for one-time product offers.
+func (s *sandbox) offerAllowed(offer object) error {
+	if s.noPreOrders && offer["preOrderOffer"] != nil {
+		return fmt.Errorf("Pre-order offers are not enabled.") //nolint:staticcheck // Google's wording
+	}
+	for _, kind := range []string{"preOrderOffer", "discountedOffer"} {
+		terms, _ := offer[kind].(object)
+		for _, f := range []string{"startTime", "endTime", "releaseTime"} {
+			if at, ok := terms[f].(string); ok && !strings.HasSuffix(at, ":00Z") {
+				return fmt.Errorf("the offer %s %s is not aligned to the start of a minute", f, at)
+			}
+		}
+	}
+	return nil
+}
+
+// soldOneWay refuses, as Google Play does, a product that is on sale and
+// open for pre-order in the same country.
+func soldOneWay(product object) error {
+	seen := map[any]any{}
+	options, _ := product["purchaseOptions"].([]any)
+	for _, option := range options {
+		regions, _ := option.(object)["regionalPricingAndAvailabilityConfigs"].([]any)
+		for _, r := range regions {
+			region, availability := r.(object)["regionCode"], r.(object)["availability"]
+			if before, ok := seen[region]; ok && before != availability {
+				return fmt.Errorf("%v is both %v and %v", region, before, availability)
+			}
+			seen[region] = availability
+		}
+	}
+	return nil
 }
 
 func (s *sandbox) patch(key string, obj object, mask string, allowMissing bool) (any, error) {
@@ -282,6 +324,9 @@ func (s *sandbox) remove(key string) error {
 	if s.items[key] == nil {
 		return fmt.Errorf("%s was not found", key)
 	}
+	if s.wentActive[key] && strings.Contains(key, "/offers/") {
+		return fmt.Errorf("offer %s cannot be deleted", key)
+	}
 	if strings.HasPrefix(key, "subscriptions/") {
 		for k := range s.wentActive {
 			if s.wentActive[k] && strings.HasPrefix(k, key) {
@@ -299,7 +344,7 @@ func (s *sandbox) remove(key string) error {
 
 func TestEveryStepAndNothingLeftBehind(t *testing.T) {
 	s := newSandbox(t)
-	now := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
+	now := time.Date(2026, 12, 23, 12, 0, 17, 0, time.UTC)
 	var out bytes.Buffer
 	// The second run finds the subscription that the first one kept.
 	for run := range 2 {
@@ -334,6 +379,21 @@ func TestEveryStepAndNothingLeftBehind(t *testing.T) {
 		if !slices.Contains(tried, m[1]) {
 			t.Errorf("%q is not tried", m[1])
 		}
+	}
+}
+
+func TestAnAppWithoutPreOrders(t *testing.T) {
+	s := newSandbox(t)
+	s.noPreOrders = true
+	var out bytes.Buffer
+	if err := check(context.Background(), &out, testPkg, true, time.Now()); err != nil {
+		t.Fatalf("%v\n%s", err, out.String())
+	}
+	if !strings.Contains(out.String(), "skipped products offers create") {
+		t.Errorf("the skipped step is not shown:\n%s", out.String())
+	}
+	if _, accepted, _ := strings.Cut(out.String(), "Accepted by"); strings.Contains(accepted, "products offers cancel") {
+		t.Errorf("a command that never ran is called accepted: %s", accepted)
 	}
 }
 

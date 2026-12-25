@@ -107,14 +107,14 @@ A separate account matters for one more reason: Google Play keeps one open edit 
 
 ## Sandbox check
 
-The live check only reads. `make sandbox-check` makes real changes: it creates, updates, activates, stops and deletes one-time products, subscriptions and offers, pushes a catalog, and reads each change back. It covers every command under `products`, `subscriptions` and `catalog`, and ends with the list Google Play accepted. That list is the evidence for calling a command [stable](STABILITY.md#how-a-command-becomes-stable). Run it by hand after changing one of those commands.
+The live check only reads. `make sandbox-check` makes real changes: it creates, updates, activates, stops and deletes one-time products, subscriptions and offers, pushes a catalog, and reads each change back. It covers the commands under `products`, `subscriptions` and `catalog`, and ends with the list Google Play accepted. That list is the evidence for calling a command [stable](STABILITY.md#how-a-command-becomes-stable). Run it by hand after changing one of those commands.
 
 It needs an app made for nothing else. It refuses one whose package name does not have "sandbox" in its last part, and one with a release in production. To set the app up, once:
 
 1. Choose a package name such as `com.example.playshipsandbox`. Google Play never lets a package name be used again.
 2. Build the app: `PLAYSHIP_SANDBOX_PACKAGE=com.example.playshipsandbox make sandbox-app`. The result in `bin/sandbox-app` is one empty screen with the Play Billing Library, without which Google Play offers no products. The script needs the Android SDK, a JDK and the library, and says what is missing.
 3. In Play Console, create the app under that package name, with English (United States) as its default language. Upload the bundle to internal testing and roll it out. Never release it to production.
-4. In "Users and permissions", give a service account "View app information" and "Manage store presence" for this app. The second covers products and prices. An account that `playship` already uses will do.
+4. In "Users and permissions", give a service account "View app information", "Manage store presence" and "Edit and delete draft apps" for this app. The second covers products and prices, but in an app that was never published to production Google Play refuses them without the third. The account that has passed this check also had "View financial data" and "Release apps to testing tracks", which alone did not help. An account that `playship` already uses will do.
 
 Then, adding `PLAYSHIP_PROFILE` if the account is not the default profile's:
 
@@ -124,7 +124,7 @@ PLAYSHIP_SANDBOX_PACKAGE=com.example.playshipsandbox make sandbox-check
 
 Products get a new ID on every run, because Google Play does not allow an ID to be used twice, and are deleted at the end. The subscription `sandbox_permanent` stays, stopped: once a base plan has been active, its subscription cannot be deleted. A run that fails part of the way can leave products whose IDs start with `sb_`; `playship products list` shows them.
 
-Purchases, orders and refunds are not covered. They need a purchase made on a device by a license tester.
+Pre-orders are skipped when Google Play has not enabled them for the app, and then `products offers cancel` is not tried. Purchases, orders and refunds are not covered. They need a purchase made on a device by a license tester.
 
 ## Mac jobs in CI
 

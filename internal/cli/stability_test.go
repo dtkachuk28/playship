@@ -101,8 +101,8 @@ func TestEveryCommandHasAStabilityLevel(t *testing.T) {
 // one stays quiet.
 func TestHelpNamesExperimentalCommands(t *testing.T) {
 	_, srv := newFakePlay(t)
-	if res := run(t, srv, "catalog", "pull", "--help"); !strings.Contains(res.stdout, "Experimental: ") || !strings.Contains(res.stdout, StabilityURL) {
-		t.Errorf("catalog pull --help: %s", res.stdout)
+	if res := run(t, srv, "releases", "watch", "--help"); !strings.Contains(res.stdout, "Experimental: ") || !strings.Contains(res.stdout, StabilityURL) {
+		t.Errorf("releases watch --help: %s", res.stdout)
 	}
 	if res := run(t, srv, "releases", "status", "--help"); strings.Contains(res.stdout, "Experimental") {
 		t.Errorf("releases status --help: %s", res.stdout)

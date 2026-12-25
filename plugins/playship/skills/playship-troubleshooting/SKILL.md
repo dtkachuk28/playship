@@ -50,6 +50,7 @@ playship auth status --validate
   - reads work, release to a testing track fails: needs "Release apps to testing tracks"
   - testing tracks work, production fails: needs "Release to production"
   - listing text, screenshots or contact details fail on validation: needs "Manage store presence"
+  - changing products, subscriptions or prices fails: needs "Manage store presence", and in an app that was never published to production also "Edit and delete draft apps"
   - replying to reviews fails: needs "Reply to reviews"
 - A new invitation or permission can take a while to take effect.
 

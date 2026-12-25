@@ -105,5 +105,5 @@ Subscribers whose price is older than `--before` are moved, and Google Play noti
 - Never run a command with `--confirm` here unless the user asked for that exact change, to that product, with those values. Show the file or the diff first.
 - Never invent a price. Use the user's number, and use `pricing convert` for other regions.
 - Product IDs are permanent once created and are referenced by the app's code. Confirm the ID with the user before creating.
-- A permission error means the account lacks the permission to manage products in Play Console. Tell the user; do not look for another route.
+- A permission error means the account lacks "Manage store presence" for the app in Play Console or, in an app that was never published to production, "Edit and delete draft apps". Tell the user; do not look for another route.
 - For a customer's order or purchase, use `playship-orders-and-purchases`.

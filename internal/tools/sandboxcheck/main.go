@@ -40,6 +40,9 @@ const (
 	permanentID = "sandbox_permanent"
 	planID      = "monthly"
 	trialID     = "trial"
+
+	// Google Play's answer when an app may not offer pre-orders.
+	preOrdersOff = "Pre-order offers are not enabled"
 )
 
 // settleWait is the pause between two reads that wait for a change to show.
@@ -75,9 +78,9 @@ func check(ctx context.Context, out io.Writer, pkg string, confirm bool, now tim
 	}
 
 	// These touch different products, so they can run side by side.
-	groups := []*group{newGroup("One-time products"), newGroup("Draft subscription"), newGroup("Active subscription")}
+	groups := []*group{newGroup("One-time products"), newGroup("Pre-order"), newGroup("Draft subscription"), newGroup("Active subscription")}
 	var wg sync.WaitGroup
-	for i, steps := range []func(*group){oneTimeProducts, draftSubscription, activeSubscription} {
+	for i, steps := range []func(*group){oneTimeProducts, preOrder, draftSubscription, activeSubscription} {
 		wg.Go(func() { steps(groups[i]) })
 	}
 	wg.Wait()
@@ -198,6 +201,11 @@ func (g *group) do(command string, in any, want func(object) error, flags ...str
 	}
 	stdout, stderr, code := playship(g.ctx, g.pkg, in, args...)
 	detail := strings.Join(slices.DeleteFunc(slices.Clone(flags), func(s string) bool { return s == "--confirm" }), " ")
+	if code != 0 && strings.Contains(stderr, preOrdersOff) {
+		// This says something about the app and nothing about the command.
+		fmt.Fprintf(&g.log, "  skipped %s %s\n          %s\n", command, detail, preOrdersOff)
+		return nil, false
+	}
 	if code != 0 {
 		return nil, g.record(command, detail, fmt.Errorf("exit %d: %s", code, lastLines(stderr)))
 	}
@@ -339,7 +347,6 @@ func oneTimeProducts(g *group) {
 	inOption := func(option string, more ...string) []string {
 		return append([]string{"--product-id", id, "--purchase-option-id", option}, more...)
 	}
-	at := func(d time.Duration) string { return g.now.Add(d).UTC().Format(time.RFC3339) }
 	const day = 24 * time.Hour
 
 	if _, ok := g.do("products create", object{
@@ -347,7 +354,6 @@ func oneTimeProducts(g *group) {
 		"listings":  listings("Coins"),
 		"purchaseOptions": []object{
 			purchaseOption("buy", "AVAILABLE"),
-			purchaseOption("early", "AVAILABLE_IF_RELEASED"),
 			purchaseOption("spare", "AVAILABLE"),
 		},
 	}, field("productId", id), "--confirm"); !ok {
@@ -361,65 +367,99 @@ func oneTimeProducts(g *group) {
 	g.do("products purchase-options delete", nil, nil, inOption("spare", "--confirm")...)
 	g.settle("products purchase-options delete", listed("purchaseOptions", "purchaseOptionId", "spare", false),
 		append([]string{"products", "get"}, product...)...)
-	for _, option := range []string{"buy", "early"} {
-		g.do("products purchase-options activate", nil, nil, inOption(option, "--confirm")...)
-		g.settle("products purchase-options activate", state("purchaseOptions", "purchaseOptionId", option, "ACTIVE"),
-			append([]string{"products", "get"}, product...)...)
-	}
+	g.do("products purchase-options activate", nil, nil, inOption("buy", "--confirm")...)
+	g.settle("products purchase-options activate", state("purchaseOptions", "purchaseOptionId", "buy", "ACTIVE"),
+		append([]string{"products", "get"}, product...)...)
 
-	// A discount, which can be stopped.
+	// A discount can be stopped. Once active, it cannot be deleted, so
+	// another one is made for that.
 	offerState := func(changedBy, option, offer, want string) {
 		g.settle(changedBy, field("state", want),
 			append([]string{"products", "offers", "get"}, inOption(option, "--offer-id", offer)...)...)
 	}
-	discount := func(fraction float64) object {
+	discount := func(offer string, fraction float64) object {
 		return object{
-			"productId": id, "purchaseOptionId": "buy", "offerId": "launch",
-			"discountedOffer": object{"startTime": at(time.Hour), "endTime": at(30 * day)},
+			"productId": id, "purchaseOptionId": "buy", "offerId": offer,
+			"discountedOffer": object{"startTime": g.at(time.Hour), "endTime": g.at(30 * day)},
 			"regionalPricingAndAvailabilityConfigs": []object{
 				{"regionCode": "US", "availability": "AVAILABLE", "relativeDiscount": fraction},
 			},
 		}
 	}
 	launch := inOption("buy", "--offer-id", "launch")
-	if _, ok := g.do("products offers create", discount(0.25), nil, "--confirm"); ok {
+	if _, ok := g.do("products offers create", discount("launch", 0.25), nil, "--confirm"); ok {
 		g.do("products offers get", nil, field("offerId", "launch"), launch...)
 		g.do("products offers list", nil, listed("oneTimeProductOffers", "offerId", "launch", true),
 			append(slices.Clone(product), "--paginate")...)
-		g.do("products offers update", discount(0.5), nil, "--confirm")
+		g.do("products offers update", discount("launch", 0.5), nil, "--confirm")
 		g.settle("products offers update", field("regionalPricingAndAvailabilityConfigs.0.relativeDiscount", "0.5"),
 			append([]string{"products", "offers", "get"}, launch...)...)
 		g.do("products offers activate", nil, nil, append(slices.Clone(launch), "--confirm")...)
 		offerState("products offers activate", "buy", "launch", "ACTIVE")
 		g.do("products offers deactivate", nil, nil, append(slices.Clone(launch), "--confirm")...)
 		offerState("products offers deactivate", "buy", "launch", "INACTIVE")
-		g.do("products offers delete", nil, nil, append(slices.Clone(launch), "--confirm")...)
-		g.settle("products offers delete", listed("oneTimeProductOffers", "offerId", "launch", false),
+	}
+	if _, ok := g.do("products offers create", discount("unused", 0.1), nil, "--confirm"); ok {
+		g.do("products offers delete", nil, nil, inOption("buy", "--offer-id", "unused", "--confirm")...)
+		g.settle("products offers delete", listed("oneTimeProductOffers", "offerId", "unused", false),
 			append([]string{"products", "offers", "list", "--paginate"}, product...)...)
 	}
 
-	// A pre-order, which can only be cancelled.
+	g.retire(id, "buy")
+}
+
+// preOrder has a product of its own: Google Play does not let one product
+// be on sale and open for pre-order in the same country.
+func preOrder(g *group) {
+	id := "sb_" + g.run + "_early"
+	product := []string{"--product-id", id}
+	option := append(slices.Clone(product), "--purchase-option-id", "early")
+	const day = 24 * time.Hour
+
+	if _, ok := g.do("products create", object{
+		"productId":       id,
+		"listings":        listings("Early access"),
+		"purchaseOptions": []object{purchaseOption("early", "AVAILABLE_IF_RELEASED")},
+	}, field("productId", id), "--confirm"); !ok {
+		return
+	}
+	g.do("products purchase-options activate", nil, nil, append(slices.Clone(option), "--confirm")...)
+	g.settle("products purchase-options activate", state("purchaseOptions", "purchaseOptionId", "early", "ACTIVE"),
+		append([]string{"products", "get"}, product...)...)
+
+	// It can be cancelled, but not stopped as a discount can.
 	if _, ok := g.do("products offers create", object{
 		"productId": id, "purchaseOptionId": "early", "offerId": "preorder",
 		"preOrderOffer": object{
-			"startTime": at(time.Hour), "endTime": at(20 * day), "releaseTime": at(21 * day),
+			"startTime": g.at(time.Hour), "endTime": g.at(20 * day), "releaseTime": g.at(21 * day),
 			"priceChangeBehavior": "PRE_ORDER_PRICE_CHANGE_BEHAVIOR_TWO_POINT_LOWEST",
 		},
 		"regionalPricingAndAvailabilityConfigs": []object{{"regionCode": "US", "availability": "AVAILABLE", "noOverride": object{}}},
 	}, nil, "--confirm"); ok {
-		preorder := inOption("early", "--offer-id", "preorder", "--confirm")
-		g.do("products offers activate", nil, nil, preorder...)
-		offerState("products offers activate", "early", "preorder", "ACTIVE")
-		g.do("products offers cancel", nil, nil, preorder...)
-		offerState("products offers cancel", "early", "preorder", "CANCELLED")
+		offer := append(slices.Clone(option), "--offer-id", "preorder")
+		get := append([]string{"products", "offers", "get"}, offer...)
+		g.do("products offers activate", nil, nil, append(slices.Clone(offer), "--confirm")...)
+		g.settle("products offers activate", field("state", "ACTIVE"), get...)
+		g.do("products offers cancel", nil, nil, append(slices.Clone(offer), "--confirm")...)
+		g.settle("products offers cancel", field("state", "CANCELLED"), get...)
 	}
+	g.retire(id, "early")
+}
 
-	for _, option := range []string{"buy", "early"} {
-		g.do("products purchase-options deactivate", nil, nil, inOption(option, "--confirm")...)
-		g.settle("products purchase-options deactivate",
-			state("purchaseOptions", "purchaseOptionId", option, "INACTIVE", "INACTIVE_PUBLISHED"),
-			append([]string{"products", "get"}, product...)...)
-	}
+// at is a time from now. Google Play wants an offer to start and end on a
+// whole minute.
+func (g *group) at(d time.Duration) string {
+	return g.now.Add(d).UTC().Truncate(time.Minute).Format(time.RFC3339)
+}
+
+// retire takes a one-time product off sale and deletes it.
+func (g *group) retire(id, option string) {
+	product := []string{"--product-id", id}
+	g.do("products purchase-options deactivate", nil, nil,
+		append(slices.Clone(product), "--purchase-option-id", option, "--confirm")...)
+	g.settle("products purchase-options deactivate",
+		state("purchaseOptions", "purchaseOptionId", option, "INACTIVE", "INACTIVE_PUBLISHED"),
+		append([]string{"products", "get"}, product...)...)
 	g.do("products delete", nil, nil, append(slices.Clone(product), "--confirm")...)
 	g.settle("products delete", listed("oneTimeProducts", "productId", id, false), "products", "list", "--paginate")
 }
