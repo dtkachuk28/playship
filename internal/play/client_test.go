@@ -131,15 +131,18 @@ func TestPermissionDeniedDependsOnTheMessage(t *testing.T) {
 func TestDoRetriesIdempotentRequestsOnly(t *testing.T) {
 	tests := []struct {
 		method    string
+		path      string
 		wantCalls int
 		wantErr   bool
 	}{
-		{http.MethodGet, 3, false},
-		{http.MethodDelete, 3, false},
-		{http.MethodPost, 1, true},
+		{http.MethodGet, "/x", 3, false},
+		{http.MethodDelete, "/x", 3, false},
+		{http.MethodPost, "/x", 1, true},
+		// A price calculation is a POST that changes nothing.
+		{http.MethodPost, ConvertPricesPath("com.example"), 3, false},
 	}
 	for _, tt := range tests {
-		t.Run(tt.method, func(t *testing.T) {
+		t.Run(tt.method+" "+tt.path, func(t *testing.T) {
 			calls := 0
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				calls++
@@ -151,7 +154,7 @@ func TestDoRetriesIdempotentRequestsOnly(t *testing.T) {
 			}))
 			defer srv.Close()
 
-			_, err := newTestClient(srv).Do(context.Background(), tt.method, "/x", nil, nil)
+			_, err := newTestClient(srv).Do(context.Background(), tt.method, tt.path, nil, nil)
 			if (err != nil) != tt.wantErr {
 				t.Errorf("err = %v, wantErr %v", err, tt.wantErr)
 			}

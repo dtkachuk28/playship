@@ -172,8 +172,10 @@ func EditPath(pkg, editID string, segs ...string) string {
 // Do performs a JSON request and returns the response body.
 //
 // body may be nil, a []byte or json.RawMessage (sent as-is), or any value
-// that marshals to JSON. Idempotent requests (GET, PUT, DELETE) are retried
-// on 429 and 5xx responses, and GET and PUT also when the connection drops.
+// that marshals to JSON. Idempotent requests (GET, PUT, DELETE, and the
+// POSTs that only read prices or offers) are retried on 429 and 5xx
+// responses, and all of them but DELETE also when the connection drops.
+// Metric queries are not: `releases watch` schedules its own.
 func (c *Client) Do(ctx context.Context, method, path string, query url.Values, body any) (json.RawMessage, error) {
 	return c.do(ctx, method, path, query, body, nil, maxRetries)
 }
@@ -218,10 +220,10 @@ func (c *Client) do(ctx context.Context, method, path string, query url.Values, 
 	if len(query) > 0 {
 		target += "?" + query.Encode()
 	}
-	idempotent := method == http.MethodGet || method == http.MethodPut || method == http.MethodDelete
 	// Not DELETE: if the lost request did its work, a second one would
 	// report "not found" for something that was just deleted.
-	resend := method == http.MethodGet || method == http.MethodPut
+	resend := method == http.MethodGet || method == http.MethodPut || catalogReadPost(method, path)
+	idempotent := resend || method == http.MethodDelete
 
 	for attempt := 0; ; attempt++ {
 		var reader io.Reader

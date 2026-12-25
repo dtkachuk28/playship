@@ -85,7 +85,13 @@ var offersBatchGet = regexp.MustCompile(`^` + regexp.QuoteMeta(APIPrefix) + `/ap
 // read: a vitals metric query, a regional price calculation, or reading
 // one-time product offers.
 func IsReadOnlyPost(method, path string) bool {
-	return method == http.MethodPost && (metricQuery.MatchString(path) || convertPrices.MatchString(path) || offersBatchGet.MatchString(path))
+	return catalogReadPost(method, path) || method == http.MethodPost && metricQuery.MatchString(path)
+}
+
+// catalogReadPost reports whether a request is a POST that only reads
+// prices or offers.
+func catalogReadPost(method, path string) bool {
+	return method == http.MethodPost && (convertPrices.MatchString(path) || offersBatchGet.MatchString(path))
 }
 
 // CurrentRegionsVersion asks Google Play which version of its list of
